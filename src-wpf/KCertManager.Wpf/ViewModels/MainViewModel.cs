@@ -1895,10 +1895,17 @@ namespace KCertManager.Wpf.ViewModels
                             }
                         }
                         TrashItems = new ObservableCollection<TrashItem>(raw.Where(x => x != null));
+                        var activeIds = new HashSet<string>(
+                            TrashItems.Select(t => t.Id),
+                            StringComparer.OrdinalIgnoreCase);
+                        _lastDeletedBatch.RemoveAll(b => b == null || !activeIds.Contains(b.Id));
+                        CanUndo = _lastDeletedBatch.Count > 0;
                     }
                     else
                     {
                         TrashItems = new ObservableCollection<TrashItem>();
+                        _lastDeletedBatch.Clear();
+                        CanUndo = false;
                     }
                     OnPropertyChanged(nameof(TrashCount));
                 });
@@ -2596,17 +2603,46 @@ namespace KCertManager.Wpf.ViewModels
 
             try
             {
+                var batchResult = _backupService.MoveBatchToTrash(toDelete, "사용자 선택 삭제");
+                if (!batchResult.IsSuccess)
+                {
+                    var firstFail = batchResult.Failures.FirstOrDefault();
+                    string tip = firstFail != null && !string.IsNullOrWhiteSpace(firstFail.ActionTip)
+                        ? $"• {firstFail.ActionTip}"
+                        : "• 인증서 파일을 사용 중인 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.";
+
+                    ActivityLogService.Instance.Log(
+                        LogCategory.DELETE,
+                        LogLevel.ERROR,
+                        "인증서 휴지통 격리 실패" + (batchResult.RolledBack ? " (자동 롤백)" : ""),
+                        batchResult.Message,
+                        "Certificates",
+                        "Trash",
+                        batchResult.RequestedCount);
+
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        batchResult.Message,
+                        "인증서 휴지통 이동 오류",
+                        tip);
+                    return;
+                }
+
                 _lastDeletedBatch.Clear();
-                int deletedCount = 0;
+                foreach (var qItem in batchResult.Items)
+                {
+                    _lastDeletedBatch.Add(_backupService.ToUiTrashItem(qItem));
+                }
 
                 foreach (var cert in toDelete)
                 {
-                    var trashItem = _backupService.MoveToTrash(cert);
-                    _lastDeletedBatch.Add(trashItem);
                     _allCertificates.Remove(cert);
-                    deletedCount++;
+                    if (ReferenceEquals(SelectedCertificate, cert))
+                    {
+                        SelectedCertificate = null;
+                    }
                 }
 
+                int deletedCount = batchResult.SucceededCount;
                 ApplyFilter();
                 UpdateCounts();
                 RefreshTrash();
@@ -2653,23 +2689,54 @@ namespace KCertManager.Wpf.ViewModels
                     return;
                 }
 
-                var targets = dialog.SelectedCertificates;
+                var targets = dialog.SelectedCertificates?.Where(c => c != null).ToList();
                 if (targets == null || !targets.Any())
                 {
                     RestoreFilteredIndices();
                     return;
                 }
 
-                _lastDeletedBatch.Clear();
-                int count = 0;
-                foreach (var cert in targets.ToList())
+                var batchResult = _backupService.MoveBatchToTrash(targets, $"만료 인증서 안전 정리 ({dialog.SelectedMediumName})");
+                if (!batchResult.IsSuccess)
                 {
-                    var item = _backupService.MoveToTrash(cert);
-                    _lastDeletedBatch.Add(item);
-                    _allCertificates.Remove(cert);
-                    count++;
+                    RestoreFilteredIndices();
+                    var firstFail = batchResult.Failures.FirstOrDefault();
+                    string tip = firstFail != null && !string.IsNullOrWhiteSpace(firstFail.ActionTip)
+                        ? $"• {firstFail.ActionTip}"
+                        : "• USB 연결 상태 및 쓰기 금지 여부를 확인한 뒤 다시 시도해 주세요.";
+
+                    ActivityLogService.Instance.Log(
+                        LogCategory.DELETE,
+                        LogLevel.ERROR,
+                        "만료 인증서 정리 실패" + (batchResult.RolledBack ? " (자동 롤백)" : ""),
+                        batchResult.Message,
+                        "Certificates",
+                        "Trash",
+                        batchResult.RequestedCount);
+
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        batchResult.Message,
+                        "만료 인증서 안전 정리 오류",
+                        tip);
+                    return;
                 }
 
+                _lastDeletedBatch.Clear();
+                foreach (var qItem in batchResult.Items)
+                {
+                    _lastDeletedBatch.Add(_backupService.ToUiTrashItem(qItem));
+                }
+
+                foreach (var cert in targets)
+                {
+                    _allCertificates.Remove(cert);
+                    if (ReferenceEquals(SelectedCertificate, cert))
+                    {
+                        SelectedCertificate = null;
+                    }
+                }
+
+                int count = batchResult.SucceededCount;
                 ApplyFilter();
                 UpdateCounts();
                 RefreshTrash();
@@ -2707,29 +2774,57 @@ namespace KCertManager.Wpf.ViewModels
 
             try
             {
-                int restoredCount = 0;
-                foreach (var trashItem in _lastDeletedBatch)
+                var snapshot = _lastDeletedBatch.ToList();
+                var restoreBatch = _backupService.RestoreBatchFromTrash(snapshot);
+
+                var succeededIds = new HashSet<string>(
+                    restoreBatch.Results.Where(r => r.IsSuccess).Select(r => r.TrashId),
+                    StringComparer.OrdinalIgnoreCase);
+
+                _lastDeletedBatch.RemoveAll(item => item != null && succeededIds.Contains(item.Id));
+                CanUndo = _lastDeletedBatch.Count > 0;
+
+                if (restoreBatch.SucceededCount > 0)
                 {
-                    if (_backupService.RestoreFromTrash(trashItem))
-                    {
-                        restoredCount++;
-                    }
+                    StatusMessage = restoreBatch.ArchivedConflictCount > 0
+                        ? $"삭제된 인증서 {restoreBatch.SucceededCount}개 복원 완료 (충돌 기존 파일 {restoreBatch.ArchivedConflictCount}건 안전 백업)."
+                        : $"삭제된 인증서 {restoreBatch.SucceededCount}개 복원 완료.";
+
+                    ActivityLogService.Instance.Log(
+                        LogCategory.RESTORE,
+                        LogLevel.SUCCESS,
+                        "삭제 실행 취소(되돌리기)",
+                        restoreBatch.Message,
+                        "Trash",
+                        "Certificates",
+                        restoreBatch.SucceededCount);
+
+                    _ = RefreshCertificatesAsync();
+                    RefreshTrash();
                 }
 
-                StatusMessage = $"삭제된 인증서 {restoredCount}개 복원 완료.";
-                ActivityLogService.Instance.Log(
-                    LogCategory.RESTORE,
-                    LogLevel.SUCCESS,
-                    "삭제 실행 취소(되돌리기)",
-                    $"총 {restoredCount}개 인증서 원래 위치로 안전 복원 완료",
-                    "Trash",
-                    "Certificates",
-                    restoredCount);
+                if (restoreBatch.FailedCount > 0)
+                {
+                    var failLines = restoreBatch.Results
+                        .Where(r => !r.IsSuccess)
+                        .Take(5)
+                        .Select(r => $"• [{r.CertCommonName}] {r.Message}" + (string.IsNullOrWhiteSpace(r.ActionTip) ? "" : $" ({r.ActionTip})"))
+                        .ToList();
 
-                CanUndo = false;
-                _lastDeletedBatch.Clear();
-                _ = RefreshCertificatesAsync();
-                RefreshTrash();
+                    ActivityLogService.Instance.Log(
+                        LogCategory.RESTORE,
+                        LogLevel.ERROR,
+                        "삭제 실행 취소 일부/전체 실패",
+                        string.Join(" | ", failLines),
+                        "Trash",
+                        "Certificates",
+                        restoreBatch.FailedCount);
+
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        $"{restoreBatch.Message}\n\n" + string.Join("\n", failLines),
+                        "삭제 실행 취소(되돌리기) 오류",
+                        "• 복원되지 않은 인증서는 휴지통에 안전하게 유지됩니다. USB 연결 상태나 폴더 쓰기 권한 확인 후 휴지통에서 다시 복원해 주세요.");
+                }
             }
             catch (Exception ex)
             {

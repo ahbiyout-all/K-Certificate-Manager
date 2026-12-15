@@ -230,52 +230,123 @@ namespace KCertManager.Wpf.Services
             }
         }
 
-        public TrashItem MoveToTrash(CertificateItem cert)
+        public TrashItem MoveToTrash(CertificateItem cert, string deleteReason = "")
         {
             if (cert == null)
             {
                 throw new ArgumentNullException(nameof(cert));
             }
 
-            string certDir = cert.DirectoryPath ?? string.Empty;
-            string relPath = CertTransferEngine.ResolveRelativePath(certDir);
-            string commonName = !string.IsNullOrEmpty(cert.CommonName) ? cert.CommonName : "알 수 없음";
-            string issuerName = !string.IsNullOrEmpty(cert.IssuerName) ? cert.IssuerName : "알 수 없음";
-            string categoryStr = cert.Category.ToString();
-            DateTime notAfter = cert.NotAfter != default ? cert.NotAfter : DateTime.Now.AddYears(1);
-
-            var (success, msg, item) = _trashManager.MoveToTrash(
-                certDir,
-                commonName,
-                relPath,
-                issuerName,
-                categoryStr,
-                notAfter);
-
-            if (!success || item == null)
+            var batch = MoveBatchToTrash(new[] { cert }, deleteReason);
+            if (!batch.IsSuccess || batch.Items.Count == 0)
             {
-                throw new IOException(string.IsNullOrWhiteSpace(msg)
+                var firstErr = batch.Failures.FirstOrDefault();
+                string errMsg = firstErr != null
+                    ? (string.IsNullOrWhiteSpace(firstErr.ActionTip) ? firstErr.Message : $"{firstErr.Message} ({firstErr.ActionTip})")
+                    : batch.Message;
+
+                throw new IOException(string.IsNullOrWhiteSpace(errMsg)
                     ? "인증서를 안전 휴지통으로 이동하지 못했습니다."
-                    : msg);
+                    : errMsg);
             }
 
-            return new TrashItem
-            {
-                Id = item.Id,
-                DeletedAt = item.DeletedAtUtc.ToLocalTime(),
-                CertCommonName = commonName,
-                OriginalDirectoryPath = certDir,
-                TrashDirectoryPath = item.QuarantinedFolderPath ?? string.Empty,
-                IssuerName = issuerName,
-                Category = cert.Category,
-                NotAfter = notAfter
-            };
+            return ToUiTrashItem(batch.Items[0]);
+        }
+
+        public TrashBatchResult MoveBatchToTrash(IEnumerable<CertificateItem> certs, string deleteReason = "")
+        {
+            var requests = (certs ?? Enumerable.Empty<CertificateItem>())
+                .Where(c => c != null)
+                .Select(c =>
+                {
+                    string certDir = c.DirectoryPath ?? string.Empty;
+                    string commonName = !string.IsNullOrEmpty(c.CommonName) ? c.CommonName : "알 수 없음";
+                    string issuerName = !string.IsNullOrEmpty(c.IssuerName) ? c.IssuerName : "알 수 없음";
+                    string categoryStr = c.Category.ToString();
+                    string relPath = CertTransferEngine.ResolveRelativePath(certDir, categoryStr, commonName, c.DerFilePath);
+                    DateTime notAfter = c.NotAfter != default ? c.NotAfter : DateTime.Now.AddYears(1);
+
+                    return new TrashMoveRequest
+                    {
+                        DirectoryPath = certDir,
+                        DerFilePath = c.DerFilePath ?? string.Empty,
+                        KeyFilePath = c.KeyFilePath ?? string.Empty,
+                        CommonName = commonName,
+                        RelativeSubPath = relPath,
+                        IssuerName = issuerName,
+                        Category = categoryStr,
+                        NotAfter = notAfter,
+                        DeleteReason = deleteReason ?? string.Empty
+                    };
+                })
+                .ToList();
+
+            return _trashManager.MoveBatchToTrash(requests);
         }
 
         public bool RestoreFromTrash(TrashItem trashItem)
         {
-            var (success, _) = _trashManager.Restore(trashItem.Id);
-            return success;
+            if (trashItem == null || string.IsNullOrWhiteSpace(trashItem.Id)) return false;
+            var res = _trashManager.RestoreDetailed(trashItem.Id);
+            return res.IsSuccess;
+        }
+
+        public RestoreItemResult RestoreItemFromTrash(TrashItem trashItem)
+        {
+            if (trashItem == null || string.IsNullOrWhiteSpace(trashItem.Id))
+            {
+                return new RestoreItemResult
+                {
+                    IsSuccess = false,
+                    Message = "복원할 휴지통 항목 정보가 올바르지 않습니다."
+                };
+            }
+            return _trashManager.RestoreDetailed(trashItem.Id);
+        }
+
+        public RestoreBatchResult RestoreBatchFromTrash(IEnumerable<TrashItem> trashItems)
+        {
+            var ids = (trashItems ?? Enumerable.Empty<TrashItem>())
+                .Where(t => t != null && !string.IsNullOrWhiteSpace(t.Id))
+                .Select(t => t.Id)
+                .ToList();
+
+            return _trashManager.RestoreBatch(ids);
+        }
+
+        public EmptyTrashResult EmptyTrashWithResult()
+        {
+            return _trashManager.EmptyTrashWithResult();
+        }
+
+        public EmptyTrashResult DeleteTrashPermanently(IEnumerable<string> trashIds)
+        {
+            return _trashManager.DeletePermanently(trashIds);
+        }
+
+        public TrashItem ToUiTrashItem(TrashQuarantineItem r)
+        {
+            CertCategory cat = CertCategory.NPKI;
+            if (!string.IsNullOrEmpty(r.Category) && Enum.TryParse<CertCategory>(r.Category, out var parsedCat))
+            {
+                cat = parsedCat;
+            }
+
+            return new TrashItem
+            {
+                Id = r.Id ?? Guid.NewGuid().ToString("N"),
+                DeletedAt = r.DeletedAtUtc != default ? r.DeletedAtUtc.ToLocalTime() : DateTime.Now,
+                CertCommonName = !string.IsNullOrEmpty(r.CertCommonName) ? r.CertCommonName : "알 수 없음",
+                OriginalDirectoryPath = r.OriginalDirectoryPath ?? string.Empty,
+                OriginalDerFilePath = r.OriginalDerFilePath ?? string.Empty,
+                TrashDirectoryPath = r.QuarantinedFolderPath ?? string.Empty,
+                IsolationMode = !string.IsNullOrEmpty(r.IsolationMode) ? r.IsolationMode : "WholeDirectory",
+                DeleteReason = r.DeleteReason ?? string.Empty,
+                IssuerName = !string.IsNullOrEmpty(r.IssuerName) ? r.IssuerName : "알 수 없음",
+                Category = cat,
+                NotAfter = r.NotAfter != default ? r.NotAfter : DateTime.Now.AddYears(1),
+                IsSelected = false
+            };
         }
 
         public List<TrashItem> GetTrashItems()
@@ -287,23 +358,7 @@ namespace KCertManager.Wpf.Services
             foreach (var r in rawItems)
             {
                 if (r == null) continue;
-                CertCategory cat = CertCategory.NPKI;
-                if (!string.IsNullOrEmpty(r.Category) && Enum.TryParse<CertCategory>(r.Category, out var parsedCat))
-                {
-                    cat = parsedCat;
-                }
-
-                list.Add(new TrashItem
-                {
-                    Id = r.Id ?? Guid.NewGuid().ToString("N"),
-                    DeletedAt = r.DeletedAtUtc != default ? r.DeletedAtUtc.ToLocalTime() : DateTime.Now,
-                    CertCommonName = !string.IsNullOrEmpty(r.CertCommonName) ? r.CertCommonName : "알 수 없음",
-                    OriginalDirectoryPath = r.OriginalDirectoryPath ?? string.Empty,
-                    TrashDirectoryPath = r.QuarantinedFolderPath ?? string.Empty,
-                    IssuerName = !string.IsNullOrEmpty(r.IssuerName) ? r.IssuerName : "알 수 없음",
-                    Category = cat,
-                    NotAfter = r.NotAfter != default ? r.NotAfter : DateTime.Now.AddYears(1)
-                });
+                list.Add(ToUiTrashItem(r));
             }
 
             return list;
@@ -334,6 +389,7 @@ namespace KCertManager.Wpf.Services
                     RestoredAt = r.RestoredAtUtc != default ? r.RestoredAtUtc.ToLocalTime() : DateTime.Now,
                     CertCommonName = !string.IsNullOrEmpty(r.CertCommonName) ? r.CertCommonName : "알 수 없음",
                     OriginalDirectoryPath = r.OriginalDirectoryPath ?? string.Empty,
+                    OriginalDerFilePath = r.OriginalDerFilePath ?? string.Empty,
                     EncryptedZipPath = encPath,
                     VaultDirectoryPath = _trashManager.GetRestoredArchivesDir(),
                     ArchiveFileExists = archiveExists,

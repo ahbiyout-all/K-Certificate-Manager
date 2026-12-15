@@ -22,15 +22,18 @@
 
 ---
 
-## 2. 안전한 삭제 및 휴지통(Recycle Bin) 격리 설계
+## 2. 안전한 삭제 및 휴지통(Recycle Bin) 트랜잭션 격리 · 병합/롤백 복구 설계 (`v2.4.0`)
 
-1. **활성 인증서 목록과 휴지통 분리**
+1. **활성 인증서 목록과 휴지통 분리 및 공유 폴더 파일 단위 격리 (`SafetyTrashManager`)**
    - 활성 목록(`certificates`): 탐색된 유효한 인증서 목록.
-   - 휴지통 저장소(`kcert_trash_items`): 삭제된 인증서와 삭제 일시(`deletedAt`), 삭제 사유(`deleteReason`), 원본 경로(`originalPath`)를 보존.
-2. **실행 취소(Undo) 윈도우**
-   - 삭제 작업 즉시 반응형 토스트를 통해 8.5초 동안 원클릭 즉시 복구 기회를 보장.
-3. **복구 무결성**
-   - 휴지통 복구 시 중복 검사를 거쳐 원본 상태와 동일한 키페어 파일 구조로 안전하게 환원.
+   - **WPF 2단계 트랜잭션 격리 (`MoveBatchToTrash`)**: Phase 1 Pre-flight 검증(경로 안전성 `IsSafeCertificateDirectoryPath`, 공유 폴더 `IsolatedFileSet` 필수 `DerFilePath` 확인, 배치 내 파일/폴더 경합 차단) ➔ Phase 2 `.kcert_staging` 스테이징 복사 및 파일별 SHA-256 체크섬(`FileChecksums`) 기록 ➔ `trash_manifest.json.tmp` 원자적 교체 커밋 ➔ 원본 제거 순서로 동작하며, 다중 삭제 중 1건이라도 실패 시 `RollbackCommittedQuarantines`로 전체 원위치 롤백.
+   - **공유 폴더 보호 (`IsolatedFileSet` vs `WholeDirectory`)**: `GPKI\Certificate\class1|class2` 등 여러 인증서가 혼재하는 공유 폴더는 선택된 `.der/.cer`·개인키·동반 `_env`/`_km` 파일만 격리해 형제 인증서 동반 삭제를 원천 차단.
+2. **실행 취소(Undo) 윈도우 & 상태 동기화**
+   - 삭제 작업 즉시 반응형 토스트/상단 실행 취소 버튼을 통해 원클릭 즉시 복구 기회를 보장하며, `RefreshTrashAsync` 및 `SelectedCertificate` 정합화로 휴지통 창에서 복원·비우기 수행 시 stale Undo 상태를 즉시 해제.
+3. **안전 아카이빙 병합 복원 · 무결성 검증 & 실패 롤백 (`RestoreBatch`, `RestoreDetailed`)**
+   - 복원 전 대상 드라이브 연결(`DriveInfo.IsReady`) 및 `FileChecksums` SHA-256 무결성을 검증하고, 동일 경로 충돌 파일은 `ProtectedRestoredVault\ConflictBackups\{TrashId}_{timestamp}\`로 안전 아카이빙(`HadConflictArchive`)한 뒤 `.kcert_restore_tmp` 스테이징 교체를 수행.
+   - 교체 중 오류 시 이번 시도에 생성된 `.zip.dat` 및 신규 파일을 정리(`DeleteEmptySubdirectoriesBottomUp`)하고 기존 충돌 파일을 원복(롤백)하며, `Hidden`/`ReadOnly` 속성 해제 및 손상 매니페스트 `.corrupt_*.bak` 보존을 보장.
+   - `DeletePermanently` 및 `EmptyTrashWithResult`는 실제 디스크 삭제에 성공한 항목만 매니페스트에서 제거해 잠긴 항목의 목록 유실을 차단.
 
 ---
 
@@ -99,7 +102,7 @@
    - 원본-대상 해시 검증 및 실패 시 자동 롤백을 지원하는 원자적 전송기 (`CertTransferEngine.cs` — `class1` 계층 보존 및 말단 `\GPKI`/`\EPKI` 판별)
    - AES-256-GCM + PBKDF2(10만 회) 기반 독자 보안 금고 패키징/복원 엔진 (`CertVaultPacker.cs`, `.kcertpack`)
    - 국제 표준 PKCS#12 (.pfx / .p12) 상호 변환 및 추출 엔진 (`CertBundleSecurityEngine.cs`)
-   - 오삭제 방지 로컬 격리소 및 원클릭 복구 관리자 (`SafetyTrashManager.cs` — 볼륨 간 이동·덮어쓰기 전 `ClearReadOnlyAttributesRecursive` 읽기 전용 속성 해제)
+   - 트랜잭션 기반 보안 휴지통 & 롤백 복원 엔진 (`SafetyTrashManager.cs` — `MoveBatchToTrash` 3단계 원자적 격리·공유 폴더 `IsolatedFileSet` 파일 단위 분리, `RestoreBatch`/`RestoreDetailed` 기존 파일 `ConflictBackups` 아카이브 후 병합 복원·실패 시 역순 롤백, `DeletePermanently`/`EmptyTrashWithResult` 검증 삭제, `ReadOnly|Hidden` 속성 해제 및 손상 매니페스트 `.corrupt_*.bak` 보존)
 5. **`KCert.Core.HardwareGuard` & `Common` (하드웨어 감시 & 개인정보 보호)**:
    - Win32 `DeviceIoControl` 기반 물리 스토리지 버스(USB, NVMe, SATA) 네이티브 쿼리 (`NativeStorageInterop.cs`)
    - WMI `Win32_VolumeChangeEvent` 기반 실시간 USB 핫플러그 비동기 감시 (`UsbStorageGuard.cs`, 300ms 디바운스)
@@ -245,6 +248,6 @@
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.3.0` (SemVer 2.0.0)
+- **버전**: `v2.4.0` (SemVer 2.0.0)
 
 

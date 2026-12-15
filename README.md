@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.3.0
+# K-Certificate Manager (K-인증서 매니저) v2.4.0
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.3.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.4.0-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,22 +17,21 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.3.0)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.4.0)
 
-> **버전**: `v2.3.0` (Semantic Versioning 2.0.0 MINOR Release)  
-> **출시일**: 2026-11-26  
+> **버전**: `v2.4.0` (Semantic Versioning 2.0.0 MINOR Release)  
+> **출시일**: 2026-12-15  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.3.0 핵심 업데이트 및 신규 기능
-- **PC↔USB 양방향 통합 단일 전송 엔진 전면 신설 (`unifiedTransferEngine.ts`, `UnifiedTransferEngine.cs`)**:
-  - `PC_TO_USB`, `USB_TO_PC`, `DISK_TO_DISK`, `USB_TO_USB` 4대 전송 방향을 **Phase 1 Dry-Run 실행 계획기(`TransferPlan`) ➔ Phase 2 원자적 일괄 실행기(`TransferExecutor`)** 단일 아키텍처로 통합
-  - 복사 실행 전 자가 복사(`SKIP_SELF_COPY`), 다중 디스크 동일 대상 경로 병합(`SKIP_BATCH_DUPLICATE`), 기존 중복 충돌 전략(`overwrite` / `archive_old`·`rename` / `skip`)을 실시간 **"실행 계획 미리보기"**로 확정해 예측 건수와 실제 복사 결과를 100% 일치화
-- **공유 폴더형 GPKI·EPKI 인증서 선택 파일 단위 격리 복사 완성 (`CertTransferEngine.cs`, `UnifiedTransferEngine.cs`, `unifiedTransferEngine.ts`, `backupService.ts`, `App.tsx`)**:
-  - 여러 인증서가 공존하는 `GPKI\Certificate\class1|class2` 등 공유 폴더에서 1건만 선택 복사해도 폴더 전체가 복사되던 문제를 해결해, 선택된 `.cer/.der` · 매칭된 `.key/.pri` · 동일 접두사 동반 `_env`/`_km` 파일만 선별 전송·아카이빙·하이라이트 처리
-- **다중 디스크 선택 복사 정합화 & 연결 디스크 우선순위 자동 정렬 (`ConnectedDrivesBar`, `BackupModal`, `MainViewModel`)**:
-  - 이동식/외장 드라이브 장치 종류 및 드라이브 문자 기준 자동 우선순위 정렬 적용, `resolveSelectedBackupCerts` 교집합(`selectedIds ∩ visibleCertificates`) 엄격 격리 및 다중 디스크 실제 복사 ID(`copiedCertIds`) 1:1 정합화
-- **저눈부심 회색(*Misty Mineral Slate*) · 베이지(*Warm Oat Paper*) 테마, 상단 창 드래그 & 5회+ 전수 감사 안정화**:
-  - Tailwind v4 `@custom-variant dark`·WPF `DynamicResource`/`WpfAnimatedBorderHelper` 휘도 적응형 전 창 대비 통일, `Header.tsx` 네이티브 창 드래그(`app-region: drag/no-drag`), WPF `try/catch/finally`·`WasSkipped`·부분 실패 처리·`_backup_YYYYMMDD` 아카이빙 보강 및 `v2.2.0` 핵심 기능(3단계 비차단 스캔, RSA 3072-bit 보안강도 진단, 2026 인증 동향) 완전 계승
+### 🌟 v2.4.0 핵심 업데이트 및 신규 기능
+- **단일 트랜잭션 안전 휴지통 격리 & 공유 폴더 파일 단위 분리 엔진 전면 재설계 (`SafetyTrashManager` v2.4.0, WPF)**:
+  - **2단계 스테이징·원자적 커밋 (`MoveBatchToTrash`)**: Pre-flight 검증 ➔ 임시 스테이징 복사(`.kcert_staging`) 및 파일별 SHA-256 해시 체크섬 기록 ➔ 원자적 매니페스트(`trash_manifest.json`) 커밋 ➔ 원본 제거 순서로 동작하며, 다중 삭제 중 단 1건이라도 실패하면 앞서 격리한 항목을 원위치로 즉시 **전체 자동 롤백**합니다.
+  - **공유 폴더(`GPKI\Certificate\class1|class2` 등) 파일 단위 격리 (`IsolatedFileSet`)**: 공유 폴더에서 특정 인증서 1건만 삭제해도 폴더 전체가 삭제되던 위험을 차단하고, 선택된 `.cer/.der`·개인키·동반 `_env`/`_km` 파일 세트만 안전하게 격리합니다(`WholeDirectory` vs `IsolatedFileSet` 자동 판별).
+- **충돌 아카이빙 병합 복원·롤백 엔진 & 실행 취소/보관소 정합화 (`RestoreBatch`, `RestoreDetailed`, `TrashDialog`, `MainViewModel`)**:
+  - 휴지통 복원 시 대상 드라이브 연결(`DriveInfo.IsReady`)·SHA-256 무결성 검증을 선행하고, 기존 충돌 파일은 `ProtectedRestoredVault\ConflictBackups`에 안전 아카이빙한 뒤 `.kcert_restore_tmp` 스테이징 교체를 수행하며 실패 시 기존 파일·디렉터리를 원상 복구(롤백)합니다.
+  - `Hidden`/`ReadOnly` 속성 해제, 손상된 매니페스트 `.corrupt_*.bak` 보존, `MainViewModel` 실행 취소(`CanUndo`)·선택 상태 동기화, 레거시 `.zip.dat` USB 복구 시 형제 인증서 누출 차단, 잠긴 항목 매니페스트 보존형 영구 삭제(`DeletePermanently`, `EmptyTrashWithResult`)를 완성했습니다.
+- **PC↔USB 양방향 통합 단일 전송 엔진 · `Engine Debug` 텔레메트리 & `v2.3.0`/`v2.2.0` 핵심 기능 계승**:
+  - `UnifiedTransferEngine` Plan➔Execute 양방향 전송 파이프라인, 숨겨진 `Engine Debug` 실시간 텔레메트리·JSON 내보내기, `D:`(`#6D28D9`)/`E:`(`#047857`) 고대비 배색 분리, 3단계 비차단 시작 스캔, RSA 3072-bit 보안강도 진단 및 2026 국내 인증 동향 가이드를 완전 계승·통합합니다.
 
 ---
 
@@ -124,7 +123,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.3.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.3.0-setup.exe`)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.4.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.4.0-setup.exe`)이 체계적으로 분리 생성됩니다.
 
 ---
 

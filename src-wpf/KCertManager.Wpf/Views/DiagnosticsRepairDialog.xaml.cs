@@ -470,25 +470,13 @@ namespace KCertManager.Wpf.Views
                     return;
                 }
 
-                int moved = 0;
-                int failed = 0;
-                var failMessages = new List<string>();
-                foreach (var item in targets)
-                {
-                    try
-                    {
-                        _backupService.MoveToTrash(item.Cert);
-                        moved++;
-                    }
-                    catch (Exception ex)
-                    {
-                        failed++;
-                        failMessages.Add($"{item.Cert.CommonName}: {ex.Message}");
-                    }
-                }
+                var batchResult = _backupService.MoveBatchToTrash(
+                    targets.Select(t => t.Cert),
+                    "중복 인증서 사본 정리");
 
-                if (moved > 0)
+                if (batchResult.IsSuccess)
                 {
+                    int moved = batchResult.SucceededCount;
                     HasMadeChanges = true;
                     ActivityLogService.Instance.Log(
                         LogCategory.DELETE,
@@ -501,18 +489,29 @@ namespace KCertManager.Wpf.Views
 
                     await _refreshCallback();
                     RebuildDiagnostics();
-                    ShowFeedback(failed > 0
-                        ? $"✅ 중복 사본 {moved}건을 휴지통으로 이동했습니다. (실패 {failed}건)"
-                        : $"✅ 중복 사본 {moved}건을 안전하게 휴지통으로 이동했습니다.");
+                    ShowFeedback($"✅ 중복 사본 {moved}건을 안전하게 휴지통으로 이동했습니다.");
                 }
-                else if (failed > 0)
+                else
                 {
-                    MessageBox.Show(
-                        this,
-                        $"중복 사본 휴지통 이동 중 오류가 발생했습니다 ({failed}건):\n" + string.Join("\n", failMessages.Take(5)),
-                        "오류",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    var firstFail = batchResult.Failures.FirstOrDefault();
+                    string tip = firstFail != null && !string.IsNullOrWhiteSpace(firstFail.ActionTip)
+                        ? $"• {firstFail.ActionTip}"
+                        : "• 사용 중인 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.";
+
+                    ActivityLogService.Instance.Log(
+                        LogCategory.DELETE,
+                        LogLevel.ERROR,
+                        "중복 인증서 사본 정리 실패" + (batchResult.RolledBack ? " (자동 롤백)" : ""),
+                        batchResult.Message,
+                        "Duplicate Scan",
+                        "Trash",
+                        batchResult.RequestedCount);
+
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        batchResult.Message,
+                        "중복 정리 오류 안내",
+                        tip,
+                        this);
                 }
             }
             catch (Exception ex)
@@ -565,14 +564,16 @@ namespace KCertManager.Wpf.Views
                     }
                 }
 
-                // Pass 2: Deduplicate source directories and move to trash only after all repairs finish
+                // Pass 2: Quarantine repaired original files/folders atomically without disturbing unrepaired sibling certs
                 if (trashOld && succeededRepairs.Any())
                 {
-                    var trashedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var queuedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var repairedCertSet = new HashSet<CertificateItem>(succeededRepairs.Select(s => s.Item.Cert));
+                    var certsToTrash = new List<CertificateItem>();
+
                     foreach (var (item, repairedPath) in succeededRepairs)
                     {
-                        if (string.IsNullOrWhiteSpace(item.SourcePath)) continue;
+                        if (string.IsNullOrWhiteSpace(item.SourcePath) || !Directory.Exists(item.SourcePath)) continue;
 
                         try
                         {
@@ -582,7 +583,6 @@ namespace KCertManager.Wpf.Views
                                 : Path.GetFullPath(repairedPath).TrimEnd('\\');
 
                             if (string.Equals(normSrc, normDst, StringComparison.OrdinalIgnoreCase)) continue;
-                            if (!trashedPaths.Add(normSrc)) continue;
 
                             bool hasUnrepairedSibling = _allCerts.Any(c =>
                                 c != null &&
@@ -590,27 +590,47 @@ namespace KCertManager.Wpf.Views
                                 !string.IsNullOrWhiteSpace(c.DirectoryPath) &&
                                 string.Equals(Path.GetFullPath(c.DirectoryPath).TrimEnd('\\'), normSrc, StringComparison.OrdinalIgnoreCase));
 
-                            if (hasUnrepairedSibling)
+                            if (hasUnrepairedSibling && string.IsNullOrWhiteSpace(item.Cert?.DerFilePath))
                             {
                                 failMessages.Add($"{item.CommonName}: 동일 폴더({item.SourcePath}) 내 미복구 인증서가 함께 있어 원본 폴더는 보존했습니다.");
                                 continue;
                             }
 
-                            if (Directory.Exists(item.SourcePath))
+                            string dedupeKey = !string.IsNullOrWhiteSpace(item.Cert?.DerFilePath)
+                                ? Path.GetFullPath(item.Cert.DerFilePath)
+                                : normSrc;
+                            if (!queuedKeys.Add(dedupeKey)) continue;
+
+                            if (item.Cert != null)
                             {
-                                _backupService.MoveToTrash(item.Cert);
-                                ActivityLogService.Instance.Log(
-                                    LogCategory.DELETE,
-                                    LogLevel.INFO,
-                                    "정위치 복구 후 원본 비표준 폴더 휴지통 이동",
-                                    $"{item.CommonName}: {item.SourcePath} (복구 위치: {repairedPath})",
-                                    item.SourcePath,
-                                    "SafetyTrash");
+                                certsToTrash.Add(item.Cert);
                             }
                         }
                         catch (Exception ex)
                         {
-                            failMessages.Add($"{item.CommonName} 원본 휴지통 이동 실패: {ex.Message}");
+                            failMessages.Add($"{item.CommonName} 원본 휴지통 준비 실패: {ex.Message}");
+                        }
+                    }
+
+                    if (certsToTrash.Count > 0)
+                    {
+                        var trashResult = _backupService.MoveBatchToTrash(certsToTrash, "정위치 복구 후 원본 비표준 파일 정리");
+                        if (trashResult.IsSuccess)
+                        {
+                            foreach (var qItem in trashResult.Items)
+                            {
+                                ActivityLogService.Instance.Log(
+                                    LogCategory.DELETE,
+                                    LogLevel.INFO,
+                                    "정위치 복구 후 원본 비표준 항목 휴지통 이동",
+                                    $"{qItem.CertCommonName}: {qItem.OriginalDirectoryPath}",
+                                    qItem.OriginalDirectoryPath,
+                                    "SafetyTrash");
+                            }
+                        }
+                        else
+                        {
+                            failMessages.Add(trashResult.Message);
                         }
                     }
                 }

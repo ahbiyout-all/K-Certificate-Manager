@@ -16,6 +16,35 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.4.0] - 2026-12-15
+**변경 구분**: `MINOR` (WPF 단일 트랜잭션 안전 휴지통 격리·공유 폴더 파일 단위 분리·충돌 아카이빙 병합 복원/자동 롤백 엔진 `SafetyTrashManager` 전면 재설계 및 자아성찰 심층 감사 오류 수정·8대 영역 버전 동기화)
+
+#### 🛡️ 신규 트랜잭션 안전 휴지통·복구 엔진 재설계 (`SafetyTrashManager.cs`, WPF 데스크톱)
+- **단일 트랜잭션 2단계 격리 엔진 (`MoveBatchToTrash`, `MoveToTrash`, `TrashMoveRequest`, `TrashBatchResult`)**:
+  - **Phase 1 Pre-flight 검증**: 디스크 I/O 실행 전 전체 삭제 대상의 경로 안전성(`IsSafeCertificateDirectoryPath`), 공유 폴더 보호(`IsolatedFileSet` 필수 `DerFilePath` 검증), 동일 배치 내 중복 파일/폴더 경합(`claimedFiles`/`claimedWholeDirs`)을 일괄 판정.
+  - **Phase 2 스테이징·해시 기록·원자적 매니페스트 커밋 & 자동 롤백**: `.kcert_staging` 임시 복사 후 파일별 SHA-256 해시(`FileChecksums`)를 계산하고, `trash_manifest.json.tmp` ➔ `File.Move(..., overwrite: true)` 원자적 교체 완료 후에만 원본 파일/폴더를 제거. 배치 중 1건이라도 실패하면 이미 격리된 항목 전체를 원위치로 자동 롤백(`RollbackCommittedQuarantines`)해 부분 삭제 유실을 원천 차단.
+- **공유 폴더형(`GPKI\Certificate\class1|class2` 등) 파일 단위 격리 (`TrashIsolationMode.IsolatedFileSet`)**:
+  - `CertTransferEngine.IsSharedClassDirectory`, `HasSubdirectories`, `HasOtherSigningCertsInDirectory`, `ResolveSourceFilesForCertificate`를 연동해 여러 인증서가 공존하는 공유 폴더에서는 선택된 `.cer/.der`·개인키·동반 `_env`/`_km` 파일만 격리(`IsolatedFileSet`)하고, 단일 인증서 폴더만 전체 디렉터리(`WholeDirectory`)로 이동하도록 분리.
+- **안전 아카이빙 병합 복원 · 무결성 검증 & 실패 롤백 (`RestoreBatch`, `RestoreDetailed`, `RestoreItemResult`, `RestoreBatchResult`)**:
+  - 복원 전 대상 드라이브 연결(`DriveInfo.IsReady`) 및 격리 파일 SHA-256 체크섬(`FileChecksums`)을 우선 검증하고, 동일 경로에 기존 파일이 존재할 경우 덮어쓰기 전에 `ProtectedRestoredVault\ConflictBackups\{TrashId}_{timestamp}\` 폴더로 안전 아카이빙(`HadConflictArchive`).
+  - `.kcert_restore_tmp` 스테이징 복사 및 `SHA-256` 검증 통과 후 원자적 교체를 수행하며, 교체 도중 오류가 발생하면 신규 복사 파일 제거(`DeleteEmptySubdirectoriesBottomUp`) 및 아카이빙된 기존 파일 원상 복구(롤백)를 자동 실행.
+- **잠금 안전 영구 삭제 & 보호 보관소 확장 (`DeletePermanently`, `EmptyTrashWithResult`, `TrashQuarantineItem`)**:
+  - `TrashDialog` 개별/선택 영구 삭제 시 실제 파일 삭제에 성공한 항목만 `trash_manifest.json`에서 제거하고, 타 프로세스 잠금·권한 부족으로 삭제 실패한 항목은 목록에 보존해 데이터 상태와 UI 카운트의 불일치를 해소.
+
+#### 🔍 WPF·Web 호출 계층 통합 & 자아성찰 심층 감사(Self-Reflection & Deep Audit) 교정
+- **WPF 서비스·뷰모델·다이얼로그 전면 연동 (`CertificateBackupService.cs`, `MainViewModel.cs`, `TrashDialog.xaml.cs`, `DiagnosticsRepairDialog.xaml.cs`)**:
+  - `CertificateBackupService.MoveCertificatesBatchToTrash` / `MoveCertificateToTrash` / `RestoreTrashBatch` / `DeleteTrashItemsPermanently` / `EmptyTrash`를 신설·교체해 상세 실패 사유(`ActionTip`)와 부분 성공 집계를 전달.
+  - `MainViewModel`의 `DeleteSelected`, `CleanExpired`, `UndoDelete`를 단일 배치 트랜잭션으로 통합해 `CanUndo` 취소 시 공유 폴더 내 삭제분까지 원상 복구되도록 개선하고, `TrashDialog`·`DiagnosticsRepairDialog`에서 실제 성공 건수만 활동 로그(`RESTORE`/`DELETE`)·보호 보관소에 기록하도록 정합화.
+- **심층 감사 5대 엣지케이스 추가 보강 (`SafetyTrashManager.cs`, `MainViewModel.cs`, `TrashDialog.xaml.cs`, `TrashModal.tsx`)**:
+  - `SafetyTrashManager`: `ClearReadOnlyOnFile`이 `ReadOnly | Hidden` 속성을 함께 해제해 숨김 속성 인증서 덮어쓰기/삭제 시 `UnauthorizedAccessException`을 방지; 실패한 `RestoreDetailed` 롤백 시 이번 시도에서 생성된 `.zip.dat`(`zipCreatedDuringAttempt`), 아카이브 복원 완결성(`allOverwrittenRestored`), 빈 하위 폴더 정리(`DeleteEmptySubdirectoriesBottomUp`) 및 스테이징 사전 청소 보강; 손상된 `trash_manifest.json`을 묵시 폐기하지 않고 `.corrupt_{yyyyMMdd_HHmmss}.bak`으로 보존.
+  - `MainViewModel`: `RefreshTrashAsync` 실행 시 활성 `TrashItems` 기준으로 `_lastDeletedBatch`/`CanUndo`를 동기화해 `TrashDialog`에서 복원·비우기 수행 후 잔존하던 실행 취소 버튼 노출을 차단하고, 삭제된 `SelectedCertificate`를 즉시 해제.
+  - `TrashDialog`: `BtnRestoreRestoredToUsb_Click`에서 `.zip.dat` 압축 해제 복구 시에도 `OriginalDerFilePath`와 일치하는 파일명을 `specificDer`로 지정해 과거 공유 폴더 아카이브 내 형제 인증서가 함께 복사되지 않도록 차단.
+  - `TrashModal.tsx`: 하드코딩된 `v2.3.0` 문자열을 제거하고 `src/version.ts`의 `APP_VERSION` 동적 참조로 일원화.
+- **8대 영역 `v2.4.0` 시맨틱 버전 & 문서 전면 동기화**:
+  - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `AboutDialog`, `UpdateNotificationDialog`, `MainWindow`, `installer.iss`, `build.ps1/.bat/.cmd`, `.github/workflows/build.yml`, `README.md`, `docs/*` 전 문서를 `v2.4.0` (`2026-12-15`) 기준으로 일괄 동기화.
+
+---
+
 ### 🚀 [v2.3.0] - 2026-11-26
 **변경 구분**: `MINOR` (PC↔USB 양방향 통합 단일 전송 엔진(Unified Bidirectional Transfer Engine) 전면 신설, 공유 폴더형 GPKI·EPKI 인증서 선택 파일 단위 격리 복사, 연결 디스크 자동 우선순위 정렬·다중 디스크 건수 정합화, 저눈부심 회색·베이지 테마 개편 및 4~8차·5회 반복 심층 전수 감사 반영)
 

@@ -6,9 +6,82 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using KCert.Core.Common;
 
 namespace KCert.Core.Vault
 {
+    public enum TrashIsolationMode
+    {
+        WholeDirectory = 0,
+        IsolatedFileSet = 1
+    }
+
+    public record TrashMoveRequest
+    {
+        public string DirectoryPath { get; init; } = string.Empty;
+        public string DerFilePath { get; init; } = string.Empty;
+        public string KeyFilePath { get; init; } = string.Empty;
+        public string CommonName { get; init; } = string.Empty;
+        public string RelativeSubPath { get; init; } = string.Empty;
+        public string IssuerName { get; init; } = string.Empty;
+        public string Category { get; init; } = "NPKI";
+        public DateTime? NotAfter { get; init; }
+        public string DeleteReason { get; init; } = string.Empty;
+    }
+
+    public record TrashOperationError(
+        string ItemId,
+        string CommonName,
+        string TargetPath,
+        string Message,
+        string ActionTip = "");
+
+    public record TrashBatchResult
+    {
+        public bool IsSuccess { get; init; }
+        public bool RolledBack { get; init; }
+        public int RequestedCount { get; init; }
+        public int SucceededCount { get; init; }
+        public int FailedCount { get; init; }
+        public string Message { get; init; } = string.Empty;
+        public List<TrashQuarantineItem> Items { get; init; } = new();
+        public List<TrashOperationError> Failures { get; init; } = new();
+    }
+
+    public record RestoreItemResult
+    {
+        public string TrashId { get; init; } = string.Empty;
+        public string CertCommonName { get; init; } = string.Empty;
+        public string OriginalDirectoryPath { get; init; } = string.Empty;
+        public string RestoredDirectoryPath { get; init; } = string.Empty;
+        public string ArchivedConflictDirectory { get; init; } = string.Empty;
+        public bool IsSuccess { get; init; }
+        public bool HadConflictArchive { get; init; }
+        public string Message { get; init; } = string.Empty;
+        public string ActionTip { get; init; } = string.Empty;
+    }
+
+    public record RestoreBatchResult
+    {
+        public int RequestedCount { get; init; }
+        public int SucceededCount { get; init; }
+        public int FailedCount { get; init; }
+        public int ArchivedConflictCount { get; init; }
+        public bool IsFullSuccess => RequestedCount > 0 && FailedCount == 0 && SucceededCount == RequestedCount;
+        public string Message { get; init; } = string.Empty;
+        public List<RestoreItemResult> Results { get; init; } = new();
+    }
+
+    public record EmptyTrashResult
+    {
+        public int TotalCount { get; init; }
+        public int DeletedCount { get; init; }
+        public int FailedCount { get; init; }
+        public bool IsSuccess => FailedCount == 0;
+        public string Message { get; init; } = string.Empty;
+        public List<TrashOperationError> FailedItems { get; init; } = new();
+    }
+
     /// <summary>
     /// 안전 휴지통 격리 보관 항목
     /// </summary>
@@ -17,12 +90,18 @@ namespace KCert.Core.Vault
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string CertCommonName { get; set; } = string.Empty;
         public string OriginalDirectoryPath { get; set; } = string.Empty;
+        public string OriginalDerFilePath { get; set; } = string.Empty;
+        public string OriginalKeyFilePath { get; set; } = string.Empty;
         public string QuarantinedFolderPath { get; set; } = string.Empty;
         public DateTime DeletedAtUtc { get; set; } = DateTime.UtcNow;
         public string RelativeSubPath { get; set; } = string.Empty;
         public string IssuerName { get; set; } = string.Empty;
         public string Category { get; set; } = "NPKI";
         public DateTime NotAfter { get; set; } = DateTime.Now;
+        public string IsolationMode { get; set; } = "WholeDirectory";
+        public string DeleteReason { get; set; } = string.Empty;
+        public List<string> QuarantinedFiles { get; set; } = new();
+        public Dictionary<string, string> FileChecksums { get; set; } = new();
     }
 
     /// <summary>
@@ -34,6 +113,7 @@ namespace KCert.Core.Vault
         public string TrashId { get; set; } = string.Empty;
         public string CertCommonName { get; set; } = string.Empty;
         public string OriginalDirectoryPath { get; set; } = string.Empty;
+        public string OriginalDerFilePath { get; set; } = string.Empty;
         public DateTime RestoredAtUtc { get; set; } = DateTime.UtcNow;
         public string IssuerName { get; set; } = string.Empty;
         public string Category { get; set; } = "NPKI";
@@ -65,7 +145,8 @@ namespace KCert.Core.Vault
     }
 
     /// <summary>
-    /// 실수에 의한 영구 삭제를 방지하고 원클릭 복원을 지원하는 안전 휴지통(Safety Trash) 관리자
+    /// 단일 트랜잭션 기반 인증서 안전 격리(공유 폴더 파일 단위 격리 포함),
+    /// 충돌 아카이빙/병합 복원 및 실패 시 자동 롤백을 수행하는 안전 휴지통 관리자
     /// </summary>
     public class SafetyTrashManager
     {
@@ -76,6 +157,23 @@ namespace KCert.Core.Vault
         private readonly string _legacyRestoredIndexFile;
         private readonly object _lock = new();
         private static readonly byte[] RestoredVaultEntropy = Encoding.UTF8.GetBytes("KCert_ProtectedRestoredVault_DPAPI_Salt_2026");
+
+        private sealed class PlannedQuarantineEntry
+        {
+            public required TrashMoveRequest Request { get; init; }
+            public required string TrashId { get; init; }
+            public required string FullOriginalDir { get; init; }
+            public required string TargetQuarantineDir { get; init; }
+            public required string StagingDir { get; init; }
+            public required TrashIsolationMode Mode { get; init; }
+            public required string[] SourceFiles { get; init; }
+        }
+
+        private sealed class CommittedQuarantineEntry
+        {
+            public required TrashQuarantineItem Item { get; init; }
+            public required PlannedQuarantineEntry Plan { get; init; }
+        }
 
         public SafetyTrashManager(string? customTrashRoot = null)
         {
@@ -106,7 +204,8 @@ namespace KCert.Core.Vault
         }
 
         /// <summary>
-        /// 원본 인증서 디렉터리를 삭제하지 않고 안전 격리 보관소로 이동합니다.
+        /// 단일 인증서를 안전 격리 휴지통으로 이동합니다.
+        /// 공유 폴더(GPKI/EPKI class1·class2)인 경우 선택된 인증서·개인키·동반 파일만 격리합니다.
         /// </summary>
         public (bool Success, string Message, TrashQuarantineItem? Item) MoveToTrash(
             string certDirectory,
@@ -114,100 +213,714 @@ namespace KCert.Core.Vault
             string relativeSubPath,
             string issuerName = "",
             string category = "",
-            DateTime? notAfter = null)
+            DateTime? notAfter = null,
+            string? derFilePath = null,
+            string? keyFilePath = null,
+            string? deleteReason = null)
         {
-            lock (_lock)
+            var req = new TrashMoveRequest
             {
-                try
-                {
-                    string id = DateTime.Now.ToString("yyyyMMdd_HHmmss_") + Guid.NewGuid().ToString("N").Substring(0, 6);
-                    string targetFolder = Path.Combine(_trashRoot, id);
+                DirectoryPath = certDirectory ?? string.Empty,
+                DerFilePath = derFilePath ?? string.Empty,
+                KeyFilePath = keyFilePath ?? string.Empty,
+                CommonName = commonName ?? string.Empty,
+                RelativeSubPath = relativeSubPath ?? string.Empty,
+                IssuerName = issuerName ?? string.Empty,
+                Category = string.IsNullOrWhiteSpace(category) ? "NPKI" : category,
+                NotAfter = notAfter,
+                DeleteReason = deleteReason ?? string.Empty
+            };
 
-                    if (!string.IsNullOrWhiteSpace(certDirectory) && Directory.Exists(certDirectory))
-                    {
-                        bool moved = SafeMoveDirectory(certDirectory, targetFolder);
-                        if (!moved)
-                        {
-                            if (Directory.Exists(targetFolder))
-                            {
-                                try
-                                {
-                                    ClearReadOnlyAttributesRecursive(targetFolder);
-                                    Directory.Delete(targetFolder, true);
-                                }
-                                catch { }
-                            }
-                            return (false, "원본 인증서 폴더를 안전 휴지통으로 이동하지 못했습니다. 다른 프로그램에서 파일이 사용 중인지 또는 권한을 확인해 주세요.", null);
-                        }
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(targetFolder);
-                    }
-
-                    var item = new TrashQuarantineItem
-                    {
-                        Id = id,
-                        CertCommonName = commonName,
-                        OriginalDirectoryPath = certDirectory,
-                        QuarantinedFolderPath = targetFolder,
-                        DeletedAtUtc = DateTime.UtcNow,
-                        RelativeSubPath = relativeSubPath,
-                        IssuerName = !string.IsNullOrEmpty(issuerName) ? issuerName : "알 수 없음",
-                        Category = !string.IsNullOrEmpty(category) ? category : "NPKI",
-                        NotAfter = notAfter ?? DateTime.Now.AddYears(1)
-                    };
-
-                    var items = LoadIndexInternal();
-                    items.Add(item);
-                    SaveIndexInternal(items);
-
-                    return (true, "인증서가 안전 휴지통으로 이동되었습니다. 언제든 복구할 수 있습니다.", item);
-                }
-                catch (Exception ex)
-                {
-                    return (false, $"휴지통 이동 실패: {ex.Message}", null);
-                }
+            var batch = MoveBatchToTrash(new[] { req });
+            if (batch.IsSuccess && batch.Items.Count > 0)
+            {
+                return (true, batch.Message, batch.Items[0]);
             }
+
+            var firstErr = batch.Failures.FirstOrDefault();
+            string errMsg = firstErr != null
+                ? (string.IsNullOrWhiteSpace(firstErr.ActionTip) ? firstErr.Message : $"{firstErr.Message} ({firstErr.ActionTip})")
+                : batch.Message;
+            return (false, errMsg, null);
         }
 
         /// <summary>
-        /// 휴지통에 격리된 인증서를 원래 경로로 복원합니다.
+        /// 여러 인증서를 단일 원자적 트랜잭션으로 안전 휴지통에 격리합니다.
+        /// 배치 중 어느 1건이라도 실패하면 앞서 격리된 항목을 전부 원위치로 자동 롤백합니다.
+        /// </summary>
+        public TrashBatchResult MoveBatchToTrash(IEnumerable<TrashMoveRequest> requests)
+        {
+            var requestList = (requests ?? Enumerable.Empty<TrashMoveRequest>())
+                .Where(r => r != null)
+                .ToList();
+
+            if (requestList.Count == 0)
+            {
+                return new TrashBatchResult
+                {
+                    IsSuccess = false,
+                    RolledBack = false,
+                    RequestedCount = 0,
+                    Message = "휴지통으로 이동할 인증서 대상이 없습니다."
+                };
+            }
+
+            lock (_lock)
+            {
+                var preflightFailures = new List<TrashOperationError>();
+                var plans = new List<PlannedQuarantineEntry>();
+                var claimedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var claimedWholeDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // Phase 1: Pre-flight 검증 (디스크 변경 전 전체 항목 유효성·격리 범위·중복 충돌 판정)
+                foreach (var req in requestList)
+                {
+                    string displayName = string.IsNullOrWhiteSpace(req.CommonName) ? "인증서" : req.CommonName;
+                    if (string.IsNullOrWhiteSpace(req.DirectoryPath) || !Directory.Exists(req.DirectoryPath))
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            req.DerFilePath,
+                            displayName,
+                            req.DirectoryPath ?? string.Empty,
+                            "원본 인증서 폴더를 찾을 수 없습니다.",
+                            "이미 삭제되었거나 이동식 USB가 분리되었는지 확인한 뒤 목록을 새로고침해 주세요."));
+                        continue;
+                    }
+
+                    string fullOriginalDir;
+                    try
+                    {
+                        fullOriginalDir = Path.GetFullPath(req.DirectoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    }
+                    catch (Exception ex)
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            req.DerFilePath,
+                            displayName,
+                            req.DirectoryPath,
+                            $"원본 경로 형식이 올바르지 않습니다: {ex.Message}",
+                            "폴더 경로에 잘못된 문자가 없는지 확인해 주세요."));
+                        continue;
+                    }
+
+                    if (!IsSafeCertificateDirectoryPath(fullOriginalDir))
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            req.DerFilePath,
+                            displayName,
+                            fullOriginalDir,
+                            "보안 경고: 표준 인증서 경로가 아닌 시스템/임의 폴더는 휴지통으로 이동할 수 없습니다.",
+                            "NPKI, GPKI, EPKI, MPKI 등 인증서 전용 폴더인지 확인해 주세요."));
+                        continue;
+                    }
+
+                    bool isSharedClassOrSubdirs =
+                        CertTransferEngine.IsSharedClassDirectory(fullOriginalDir) ||
+                        CertTransferEngine.HasSubdirectories(fullOriginalDir);
+                    bool hasOtherCerts =
+                        !string.IsNullOrWhiteSpace(req.DerFilePath) &&
+                        CertTransferEngine.HasOtherSigningCertsInDirectory(fullOriginalDir, req.DerFilePath);
+
+                    bool useIsolatedFileSet = isSharedClassOrSubdirs || hasOtherCerts;
+                    if (useIsolatedFileSet && string.IsNullOrWhiteSpace(req.DerFilePath))
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            string.Empty,
+                            displayName,
+                            fullOriginalDir,
+                            "공유 인증서 폴더 보호: 개별 인증서 파일 경로가 지정되지 않아 전체 폴더 삭제를 차단했습니다.",
+                            "목록을 새로고침한 뒤 개별 인증서를 다시 선택해 주세요."));
+                        continue;
+                    }
+
+                    string[] resolvedFiles;
+                    TrashIsolationMode mode;
+
+                    if (useIsolatedFileSet)
+                    {
+                        mode = TrashIsolationMode.IsolatedFileSet;
+                        resolvedFiles = CertTransferEngine.ResolveSourceFilesForCertificate(
+                            fullOriginalDir,
+                            req.DerFilePath,
+                            req.KeyFilePath);
+                    }
+                    else
+                    {
+                        mode = TrashIsolationMode.WholeDirectory;
+                        resolvedFiles = Directory.GetFiles(fullOriginalDir, "*.*", SearchOption.AllDirectories);
+                    }
+
+                    if (resolvedFiles.Length == 0)
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            req.DerFilePath,
+                            displayName,
+                            fullOriginalDir,
+                            "격리할 유효한 인증서/개인키 파일을 찾을 수 없습니다.",
+                            "파일이 이미 삭제되었거나 읽기 권한이 제한되어 있는지 확인해 주세요."));
+                        continue;
+                    }
+
+                    // 동일 배치 내 파일/폴더 중복 충돌 차단
+                    bool overlapsExisting = false;
+                    if (mode == TrashIsolationMode.WholeDirectory && claimedWholeDirs.Contains(fullOriginalDir))
+                    {
+                        overlapsExisting = true;
+                    }
+                    foreach (var sf in resolvedFiles)
+                    {
+                        string fullSf = Path.GetFullPath(sf);
+                        if (claimedFiles.Contains(fullSf))
+                        {
+                            overlapsExisting = true;
+                            break;
+                        }
+                    }
+
+                    if (overlapsExisting)
+                    {
+                        preflightFailures.Add(new TrashOperationError(
+                            req.DerFilePath,
+                            displayName,
+                            fullOriginalDir,
+                            "동일 배치 내에 중복 선택된 인증서 파일이 포함되어 있습니다.",
+                            "중복 항목을 제외하고 다시 시도해 주세요."));
+                        continue;
+                    }
+
+                    if (mode == TrashIsolationMode.WholeDirectory)
+                    {
+                        claimedWholeDirs.Add(fullOriginalDir);
+                    }
+                    foreach (var sf in resolvedFiles)
+                    {
+                        claimedFiles.Add(Path.GetFullPath(sf));
+                    }
+
+                    string trashId = $"{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+                    string stagingDir = Path.Combine(_trashRoot, ".staging_" + trashId);
+                    string targetDir = Path.Combine(_trashRoot, trashId);
+
+                    plans.Add(new PlannedQuarantineEntry
+                    {
+                        Request = req,
+                        TrashId = trashId,
+                        FullOriginalDir = fullOriginalDir,
+                        TargetQuarantineDir = targetDir,
+                        StagingDir = stagingDir,
+                        Mode = mode,
+                        SourceFiles = resolvedFiles
+                    });
+                }
+
+                if (preflightFailures.Count > 0)
+                {
+                    return new TrashBatchResult
+                    {
+                        IsSuccess = false,
+                        RolledBack = false,
+                        RequestedCount = requestList.Count,
+                        SucceededCount = 0,
+                        FailedCount = preflightFailures.Count,
+                        Failures = preflightFailures,
+                        Message = BuildBatchErrorSummary("휴지통 이동 사전 검증에서 오류가 감지되어 작업을 취소했습니다.", preflightFailures)
+                    };
+                }
+
+                // Phase 2: 트랜잭션 격리 실행 (스테이징 복사 ➔ SHA-256 대조 ➔ 원본 제거 ➔ 원자적 매니페스트 커밋)
+                var committed = new List<CommittedQuarantineEntry>();
+                var executionFailures = new List<TrashOperationError>();
+
+                try
+                {
+                    EnsureDirectoryExists(_trashRoot);
+
+                    foreach (var plan in plans)
+                    {
+                        string displayName = string.IsNullOrWhiteSpace(plan.Request.CommonName) ? "인증서" : plan.Request.CommonName;
+                        try
+                        {
+                            var qItem = ExecuteSingleQuarantinePlan(plan);
+                            committed.Add(new CommittedQuarantineEntry { Item = qItem, Plan = plan });
+                        }
+                        catch (Exception ex)
+                        {
+                            var explained = UserFriendlyError.Explain(ex, "인증서 안전 휴지통 이동");
+                            executionFailures.Add(new TrashOperationError(
+                                plan.Request.DerFilePath,
+                                displayName,
+                                plan.FullOriginalDir,
+                                explained.Summary,
+                                explained.ActionTip.Replace("\n", " ")));
+                            break;
+                        }
+                    }
+
+                    if (executionFailures.Count == 0)
+                    {
+                        // 원자적 매니페스트 커밋
+                        var manifest = LoadIndexInternal();
+                        foreach (var entry in committed)
+                        {
+                            manifest.Add(entry.Item);
+                        }
+                        SaveIndexAtomicInternal(manifest);
+
+                        return new TrashBatchResult
+                        {
+                            IsSuccess = true,
+                            RolledBack = false,
+                            RequestedCount = requestList.Count,
+                            SucceededCount = committed.Count,
+                            FailedCount = 0,
+                            Items = committed.Select(c => c.Item).ToList(),
+                            Message = committed.Count == 1
+                                ? "인증서가 안전 휴지통으로 이동되었습니다. 언제든 복구할 수 있습니다."
+                                : $"총 {committed.Count}건의 인증서가 안전 휴지통으로 이동되었습니다."
+                        };
+                    }
+                }
+                catch (Exception ex)
+                {
+                    var explained = UserFriendlyError.Explain(ex, "휴지통 목록 저장");
+                    executionFailures.Add(new TrashOperationError(
+                        string.Empty,
+                        "휴지통 목록(Manifest)",
+                        _indexFile,
+                        explained.Summary,
+                        explained.ActionTip.Replace("\n", " ")));
+                }
+
+                // Phase 3: 배치 실패 시 선행 커밋 항목 역순 롤백 (디스크 원상 복구)
+                var rollbackWarnings = RollbackCommittedQuarantines(committed);
+                if (rollbackWarnings.Count > 0)
+                {
+                    executionFailures.AddRange(rollbackWarnings);
+                }
+
+                return new TrashBatchResult
+                {
+                    IsSuccess = false,
+                    RolledBack = committed.Count > 0,
+                    RequestedCount = requestList.Count,
+                    SucceededCount = 0,
+                    FailedCount = executionFailures.Count,
+                    Failures = executionFailures,
+                    Message = BuildBatchErrorSummary(
+                        committed.Count > 0
+                            ? "일부 인증서 처리 중 오류가 발생해 모든 변경 사항을 작업 전 상태로 자동 복구(롤백)했습니다."
+                            : "인증서를 안전 휴지통으로 이동하지 못했습니다.",
+                        executionFailures)
+                };
+            }
+        }
+
+        private TrashQuarantineItem ExecuteSingleQuarantinePlan(PlannedQuarantineEntry plan)
+        {
+            var checksums = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var relativeFiles = new List<string>();
+            var stagedFiles = new List<(string SrcFile, string StagedFile, string RelPath, string SrcHash)>();
+
+            try
+            {
+                if (Directory.Exists(plan.StagingDir))
+                {
+                    SafeDeleteDirectoryBestEffort(plan.StagingDir);
+                }
+                EnsureDirectoryExists(plan.StagingDir);
+
+                foreach (var srcFile in plan.SourceFiles)
+                {
+                    if (!File.Exists(srcFile))
+                    {
+                        throw new FileNotFoundException($"격리할 파일이 존재하지 않습니다: {Path.GetFileName(srcFile)}", srcFile);
+                    }
+
+                    string relPath = Path.GetRelativePath(plan.FullOriginalDir, srcFile);
+                    if (string.IsNullOrWhiteSpace(relPath) || relPath.StartsWith("..", StringComparison.Ordinal))
+                    {
+                        relPath = Path.GetFileName(srcFile);
+                    }
+
+                    string stagedFile = Path.Combine(plan.StagingDir, relPath);
+                    string? stagedParent = Path.GetDirectoryName(stagedFile);
+                    if (!string.IsNullOrEmpty(stagedParent))
+                    {
+                        EnsureDirectoryExists(stagedParent);
+                    }
+
+                    string srcHash = CertTransferEngine.ComputeSha256(srcFile);
+                    File.Copy(srcFile, stagedFile, true);
+                    ClearReadOnlyOnFile(stagedFile);
+
+                    string stagedHash = CertTransferEngine.ComputeSha256(stagedFile);
+                    if (!string.Equals(srcHash, stagedHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new IOException($"격리 스테이징 중 SHA-256 무결성 해시가 일치하지 않습니다: {relPath}");
+                    }
+
+                    checksums[relPath] = srcHash;
+                    relativeFiles.Add(relPath);
+                    stagedFiles.Add((srcFile, stagedFile, relPath, srcHash));
+                }
+
+                if (Directory.Exists(plan.TargetQuarantineDir))
+                {
+                    ClearReadOnlyAttributesRecursive(plan.TargetQuarantineDir);
+                    Directory.Delete(plan.TargetQuarantineDir, true);
+                }
+
+                Directory.Move(plan.StagingDir, plan.TargetQuarantineDir);
+
+                // 원본 삭제 단계 (부분 삭제 실패 시 즉시 단일 항목 롤백)
+                var deletedOriginals = new List<(string SrcFile, string RelPath)>();
+                try
+                {
+                    foreach (var sf in stagedFiles)
+                    {
+                        if (File.Exists(sf.SrcFile))
+                        {
+                            ClearReadOnlyOnFile(sf.SrcFile);
+                            File.Delete(sf.SrcFile);
+                            deletedOriginals.Add((sf.SrcFile, sf.RelPath));
+                        }
+                    }
+
+                    if (plan.Mode == TrashIsolationMode.WholeDirectory && Directory.Exists(plan.FullOriginalDir))
+                    {
+                        // 잔여 빈 하위 디렉터리 및 전체 단독 폴더 정리
+                        ClearReadOnlyAttributesRecursive(plan.FullOriginalDir);
+                        Directory.Delete(plan.FullOriginalDir, true);
+                    }
+                }
+                catch
+                {
+                    // 원본 삭제 실패 시 이미 지워진 파일들을 격리 폴더에서 즉시 복구
+                    foreach (var deleted in deletedOriginals)
+                    {
+                        try
+                        {
+                            string qCopy = Path.Combine(plan.TargetQuarantineDir, deleted.RelPath);
+                            if (File.Exists(qCopy))
+                            {
+                                string? parent = Path.GetDirectoryName(deleted.SrcFile);
+                                if (!string.IsNullOrEmpty(parent)) EnsureDirectoryExists(parent);
+                                File.Copy(qCopy, deleted.SrcFile, true);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    SafeDeleteDirectoryBestEffort(plan.TargetQuarantineDir);
+                    throw;
+                }
+
+                string relSubPath = !string.IsNullOrWhiteSpace(plan.Request.RelativeSubPath)
+                    ? plan.Request.RelativeSubPath
+                    : CertTransferEngine.ResolveRelativePath(
+                        plan.FullOriginalDir,
+                        plan.Request.Category,
+                        plan.Request.CommonName,
+                        plan.Request.DerFilePath);
+
+                return new TrashQuarantineItem
+                {
+                    Id = plan.TrashId,
+                    CertCommonName = !string.IsNullOrWhiteSpace(plan.Request.CommonName) ? plan.Request.CommonName : "알 수 없음",
+                    OriginalDirectoryPath = plan.FullOriginalDir,
+                    OriginalDerFilePath = plan.Request.DerFilePath ?? string.Empty,
+                    OriginalKeyFilePath = plan.Request.KeyFilePath ?? string.Empty,
+                    QuarantinedFolderPath = plan.TargetQuarantineDir,
+                    DeletedAtUtc = DateTime.UtcNow,
+                    RelativeSubPath = relSubPath,
+                    IssuerName = !string.IsNullOrWhiteSpace(plan.Request.IssuerName) ? plan.Request.IssuerName : "알 수 없음",
+                    Category = !string.IsNullOrWhiteSpace(plan.Request.Category) ? plan.Request.Category : "NPKI",
+                    NotAfter = plan.Request.NotAfter ?? DateTime.Now.AddYears(1),
+                    IsolationMode = plan.Mode == TrashIsolationMode.IsolatedFileSet ? "IsolatedFileSet" : "WholeDirectory",
+                    DeleteReason = plan.Request.DeleteReason ?? string.Empty,
+                    QuarantinedFiles = relativeFiles,
+                    FileChecksums = checksums
+                };
+            }
+            catch
+            {
+                SafeDeleteDirectoryBestEffort(plan.StagingDir);
+                throw;
+            }
+        }
+
+        private static List<TrashOperationError> RollbackCommittedQuarantines(List<CommittedQuarantineEntry> committed)
+        {
+            var errors = new List<TrashOperationError>();
+            for (int i = committed.Count - 1; i >= 0; i--)
+            {
+                var entry = committed[i];
+                try
+                {
+                    if (!Directory.Exists(entry.Item.QuarantinedFolderPath))
+                    {
+                        continue;
+                    }
+
+                    EnsureDirectoryExists(entry.Plan.FullOriginalDir);
+                    var qFiles = Directory.GetFiles(entry.Item.QuarantinedFolderPath, "*.*", SearchOption.AllDirectories);
+                    foreach (var qFile in qFiles)
+                    {
+                        string rel = Path.GetRelativePath(entry.Item.QuarantinedFolderPath, qFile);
+                        string dstFile = Path.Combine(entry.Plan.FullOriginalDir, rel);
+                        string? dstParent = Path.GetDirectoryName(dstFile);
+                        if (!string.IsNullOrEmpty(dstParent)) EnsureDirectoryExists(dstParent);
+
+                        ClearReadOnlyOnFile(dstFile);
+                        File.Copy(qFile, dstFile, true);
+                    }
+
+                    SafeDeleteDirectoryBestEffort(entry.Item.QuarantinedFolderPath);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(new TrashOperationError(
+                        entry.Item.Id,
+                        entry.Item.CertCommonName,
+                        entry.Plan.FullOriginalDir,
+                        $"롤백 복원 중 일부 파일 복구에 실패했습니다: {ex.Message}"));
+                }
+            }
+            return errors;
+        }
+
+        /// <summary>
+        /// 휴지통에 격리된 인증서를 원래 경로로 복원합니다 (하위 호환 튜플 시그니처 유지).
         /// </summary>
         public (bool Success, string Message) Restore(string trashId)
         {
+            var result = RestoreDetailed(trashId);
+            string msg = result.IsSuccess || string.IsNullOrWhiteSpace(result.ActionTip)
+                ? result.Message
+                : $"{result.Message} ({result.ActionTip})";
+            return (result.IsSuccess, msg);
+        }
+
+        /// <summary>
+        /// 여러 휴지통 항목을 안전 병합·충돌 아카이빙·SHA-256 무결성 검증·실패 시 자동 롤백으로 일괄 복원합니다.
+        /// </summary>
+        public RestoreBatchResult RestoreBatch(IEnumerable<string> trashIds)
+        {
+            var idList = (trashIds ?? Enumerable.Empty<string>())
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (idList.Count == 0)
+            {
+                return new RestoreBatchResult
+                {
+                    RequestedCount = 0,
+                    Message = "복원할 휴지통 항목이 선택되지 않았습니다."
+                };
+            }
+
+            var results = new List<RestoreItemResult>();
+            int succeeded = 0;
+            int failed = 0;
+            int archivedConflicts = 0;
+
+            foreach (var id in idList)
+            {
+                var itemRes = RestoreDetailed(id);
+                results.Add(itemRes);
+                if (itemRes.IsSuccess)
+                {
+                    succeeded++;
+                    if (itemRes.HadConflictArchive)
+                    {
+                        archivedConflicts++;
+                    }
+                }
+                else
+                {
+                    failed++;
+                }
+            }
+
+            string summaryMsg;
+            if (failed == 0)
+            {
+                summaryMsg = archivedConflicts > 0
+                    ? $"총 {succeeded}건의 인증서를 복원했습니다. (충돌 기존 파일 {archivedConflicts}건 안전 백업 보관)"
+                    : $"총 {succeeded}건의 인증서를 원래 위치로 안전하게 복원했습니다.";
+            }
+            else if (succeeded > 0)
+            {
+                summaryMsg = $"복원 완료 {succeeded}건, 실패 {failed}건 (실패 항목은 휴지통에 안전하게 유지됩니다).";
+            }
+            else
+            {
+                var firstFail = results.FirstOrDefault(r => !r.IsSuccess);
+                summaryMsg = firstFail != null
+                    ? firstFail.Message
+                    : "선택한 인증서를 복원하지 못했습니다.";
+            }
+
+            return new RestoreBatchResult
+            {
+                RequestedCount = idList.Count,
+                SucceededCount = succeeded,
+                FailedCount = failed,
+                ArchivedConflictCount = archivedConflicts,
+                Results = results,
+                Message = summaryMsg
+            };
+        }
+
+        /// <summary>
+        /// 단일 휴지통 항목을 충돌 안전 아카이빙 + 병합 복원 + 실패 시 자동 롤백으로 복원합니다.
+        /// </summary>
+        public RestoreItemResult RestoreDetailed(string trashId)
+        {
             lock (_lock)
             {
+                if (string.IsNullOrWhiteSpace(trashId))
+                {
+                    return new RestoreItemResult
+                    {
+                        TrashId = string.Empty,
+                        IsSuccess = false,
+                        Message = "복원할 휴지통 항목 식별자가 비어 있습니다."
+                    };
+                }
+
+                var items = LoadIndexInternal();
+                var item = items.Find(x => string.Equals(x.Id, trashId, StringComparison.OrdinalIgnoreCase));
+                if (item == null)
+                {
+                    return new RestoreItemResult
+                    {
+                        TrashId = trashId,
+                        IsSuccess = false,
+                        Message = "해당 휴지통 항목을 찾을 수 없습니다. 이미 복원되었거나 삭제되었을 수 있습니다."
+                    };
+                }
+
+                string displayName = !string.IsNullOrWhiteSpace(item.CertCommonName) ? item.CertCommonName : "인증서";
+                string fullTrashRoot = Path.GetFullPath(_trashRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                string fullQuarantined;
+                string fullOriginal;
+
                 try
                 {
-                    var items = LoadIndexInternal();
-                    var item = items.Find(x => x.Id == trashId);
-                    if (item == null)
-                        return (false, "해당 휴지통 항목을 찾을 수 없습니다.");
-
-                    if (!Directory.Exists(item.QuarantinedFolderPath))
-                        return (false, "격리 보관된 폴더가 디스크에 존재하지 않습니다.");
-
-                    // 보안 검증 1: 격리 폴더가 실제로 SafetyTrash 루트 내부에 위치하는지 검증
-                    string fullTrashRoot = Path.GetFullPath(_trashRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                    string fullQuarantined = Path.GetFullPath(item.QuarantinedFolderPath);
-                    if (!fullQuarantined.StartsWith(fullTrashRoot, StringComparison.OrdinalIgnoreCase))
-                        return (false, "보안 경고: 격리 보관소 경로가 변조되어 복원을 차단했습니다.");
-
-                    // 보안 검증 2: 복원 대상 경로가 드라이브 루트나 Windows 핵심 시스템 폴더가 아닌지 검증
-                    string fullOriginal = Path.GetFullPath(item.OriginalDirectoryPath);
-                    if (!IsSafeCertificateDirectoryPath(fullOriginal))
-                        return (false, "보안 경고: 안전하지 않은 시스템 경로로는 복원할 수 없습니다.");
-
-                    var targetParent = Path.GetDirectoryName(fullOriginal);
-                    if (!string.IsNullOrEmpty(targetParent) && !Directory.Exists(targetParent))
+                    if (string.IsNullOrWhiteSpace(item.QuarantinedFolderPath) || !Directory.Exists(item.QuarantinedFolderPath))
                     {
-                        Directory.CreateDirectory(targetParent);
+                        return new RestoreItemResult
+                        {
+                            TrashId = item.Id,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = item.OriginalDirectoryPath,
+                            IsSuccess = false,
+                            Message = "격리 보관된 폴더가 디스크에 존재하지 않습니다.",
+                            ActionTip = "외부 프로그램에 의해 삭제되었거나 빈 항목일 수 있습니다. 필요 시 휴지통 비우기로 정리해 주세요."
+                        };
                     }
 
-                    // 1. 복원 전 격리 보관소 상태에서 특수 보관소용 AES-256 암호화 압축파일(.zip.dat) 사전 패킹
+                    fullQuarantined = Path.GetFullPath(item.QuarantinedFolderPath);
+                    if (!fullQuarantined.StartsWith(fullTrashRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new RestoreItemResult
+                        {
+                            TrashId = item.Id,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = item.OriginalDirectoryPath,
+                            IsSuccess = false,
+                            Message = "보안 경고: 격리 보관소 경로가 변조되어 복원을 차단했습니다."
+                        };
+                    }
+
+                    fullOriginal = Path.GetFullPath(item.OriginalDirectoryPath);
+                    if (!IsSafeCertificateDirectoryPath(fullOriginal))
+                    {
+                        return new RestoreItemResult
+                        {
+                            TrashId = item.Id,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = item.OriginalDirectoryPath,
+                            IsSuccess = false,
+                            Message = "보안 경고: 안전하지 않은 시스템 경로로는 복원할 수 없습니다."
+                        };
+                    }
+
+                    // 대상 드라이브(특히 이동식 USB) 연결 여부 사전 검증
+                    string? rootPath = Path.GetPathRoot(fullOriginal);
+                    if (!string.IsNullOrWhiteSpace(rootPath))
+                    {
+                        bool driveReady = Directory.Exists(rootPath);
+                        if (driveReady)
+                        {
+                            try
+                            {
+                                var di = new DriveInfo(rootPath);
+                                driveReady = di.IsReady;
+                            }
+                            catch { }
+                        }
+
+                        if (!driveReady)
+                        {
+                            return new RestoreItemResult
+                            {
+                                TrashId = item.Id,
+                                CertCommonName = displayName,
+                                OriginalDirectoryPath = fullOriginal,
+                                IsSuccess = false,
+                                Message = $"복원할 대상 드라이브({rootPath})가 연결되어 있지 않습니다.",
+                                ActionTip = "USB 메모리를 PC에 다시 연결한 뒤 복원하거나, 복원 완료 후 '복원된 항목' 탭의 'USB로 복구'를 이용해 주세요."
+                            };
+                        }
+                    }
+
+                    var quarantinedFiles = Directory.GetFiles(fullQuarantined, "*.*", SearchOption.AllDirectories);
+                    if (quarantinedFiles.Length == 0)
+                    {
+                        return new RestoreItemResult
+                        {
+                            TrashId = item.Id,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = fullOriginal,
+                            IsSuccess = false,
+                            Message = "격리 보관 폴더 안에 복원할 인증서 파일이 없습니다.",
+                            ActionTip = "빈 격리 항목이므로 '휴지통 비우기'로 목록을 정리할 수 있습니다."
+                        };
+                    }
+
+                    // 사전 기록된 SHA-256 해시 대조 (존재하는 경우)
+                    var sourceFileRecords = new List<(string QFile, string RelPath, string ExpectedHash)>();
+                    foreach (var qFile in quarantinedFiles)
+                    {
+                        string rel = Path.GetRelativePath(fullQuarantined, qFile);
+                        string actualHash = CertTransferEngine.ComputeSha256(qFile);
+
+                        if (item.FileChecksums != null &&
+                            item.FileChecksums.TryGetValue(rel, out var recordedHash) &&
+                            !string.IsNullOrWhiteSpace(recordedHash) &&
+                            !string.Equals(actualHash, recordedHash, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return new RestoreItemResult
+                            {
+                                TrashId = item.Id,
+                                CertCommonName = displayName,
+                                OriginalDirectoryPath = fullOriginal,
+                                IsSuccess = false,
+                                Message = $"격리 파일({rel})의 SHA-256 무결성 검증에 실패해 복원을 중단했습니다.",
+                                ActionTip = "격리 보관된 파일이 손상되었거나 외부에서 수정되었습니다."
+                            };
+                        }
+
+                        sourceFileRecords.Add((qFile, rel, actualHash));
+                    }
+
+                    // 1. 복원 전 암호화 보호 보관함(.zip.dat) 사전 패킹
                     string zipPath = string.Empty;
                     long compressedSize = 0;
+                    bool zipCreatedDuringAttempt = false;
                     string archivesDir = Path.Combine(_restoredVaultRoot, "Archives");
                     try
                     {
@@ -219,48 +932,234 @@ namespace KCert.Core.Vault
 
                         string zipFileName = $"{item.Id}_encrypted_vault.zip.dat";
                         zipPath = Path.Combine(archivesDir, zipFileName);
+                        bool preExistedZip = File.Exists(zipPath);
                         string vaultPassword = "KCert_Protected_Vault_Pass_2026_" + item.Id;
 
-                        if (Directory.Exists(fullQuarantined))
+                        var packRes = CertVaultPacker.Pack(fullQuarantined, vaultPassword, zipPath, item.RelativeSubPath);
+                        if (packRes.IsSuccess)
                         {
-                            var packRes = CertVaultPacker.Pack(fullQuarantined, vaultPassword, zipPath, item.RelativeSubPath);
-                            if (packRes.IsSuccess)
-                            {
-                                compressedSize = packRes.VaultSizeBytes;
-                            }
+                            compressedSize = packRes.VaultSizeBytes;
+                            zipCreatedDuringAttempt = !preExistedZip && File.Exists(zipPath);
                         }
                     }
                     catch { }
 
-                    // 2. 원래 인증서 디렉터리로 안전 이동 복원
-                    if (!SafeMoveDirectory(fullQuarantined, fullOriginal))
-                    {
-                        return (false, "격리 폴더에서 원래 위치로 인증서 파일을 복원하지 못했습니다. 대상 폴더 권한이나 사용 여부를 확인해 주세요.");
-                    }
+                    // 2. 안전 병합 복원 + 기존 충돌 파일 아카이빙 + 원자적 스테이징 (.kcert_restore_tmp) + 실패 시 롤백
+                    bool originalDirPreExisted = Directory.Exists(fullOriginal);
+                    string conflictArchiveDir = string.Empty;
+                    var conflictBackedUpFiles = new List<(string DstFile, string ArchiveCopyPath)>();
+                    var tempStagedFiles = new List<(string TmpFile, string DstFile, string ExpectedHash, bool ExistedBefore)>();
+                    var newlyCreatedFiles = new List<string>();
+                    var overwrittenOriginals = new List<(string DstFile, string ArchiveCopyPath)>();
 
-                    items.Remove(item);
-                    SaveIndexInternal(items);
-
-                    // 3. 복원된 항목(Restored Items Vault)으로 이력 전송 및 메타데이터 기록
                     try
                     {
-                        string vaultPassword = "KCert_Protected_Vault_Pass_2026_" + item.Id;
-                        // 만약 격리 폴더에서 패킹하지 못했거나 크기가 0이면, 복원된 원본 위치에서 재차 패킹 시도
-                        if (compressedSize <= 0 && Directory.Exists(fullOriginal))
+                        if (!originalDirPreExisted)
                         {
-                            var packRes = CertVaultPacker.Pack(fullOriginal, vaultPassword, zipPath, item.RelativeSubPath);
-                            if (packRes.IsSuccess)
+                            Directory.CreateDirectory(fullOriginal);
+                        }
+
+                        foreach (var rec in sourceFileRecords)
+                        {
+                            string dstFile = Path.GetFullPath(Path.Combine(fullOriginal, rec.RelPath));
+                            string normalizedOriginalRoot = fullOriginal.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                            if (!dstFile.StartsWith(normalizedOriginalRoot, StringComparison.OrdinalIgnoreCase))
                             {
-                                compressedSize = packRes.VaultSizeBytes;
+                                throw new InvalidOperationException($"복원 파일 경로가 대상 디렉터리를 벗어났습니다: {rec.RelPath}");
+                            }
+
+                            string? dstParent = Path.GetDirectoryName(dstFile);
+                            if (!string.IsNullOrEmpty(dstParent) && !Directory.Exists(dstParent))
+                            {
+                                Directory.CreateDirectory(dstParent);
+                            }
+
+                            bool existedBefore = File.Exists(dstFile);
+                            if (existedBefore)
+                            {
+                                string existingHash = CertTransferEngine.ComputeSha256(dstFile);
+                                if (!string.Equals(existingHash, rec.ExpectedHash, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    // 내용이 다른 기존 파일과 충돌 시 보호 보관소의 ConflictBackups로 먼저 안전 백업
+                                    if (string.IsNullOrEmpty(conflictArchiveDir))
+                                    {
+                                        string baseConflictDir = Path.Combine(
+                                            _restoredVaultRoot,
+                                            "ConflictBackups",
+                                            $"{item.Id}_{DateTime.Now:yyyyMMdd_HHmmss}");
+                                        conflictArchiveDir = baseConflictDir;
+                                        int suffix = 1;
+                                        while (Directory.Exists(conflictArchiveDir))
+                                        {
+                                            conflictArchiveDir = $"{baseConflictDir}_{suffix++}";
+                                        }
+                                        EnsureDirectoryExists(conflictArchiveDir);
+                                    }
+
+                                    string backupCopy = Path.Combine(conflictArchiveDir, rec.RelPath);
+                                    string? backupParent = Path.GetDirectoryName(backupCopy);
+                                    if (!string.IsNullOrEmpty(backupParent)) EnsureDirectoryExists(backupParent);
+
+                                    File.Copy(dstFile, backupCopy, true);
+                                    string backupHash = CertTransferEngine.ComputeSha256(backupCopy);
+                                    if (!string.Equals(existingHash, backupHash, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        throw new IOException($"충돌 기존 파일 백업 중 해시 검증에 실패했습니다: {rec.RelPath}");
+                                    }
+
+                                    conflictBackedUpFiles.Add((dstFile, backupCopy));
+                                }
+                            }
+
+                            string tmpFile = dstFile + $".kcert_restore_{Guid.NewGuid():N}.tmp";
+                            File.Copy(rec.QFile, tmpFile, true);
+                            ClearReadOnlyOnFile(tmpFile);
+
+                            string tmpHash = CertTransferEngine.ComputeSha256(tmpFile);
+                            if (!string.Equals(tmpHash, rec.ExpectedHash, StringComparison.OrdinalIgnoreCase))
+                            {
+                                throw new IOException($"복원 스테이징 파일({rec.RelPath}) SHA-256 해시 검증에 실패했습니다.");
+                            }
+
+                            tempStagedFiles.Add((tmpFile, dstFile, rec.ExpectedHash, existedBefore));
+                        }
+
+                        // 임시 스테이징 파일을 최종 위치로 원자적 교체
+                        foreach (var st in tempStagedFiles)
+                        {
+                            if (st.ExistedBefore)
+                            {
+                                ClearReadOnlyOnFile(st.DstFile);
+                            }
+
+                            File.Move(st.TmpFile, st.DstFile, overwrite: true);
+
+                            if (!st.ExistedBefore)
+                            {
+                                newlyCreatedFiles.Add(st.DstFile);
+                            }
+                            else
+                            {
+                                var backupPair = conflictBackedUpFiles.FirstOrDefault(b =>
+                                    string.Equals(b.DstFile, st.DstFile, StringComparison.OrdinalIgnoreCase));
+                                if (!string.IsNullOrEmpty(backupPair.ArchiveCopyPath))
+                                {
+                                    overwrittenOriginals.Add(backupPair);
+                                }
                             }
                         }
+
+                        // 최종 목적지 전수 SHA-256 무결성 확인
+                        foreach (var st in tempStagedFiles)
+                        {
+                            string finalHash = CertTransferEngine.ComputeSha256(st.DstFile);
+                            if (!string.Equals(finalHash, st.ExpectedHash, StringComparison.OrdinalIgnoreCase))
+                            {
+                                throw new IOException($"복원된 파일({Path.GetFileName(st.DstFile)})의 최종 무결성 검증에 실패했습니다.");
+                            }
+                        }
+
+                        // 3. 휴지통 매니페스트 원자적 갱신 (실패 시 롤백 가능하도록 격리 폴더 삭제 전에 수행)
+                        items.Remove(item);
+                        SaveIndexAtomicInternal(items);
+                    }
+                    catch (Exception ex)
+                    {
+                        // 롤백: 임시 파일 정리 ➔ 신규 생성 파일 삭제 ➔ 덮어쓴 충돌 파일 백업 복구 ➔ 새로 만든 빈 폴더 제거
+                        foreach (var st in tempStagedFiles)
+                        {
+                            try { if (File.Exists(st.TmpFile)) File.Delete(st.TmpFile); } catch { }
+                        }
+
+                        foreach (var created in newlyCreatedFiles)
+                        {
+                            try
+                            {
+                                if (File.Exists(created))
+                                {
+                                    ClearReadOnlyOnFile(created);
+                                    File.Delete(created);
+                                }
+                            }
+                            catch { }
+                        }
+
+                        bool allOverwrittenRestored = true;
+                        foreach (var ov in overwrittenOriginals)
+                        {
+                            try
+                            {
+                                if (File.Exists(ov.ArchiveCopyPath))
+                                {
+                                    ClearReadOnlyOnFile(ov.DstFile);
+                                    File.Copy(ov.ArchiveCopyPath, ov.DstFile, true);
+                                }
+                            }
+                            catch
+                            {
+                                allOverwrittenRestored = false;
+                            }
+                        }
+
+                        if (!originalDirPreExisted && Directory.Exists(fullOriginal))
+                        {
+                            try
+                            {
+                                DeleteEmptySubdirectoriesBottomUp(fullOriginal);
+                                if (!Directory.EnumerateFileSystemEntries(fullOriginal).Any())
+                                {
+                                    Directory.Delete(fullOriginal, false);
+                                }
+                            }
+                            catch { }
+                        }
+
+                        if (allOverwrittenRestored && !string.IsNullOrEmpty(conflictArchiveDir) && Directory.Exists(conflictArchiveDir))
+                        {
+                            SafeDeleteDirectoryBestEffort(conflictArchiveDir);
+                        }
+
+                        if (zipCreatedDuringAttempt && !string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+                        {
+                            try
+                            {
+                                ClearReadOnlyOnFile(zipPath);
+                                File.Delete(zipPath);
+                            }
+                            catch { }
+                        }
+
+                        var explained = UserFriendlyError.Explain(ex, "휴지통 인증서 원래 위치 복원");
+                        return new RestoreItemResult
+                        {
+                            TrashId = item.Id,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = fullOriginal,
+                            IsSuccess = false,
+                            Message = explained.Summary,
+                            ActionTip = explained.ActionTip.Replace("\n", " ")
+                        };
+                    }
+
+                    // 4. 커밋 완료 후 격리 원본 폴더 정리 및 보호 보관함 복원 이력 기록
+                    SafeDeleteDirectoryBestEffort(fullQuarantined);
+
+                    bool hadConflictArchive = conflictBackedUpFiles.Count > 0 && !string.IsNullOrEmpty(conflictArchiveDir);
+                    try
+                    {
+                        string integrityAfter = hadConflictArchive
+                            ? $"원래 위치 병합 복원 완료 (기존 충돌 파일 {conflictBackedUpFiles.Count}개는 '{conflictArchiveDir}'에 안전 보관됨)"
+                            : (string.Equals(item.IsolationMode, "IsolatedFileSet", StringComparison.OrdinalIgnoreCase)
+                                ? "공유 폴더 내 선택 인증서 파일 세트 병합 복원 및 SHA-256 무결성 검증 완료"
+                                : "원래 위치 복원 후 인증서/개인키 서명 쌍 SHA-256 무결성 검증 완료");
 
                         var restoredItem = new RestoredQuarantineItem
                         {
                             Id = Guid.NewGuid().ToString("N"),
                             TrashId = item.Id,
-                            CertCommonName = item.CertCommonName,
-                            OriginalDirectoryPath = item.OriginalDirectoryPath,
+                            CertCommonName = displayName,
+                            OriginalDirectoryPath = fullOriginal,
+                            OriginalDerFilePath = item.OriginalDerFilePath,
                             RestoredAtUtc = DateTime.UtcNow,
                             IssuerName = item.IssuerName,
                             Category = item.Category,
@@ -269,22 +1168,50 @@ namespace KCert.Core.Vault
                             IsZipEncrypted = true,
                             CompressedSizeBytes = compressedSize,
                             EncryptionLevel = "AES-256-GCM + ZIP 압축 + DPAPI 이중 암호화",
-                            DeleteReason = "사용자 선택 복구 및 특수 보관소 암호화 압축 보관",
-                            IntegrityBefore = "격리 보관소 파티션 SHA-256 해시 검증 통과 (100% 무결성)",
-                            IntegrityAfter = "원래 위치 복원 후 signCert.der/signPri.key 암호화 ZIP 보관 완료",
-                            StatusMessage = "🔒 암호화 압축 파일(.zip.dat) 보관 완료"
+                            DeleteReason = !string.IsNullOrWhiteSpace(item.DeleteReason)
+                                ? $"{item.DeleteReason} → 안전 복구 완료"
+                                : "사용자 선택 복구 및 특수 보관소 암호화 압축 보관",
+                            IntegrityBefore = "격리 보관소 파일 SHA-256 해시 검증 통과 (100% 무결성)",
+                            IntegrityAfter = integrityAfter,
+                            StatusMessage = hadConflictArchive
+                                ? "🔒 병합 복원 완료 (기존 충돌 파일 별도 보관)"
+                                : "🔒 암호화 압축 파일(.zip.dat) 보관 완료"
                         };
+
                         var restoredList = LoadRestoredIndexInternal();
                         restoredList.Insert(0, restoredItem);
                         SaveRestoredIndexInternal(restoredList);
                     }
                     catch { }
 
-                    return (true, "인증서가 원래 위치로 성공적으로 복원되었으며, 특수 보관소(%LOCALAPPDATA%\\KCertManager\\ProtectedRestoredVault)에 비밀번호 AES-256 암호화 압축 파일(.zip.dat)로 무단 열람이 차단된 상태로 이력이 저장되었습니다.");
+                    string successMsg = hadConflictArchive
+                        ? $"인증서를 원래 위치({fullOriginal})로 병합 복원했으며, 기존 충돌 파일 {conflictBackedUpFiles.Count}개는 안전 백업 폴더({conflictArchiveDir})에 별도 보관했습니다."
+                        : "인증서가 원래 위치로 안전하게 복원되었으며, 보호 보관소에 AES-256 암호화 사본 및 이력이 저장되었습니다.";
+
+                    return new RestoreItemResult
+                    {
+                        TrashId = item.Id,
+                        CertCommonName = displayName,
+                        OriginalDirectoryPath = fullOriginal,
+                        RestoredDirectoryPath = fullOriginal,
+                        ArchivedConflictDirectory = conflictArchiveDir,
+                        HadConflictArchive = hadConflictArchive,
+                        IsSuccess = true,
+                        Message = successMsg
+                    };
                 }
                 catch (Exception ex)
                 {
-                    return (false, $"복원 실패: {ex.Message}");
+                    var explained = UserFriendlyError.Explain(ex, "인증서 복원");
+                    return new RestoreItemResult
+                    {
+                        TrashId = item.Id,
+                        CertCommonName = displayName,
+                        OriginalDirectoryPath = item.OriginalDirectoryPath,
+                        IsSuccess = false,
+                        Message = explained.Summary,
+                        ActionTip = explained.ActionTip.Replace("\n", " ")
+                    };
                 }
             }
         }
@@ -310,6 +1237,46 @@ namespace KCert.Core.Vault
                    upper.Contains("인증서") || upper.Contains("공인인증");
         }
 
+        private static void EnsureDirectoryExists(string dirPath)
+        {
+            if (!string.IsNullOrWhiteSpace(dirPath) && !Directory.Exists(dirPath))
+            {
+                Directory.CreateDirectory(dirPath);
+            }
+        }
+
+        private static void ClearReadOnlyOnFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+            try
+            {
+                var attrs = File.GetAttributes(filePath);
+                var mutableMask = FileAttributes.ReadOnly | FileAttributes.Hidden;
+                if ((attrs & mutableMask) != 0)
+                {
+                    File.SetAttributes(filePath, attrs & ~mutableMask);
+                }
+            }
+            catch { }
+        }
+
+        private static void DeleteEmptySubdirectoriesBottomUp(string rootDir)
+        {
+            if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir)) return;
+            try
+            {
+                foreach (var sub in Directory.GetDirectories(rootDir))
+                {
+                    DeleteEmptySubdirectoriesBottomUp(sub);
+                    if (!Directory.EnumerateFileSystemEntries(sub).Any())
+                    {
+                        Directory.Delete(sub, false);
+                    }
+                }
+            }
+            catch { }
+        }
+
         private static void ClearReadOnlyAttributesRecursive(string dirPath)
         {
             if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) return;
@@ -323,15 +1290,7 @@ namespace KCert.Core.Vault
 
                 foreach (var file in Directory.GetFiles(dirPath))
                 {
-                    try
-                    {
-                        var attrs = File.GetAttributes(file);
-                        if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
-                        {
-                            File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
-                        }
-                    }
-                    catch { }
+                    ClearReadOnlyOnFile(file);
                 }
 
                 foreach (var subDir in Directory.GetDirectories(dirPath))
@@ -342,113 +1301,22 @@ namespace KCert.Core.Vault
             catch { }
         }
 
-        private static bool SafeMoveDirectory(string sourceDir, string targetDir)
+        private static void SafeDeleteDirectoryBestEffort(string dirPath)
         {
-            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return false;
+            if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath)) return;
             try
             {
-                if (Directory.Exists(targetDir))
-                {
-                    ClearReadOnlyAttributesRecursive(targetDir);
-                    try { Directory.Delete(targetDir, true); } catch { }
-                }
-
-                // 동일 볼륨(드라이브)인 경우 빠른 Directory.Move 시도
-                Directory.Move(sourceDir, targetDir);
-                return Directory.Exists(targetDir);
+                ClearReadOnlyAttributesRecursive(dirPath);
+                Directory.Delete(dirPath, true);
             }
-            catch
-            {
-                try
-                {
-                    // 다른 드라이브(볼륨) 간 이동이거나 잠금 등의 이유로 실패 시 복사 후 읽기 전용 해제 + 삭제 fallback
-                    bool sourceHadEntries = Directory.EnumerateFileSystemEntries(sourceDir).Any();
-                    bool copiedAll = CopyDirectoryRecursive(sourceDir, targetDir);
-                    bool targetCreated = copiedAll && Directory.Exists(targetDir) && (!sourceHadEntries || Directory.EnumerateFileSystemEntries(targetDir).Any());
-                    if (!targetCreated)
-                    {
-                        if (Directory.Exists(targetDir))
-                        {
-                            try
-                            {
-                                ClearReadOnlyAttributesRecursive(targetDir);
-                                Directory.Delete(targetDir, true);
-                            }
-                            catch { }
-                        }
-                        return false;
-                    }
-
-                    if (Directory.Exists(sourceDir))
-                    {
-                        try
-                        {
-                            ClearReadOnlyAttributesRecursive(sourceDir);
-                            Directory.Delete(sourceDir, true);
-                        }
-                        catch
-                        {
-                            if (Directory.Exists(sourceDir) && Directory.EnumerateFileSystemEntries(sourceDir).Any())
-                            {
-                                try
-                                {
-                                    ClearReadOnlyAttributesRecursive(targetDir);
-                                    Directory.Delete(targetDir, true);
-                                }
-                                catch { }
-                                return false;
-                            }
-                        }
-                    }
-                    return true;
-                }
-                catch
-                {
-                    return false;
-                }
-            }
+            catch { }
         }
 
-        private static bool CopyDirectoryRecursive(string sourceDir, string targetDir)
+        private static string BuildBatchErrorSummary(string headline, List<TrashOperationError> errors)
         {
-            if (string.IsNullOrWhiteSpace(sourceDir) || !Directory.Exists(sourceDir)) return false;
-
-            if (!Directory.Exists(targetDir))
-            {
-                Directory.CreateDirectory(targetDir);
-            }
-
-            foreach (var file in Directory.GetFiles(sourceDir))
-            {
-                var destFile = Path.Combine(targetDir, Path.GetFileName(file));
-                try
-                {
-                    if (File.Exists(destFile))
-                    {
-                        var attrs = File.GetAttributes(destFile);
-                        if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
-                        {
-                            File.SetAttributes(destFile, attrs & ~FileAttributes.ReadOnly);
-                        }
-                    }
-                    File.Copy(file, destFile, true);
-                }
-                catch
-                {
-                    return false;
-                }
-            }
-
-            foreach (var subDir in Directory.GetDirectories(sourceDir))
-            {
-                var destSubDir = Path.Combine(targetDir, Path.GetFileName(subDir));
-                if (!CopyDirectoryRecursive(subDir, destSubDir))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            if (errors == null || errors.Count == 0) return headline;
+            var details = string.Join("\n", errors.Take(4).Select(e => $"• [{e.CommonName}] {e.Message}"));
+            return $"{headline}\n{details}";
         }
 
         /// <summary>
@@ -485,12 +1353,19 @@ namespace KCert.Core.Vault
                     string archivesDir = Path.Combine(_restoredVaultRoot, "Archives");
                     if (Directory.Exists(archivesDir))
                     {
-                        var files = Directory.GetFiles(archivesDir);
-                        foreach (var f in files)
+                        foreach (var f in Directory.GetFiles(archivesDir))
                         {
+                            ClearReadOnlyOnFile(f);
                             try { File.Delete(f); } catch { }
                         }
                     }
+
+                    string conflictsDir = Path.Combine(_restoredVaultRoot, "ConflictBackups");
+                    if (Directory.Exists(conflictsDir))
+                    {
+                        SafeDeleteDirectoryBestEffort(conflictsDir);
+                    }
+
                     SaveRestoredIndexInternal(new List<RestoredQuarantineItem>());
                 }
                 catch { }
@@ -512,6 +1387,7 @@ namespace KCert.Core.Vault
                     {
                         if (!string.IsNullOrEmpty(item.EncryptedZipPath) && File.Exists(item.EncryptedZipPath))
                         {
+                            ClearReadOnlyOnFile(item.EncryptedZipPath);
                             try { File.Delete(item.EncryptedZipPath); } catch { }
                         }
                         list.Remove(item);
@@ -534,8 +1410,8 @@ namespace KCert.Core.Vault
                 var status = new VaultSecurityStatus
                 {
                     ManifestFilePath = _restoredIndexFile,
-                    EncryptionAlgorithm = OperatingSystem.IsWindows() 
-                        ? "Windows DPAPI (CurrentUser) + AES-256 GCM" 
+                    EncryptionAlgorithm = OperatingSystem.IsWindows()
+                        ? "Windows DPAPI (CurrentUser) + AES-256 GCM"
                         : "AES-256 CBC (Standard Fallback)"
                 };
 
@@ -551,7 +1427,6 @@ namespace KCert.Core.Vault
                         byte[] hash = SHA256.HashData(bytes);
                         status.Sha256Checksum = Convert.ToHexString(hash);
 
-                        // 자가 진단(Self-Test): 복호화 및 항목 수 검증
                         var items = LoadRestoredIndexInternal();
                         status.TotalItemsCount = items.Count;
                         status.IsSelfTestPassed = true;
@@ -606,36 +1481,160 @@ namespace KCert.Core.Vault
         }
 
         /// <summary>
-        /// 휴지통을 완전히 비웁니다.
+        /// 지정된 휴지통 항목 ID들만 디스크에서 영구 삭제하고, 실제 삭제된 항목만 매니페스트에서 제거합니다.
+        /// </summary>
+        public EmptyTrashResult DeletePermanently(IEnumerable<string> trashIds)
+        {
+            var idSet = new HashSet<string>(
+                (trashIds ?? Enumerable.Empty<string>()).Where(id => !string.IsNullOrWhiteSpace(id)),
+                StringComparer.OrdinalIgnoreCase);
+
+            lock (_lock)
+            {
+                var items = LoadIndexInternal();
+                var targetItems = items.Where(i => idSet.Contains(i.Id)).ToList();
+                if (targetItems.Count == 0)
+                {
+                    return new EmptyTrashResult
+                    {
+                        TotalCount = 0,
+                        DeletedCount = 0,
+                        FailedCount = 0,
+                        Message = "영구 삭제할 휴지통 항목을 찾지 못했습니다."
+                    };
+                }
+
+                var remaining = new List<TrashQuarantineItem>(items);
+                var failures = new List<TrashOperationError>();
+                int deletedCount = 0;
+
+                foreach (var item in targetItems)
+                {
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(item.QuarantinedFolderPath) &&
+                            Directory.Exists(item.QuarantinedFolderPath))
+                        {
+                            ClearReadOnlyAttributesRecursive(item.QuarantinedFolderPath);
+                            Directory.Delete(item.QuarantinedFolderPath, true);
+                        }
+                        remaining.Remove(item);
+                        deletedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        var explained = UserFriendlyError.Explain(ex, "휴지통 영구 삭제");
+                        failures.Add(new TrashOperationError(
+                            item.Id,
+                            item.CertCommonName,
+                            item.QuarantinedFolderPath,
+                            explained.Summary,
+                            explained.ActionTip.Replace("\n", " ")));
+                    }
+                }
+
+                SaveIndexAtomicInternal(remaining);
+
+                return new EmptyTrashResult
+                {
+                    TotalCount = targetItems.Count,
+                    DeletedCount = deletedCount,
+                    FailedCount = failures.Count,
+                    FailedItems = failures,
+                    Message = failures.Count == 0
+                        ? $"선택한 {deletedCount}건의 인증서를 완전히 삭제했습니다."
+                        : $"총 {targetItems.Count}건 중 {deletedCount}건 삭제, {failures.Count}건 삭제 실패(사용 중이거나 권한 부족 항목은 목록에 유지됨)."
+                };
+            }
+        }
+
+        /// <summary>
+        /// 휴지통을 완전히 비웁니다 (실패한 잠금 폴더는 매니페스트에서 제거하지 않고 보존).
         /// </summary>
         public void EmptyTrash()
         {
+            EmptyTrashWithResult();
+        }
+
+        /// <summary>
+        /// 휴지통을 비우고 실제 삭제 성공·실패 상세 결과를 반환합니다.
+        /// </summary>
+        public EmptyTrashResult EmptyTrashWithResult()
+        {
             lock (_lock)
             {
-                try
+                var items = LoadIndexInternal();
+                int total = items.Count;
+                var remaining = new List<TrashQuarantineItem>();
+                var failures = new List<TrashOperationError>();
+                int deletedCount = 0;
+                var protectedKeepDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var item in items)
                 {
-                    if (Directory.Exists(_trashRoot))
+                    try
                     {
-                        string normalizedVaultRoot = Path.GetFullPath(_restoredVaultRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                        var dirs = Directory.GetDirectories(_trashRoot);
-                        foreach (var d in dirs)
+                        if (!string.IsNullOrWhiteSpace(item.QuarantinedFolderPath) &&
+                            Directory.Exists(item.QuarantinedFolderPath))
                         {
-                            string normalizedDir = Path.GetFullPath(d).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                            if (string.Equals(normalizedDir, normalizedVaultRoot, StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue;
-                            }
+                            ClearReadOnlyAttributesRecursive(item.QuarantinedFolderPath);
+                            Directory.Delete(item.QuarantinedFolderPath, true);
+                        }
+                        deletedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        remaining.Add(item);
+                        if (!string.IsNullOrWhiteSpace(item.QuarantinedFolderPath))
+                        {
                             try
                             {
-                                ClearReadOnlyAttributesRecursive(d);
-                                Directory.Delete(d, true);
+                                protectedKeepDirs.Add(Path.GetFullPath(item.QuarantinedFolderPath)
+                                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                             }
                             catch { }
                         }
+
+                        var explained = UserFriendlyError.Explain(ex, "휴지통 영구 비우기");
+                        failures.Add(new TrashOperationError(
+                            item.Id,
+                            item.CertCommonName,
+                            item.QuarantinedFolderPath,
+                            explained.Summary,
+                            explained.ActionTip.Replace("\n", " ")));
                     }
-                    SaveIndexInternal(new List<TrashQuarantineItem>());
                 }
-                catch { }
+
+                // 매니페스트 외 고아 격리/스테이징 폴더 청소 (_restoredVaultRoot 및 삭제 실패 보존 폴더 제외)
+                if (Directory.Exists(_trashRoot))
+                {
+                    string normalizedVaultRoot = Path.GetFullPath(_restoredVaultRoot)
+                        .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    foreach (var d in Directory.GetDirectories(_trashRoot))
+                    {
+                        string normalizedDir = Path.GetFullPath(d)
+                            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        if (string.Equals(normalizedDir, normalizedVaultRoot, StringComparison.OrdinalIgnoreCase) ||
+                            protectedKeepDirs.Contains(normalizedDir))
+                        {
+                            continue;
+                        }
+                        SafeDeleteDirectoryBestEffort(d);
+                    }
+                }
+
+                SaveIndexAtomicInternal(remaining);
+
+                return new EmptyTrashResult
+                {
+                    TotalCount = total,
+                    DeletedCount = deletedCount,
+                    FailedCount = failures.Count,
+                    FailedItems = failures,
+                    Message = failures.Count == 0
+                        ? "휴지통의 모든 항목을 완전히 비웠습니다."
+                        : $"총 {total}건 중 {deletedCount}건 영구 삭제, {failures.Count}건 삭제 실패(잠긴 항목은 휴지통에 보존됨)."
+                };
             }
         }
 
@@ -656,28 +1655,42 @@ namespace KCert.Core.Vault
                     item.Id ??= Guid.NewGuid().ToString("N");
                     item.CertCommonName ??= "알 수 없음";
                     item.OriginalDirectoryPath ??= string.Empty;
+                    item.OriginalDerFilePath ??= string.Empty;
+                    item.OriginalKeyFilePath ??= string.Empty;
                     item.QuarantinedFolderPath ??= string.Empty;
                     item.RelativeSubPath ??= string.Empty;
                     item.IssuerName ??= "알 수 없음";
                     item.Category ??= "NPKI";
+                    item.IsolationMode ??= "WholeDirectory";
+                    item.DeleteReason ??= string.Empty;
+                    item.QuarantinedFiles ??= new List<string>();
+                    item.FileChecksums ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     validList.Add(item);
                 }
                 return validList;
             }
             catch
             {
+                try
+                {
+                    if (File.Exists(_indexFile))
+                    {
+                        string backup = _indexFile + $".corrupt_{DateTime.Now:yyyyMMdd_HHmmss}.bak";
+                        File.Copy(_indexFile, backup, true);
+                    }
+                }
+                catch { }
                 return new List<TrashQuarantineItem>();
             }
         }
 
-        private void SaveIndexInternal(List<TrashQuarantineItem> items)
+        private void SaveIndexAtomicInternal(List<TrashQuarantineItem> items)
         {
-            try
-            {
-                string json = JsonSerializer.Serialize(items ?? new List<TrashQuarantineItem>(), new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_indexFile, json);
-            }
-            catch { }
+            EnsureDirectoryExists(_trashRoot);
+            string json = JsonSerializer.Serialize(
+                items ?? new List<TrashQuarantineItem>(),
+                new JsonSerializerOptions { WriteIndented = true });
+            WriteTextAtomic(_indexFile, json);
         }
 
         private List<RestoredQuarantineItem> LoadRestoredIndexInternal()
@@ -686,13 +1699,11 @@ namespace KCert.Core.Vault
             {
                 List<RestoredQuarantineItem>? rawList = null;
 
-                // 1. 특수 암호화 보관소 파일 우선 로드
                 if (File.Exists(_restoredIndexFile))
                 {
                     byte[] rawBytes = File.ReadAllBytes(_restoredIndexFile);
                     if (rawBytes != null && rawBytes.Length > 0)
                     {
-                        // 평문 JSON인 경우 (하위 호환성)
                         if (rawBytes[0] == 0x5B || rawBytes[0] == 0x7B)
                         {
                             string unencryptedJson = Encoding.UTF8.GetString(rawBytes);
@@ -710,7 +1721,6 @@ namespace KCert.Core.Vault
                     }
                 }
 
-                // 2. 만약 암호화 파일이 없거나 복호화 결과가 비어있다면, JSON 백업 파일에서 안전 복원
                 if (rawList == null || rawList.Count == 0)
                 {
                     string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
@@ -750,6 +1760,7 @@ namespace KCert.Core.Vault
                     item.TrashId ??= string.Empty;
                     item.CertCommonName ??= "알 수 없음";
                     item.OriginalDirectoryPath ??= string.Empty;
+                    item.OriginalDerFilePath ??= string.Empty;
                     item.IssuerName ??= "알 수 없음";
                     item.Category ??= "NPKI";
                     item.DeleteReason ??= "사용자 선택 복구 또는 영구 폐기 방지 안전 복원";
@@ -759,7 +1770,6 @@ namespace KCert.Core.Vault
                     validList.Add(item);
                 }
 
-                // 기존 복원 이력 중 암호화 파일이 누락되었거나 0바이트인 경우 자동 AES-256 암호화 금고 백필
                 bool needSave = false;
                 string archivesDir = Path.Combine(_restoredVaultRoot, "Archives");
                 if (!Directory.Exists(archivesDir))
@@ -799,7 +1809,7 @@ namespace KCert.Core.Vault
                     {
                         try
                         {
-                            string pass = "KCert_Protected_Vault_Pass_2026_" + (string.IsNullOrEmpty(item.TrashId) ? item.Id : item.TrashId);
+                            string pass = "KCert_Protected_Vault_Pass_2026_" + archiveKey;
                             var packRes = CertVaultPacker.Pack(item.OriginalDirectoryPath, pass, targetZipDat);
                             if (packRes.IsSuccess && File.Exists(targetZipDat))
                             {
@@ -844,29 +1854,45 @@ namespace KCert.Core.Vault
         {
             try
             {
-                if (!Directory.Exists(_restoredVaultRoot))
-                {
-                    Directory.CreateDirectory(_restoredVaultRoot);
-                }
+                EnsureDirectoryExists(_restoredVaultRoot);
 
-                string json = JsonSerializer.Serialize(items ?? new List<RestoredQuarantineItem>(), new JsonSerializerOptions { WriteIndented = true });
+                string json = JsonSerializer.Serialize(
+                    items ?? new List<RestoredQuarantineItem>(),
+                    new JsonSerializerOptions { WriteIndented = true });
                 byte[] plainBytes = Encoding.UTF8.GetBytes(json);
                 byte[] encryptedBytes = EncryptVaultBytes(plainBytes);
 
                 if (encryptedBytes != null && encryptedBytes.Length > 0)
                 {
-                    File.WriteAllBytes(_restoredIndexFile, encryptedBytes);
+                    WriteBytesAtomic(_restoredIndexFile, encryptedBytes);
                 }
 
-                // 레거시 및 복구용 JSON 백업도 항상 동시 저장하여 암호화/DPAPI 환경 차이 시에도 100% 무손실 보존
                 string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
-                File.WriteAllText(vaultJson, json);
+                WriteTextAtomic(vaultJson, json);
                 if (!string.IsNullOrEmpty(_legacyRestoredIndexFile))
                 {
-                    File.WriteAllText(_legacyRestoredIndexFile, json);
+                    WriteTextAtomic(_legacyRestoredIndexFile, json);
                 }
             }
             catch { }
+        }
+
+        private static void WriteTextAtomic(string targetPath, string content)
+        {
+            string? dir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(dir)) EnsureDirectoryExists(dir);
+            string tmpPath = targetPath + $".{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmpPath, content, Encoding.UTF8);
+            File.Move(tmpPath, targetPath, overwrite: true);
+        }
+
+        private static void WriteBytesAtomic(string targetPath, byte[] bytes)
+        {
+            string? dir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(dir)) EnsureDirectoryExists(dir);
+            string tmpPath = targetPath + $".{Guid.NewGuid():N}.tmp";
+            File.WriteAllBytes(tmpPath, bytes);
+            File.Move(tmpPath, targetPath, overwrite: true);
         }
 
         private static byte[] EncryptVaultBytes(byte[] plainBytes)
@@ -892,7 +1918,6 @@ namespace KCert.Core.Vault
 
             try
             {
-                // Standard AES-256 fallback with header magic tag [0x41, 0x45, 0x53, 0x01] ("AES\x01")
                 using var aes = Aes.Create();
                 aes.Key = SHA256.HashData(RestoredVaultEntropy);
                 aes.GenerateIV();
@@ -909,7 +1934,7 @@ namespace KCert.Core.Vault
             }
             catch
             {
-                return plainBytes; // 안전 fallback
+                return plainBytes;
             }
         }
 
@@ -918,7 +1943,6 @@ namespace KCert.Core.Vault
             if (cipherBytes == null || cipherBytes.Length == 0)
                 return Array.Empty<byte>();
 
-            // 평문 JSON인 경우
             if (cipherBytes[0] == 0x5B || cipherBytes[0] == 0x7B)
             {
                 return cipherBytes;
@@ -945,7 +1969,6 @@ namespace KCert.Core.Vault
 
             try
             {
-                // Standard AES-256 fallback
                 using var aes = Aes.Create();
                 aes.Key = SHA256.HashData(RestoredVaultEntropy);
                 int offset = isAesHeader ? 4 : 0;

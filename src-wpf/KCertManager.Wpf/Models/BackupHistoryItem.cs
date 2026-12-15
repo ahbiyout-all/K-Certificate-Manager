@@ -53,7 +53,10 @@ namespace KCertManager.Wpf.Models
         public DateTime DeletedAt { get; set; } = DateTime.Now;
         public string CertCommonName { get; set; } = string.Empty;
         public string OriginalDirectoryPath { get; set; } = string.Empty;
+        public string OriginalDerFilePath { get; set; } = string.Empty;
         public string TrashDirectoryPath { get; set; } = string.Empty;
+        public string IsolationMode { get; set; } = "WholeDirectory";
+        public string DeleteReason { get; set; } = string.Empty;
         public string IssuerName { get; set; } = string.Empty;
         public CertCategory Category { get; set; }
         public DateTime NotAfter { get; set; }
@@ -101,6 +104,7 @@ namespace KCertManager.Wpf.Models
         public DateTime RestoredAt { get; set; } = DateTime.Now;
         public string CertCommonName { get; set; } = string.Empty;
         public string OriginalDirectoryPath { get; set; } = string.Empty;
+        public string OriginalDerFilePath { get; set; } = string.Empty;
         public string EncryptedZipPath { get; set; } = string.Empty;
         public string VaultDirectoryPath { get; set; } = string.Empty;
         public bool ArchiveFileExists { get; set; } = true;

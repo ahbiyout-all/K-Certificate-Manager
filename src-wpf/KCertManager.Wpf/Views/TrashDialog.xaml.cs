@@ -15,7 +15,6 @@ namespace KCertManager.Wpf.Views
     public partial class TrashDialog : Window
     {
         private bool _isInitializing = true;
-        private readonly SafetyTrashManager _trashManager = new();
         private readonly CertificateBackupService _backupService = new();
         private ObservableCollection<TrashItem> _items = new();
         private ObservableCollection<RestoredTrashItem> _restoredItems = new();
@@ -44,30 +43,15 @@ namespace KCertManager.Wpf.Views
         private void LoadTrashItems()
         {
             _items.Clear();
-            var raw = _trashManager.GetItems();
-            if (raw != null)
+            var items = _backupService.GetTrashItems();
+            if (items != null)
             {
-                foreach (var r in raw)
+                foreach (var item in items)
                 {
-                    if (r == null) continue;
-                    CertCategory cat = CertCategory.NPKI;
-                    if (!string.IsNullOrEmpty(r.Category) && Enum.TryParse<CertCategory>(r.Category, out var parsedCat))
+                    if (item != null)
                     {
-                        cat = parsedCat;
+                        _items.Add(item);
                     }
-
-                    _items.Add(new TrashItem
-                    {
-                        Id = r.Id ?? Guid.NewGuid().ToString("N"),
-                        DeletedAt = r.DeletedAtUtc != default ? r.DeletedAtUtc.ToLocalTime() : DateTime.Now,
-                        CertCommonName = !string.IsNullOrEmpty(r.CertCommonName) ? r.CertCommonName : "알 수 없음",
-                        OriginalDirectoryPath = r.OriginalDirectoryPath ?? string.Empty,
-                        TrashDirectoryPath = r.QuarantinedFolderPath ?? string.Empty,
-                        IssuerName = !string.IsNullOrEmpty(r.IssuerName) ? r.IssuerName : "알 수 없음",
-                        Category = cat,
-                        NotAfter = r.NotAfter != default ? r.NotAfter : DateTime.Now.AddYears(1),
-                        IsSelected = false
-                    });
                 }
             }
 
@@ -469,38 +453,34 @@ namespace KCertManager.Wpf.Views
                 string sourceToCopy = item.OriginalDirectoryPath;
                 string? tempDirToDelete = null;
 
-                if (!System.IO.Directory.Exists(sourceToCopy))
+                // 암호화 백업 파일(.zip.dat)이 있으면 격리 당시의 단일 인증서 파일 세트만 정확히 추출하여 공유 폴더 혼합 복사를 방지
+                if (System.IO.File.Exists(item.EncryptedZipPath))
                 {
-                    // 원본 폴더가 없어도 암호화 백업 파일(.zip.dat)에서 복원 시도
-                    string zipPath = item.EncryptedZipPath;
-                    if (System.IO.File.Exists(zipPath))
+                    string trashId = !string.IsNullOrEmpty(item.TrashId) ? item.TrashId : item.Id;
+                    string pass = "KCert_Protected_Vault_Pass_2026_" + trashId;
+                    string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KCert_UsbRecover_" + Guid.NewGuid().ToString("N"));
+                    var unpack = CertVaultPacker.Unpack(item.EncryptedZipPath, pass, tempDir);
+                    if (unpack.IsSuccess && System.IO.Directory.Exists(tempDir))
                     {
-                        string trashId = !string.IsNullOrEmpty(item.TrashId) ? item.TrashId : item.Id;
-                        string pass = "KCert_Protected_Vault_Pass_2026_" + trashId;
-                        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KCert_UsbRecover_" + Guid.NewGuid().ToString("N"));
-                        var unpack = CertVaultPacker.Unpack(zipPath, pass, tempDir);
-                        if (unpack.IsSuccess && System.IO.Directory.Exists(tempDir))
+                        var hasDirectCert = System.IO.Directory.GetFiles(tempDir)
+                            .Any(f => f.EndsWith(".der", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cer", StringComparison.OrdinalIgnoreCase));
+                        if (!hasDirectCert)
                         {
-                            var hasDirectCert = System.IO.Directory.GetFiles(tempDir)
-                                .Any(f => f.EndsWith(".der", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cer", StringComparison.OrdinalIgnoreCase));
-                            if (!hasDirectCert)
-                            {
-                                var nestedCert = System.IO.Directory.GetFiles(tempDir, "*.*", System.IO.SearchOption.AllDirectories)
-                                    .FirstOrDefault(f => f.EndsWith(".der", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cer", StringComparison.OrdinalIgnoreCase));
-                                sourceToCopy = !string.IsNullOrEmpty(nestedCert)
-                                    ? (System.IO.Path.GetDirectoryName(nestedCert) ?? tempDir)
-                                    : tempDir;
-                            }
-                            else
-                            {
-                                sourceToCopy = tempDir;
-                            }
-                            tempDirToDelete = tempDir;
+                            var nestedCert = System.IO.Directory.GetFiles(tempDir, "*.*", System.IO.SearchOption.AllDirectories)
+                                .FirstOrDefault(f => f.EndsWith(".der", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cer", StringComparison.OrdinalIgnoreCase));
+                            sourceToCopy = !string.IsNullOrEmpty(nestedCert)
+                                ? (System.IO.Path.GetDirectoryName(nestedCert) ?? tempDir)
+                                : tempDir;
                         }
+                        else
+                        {
+                            sourceToCopy = tempDir;
+                        }
+                        tempDirToDelete = tempDir;
                     }
                 }
 
-                if (!System.IO.Directory.Exists(sourceToCopy))
+                if (string.IsNullOrEmpty(tempDirToDelete) && !System.IO.Directory.Exists(sourceToCopy))
                 {
                     UserFriendlyMessageHelper.ShowErrorText(
                         $"복원할 인증서 폴더 또는 암호화 백업 파일을 찾을 수 없습니다.\n({item.OriginalDirectoryPath})",
@@ -512,13 +492,29 @@ namespace KCertManager.Wpf.Views
 
                 try
                 {
-                    string safeRel = CertTransferEngine.ResolveRelativePath(item.OriginalDirectoryPath);
+                    string safeRel = CertTransferEngine.ResolveRelativePath(
+                        item.OriginalDirectoryPath,
+                        item.Category.ToString(),
+                        item.CertCommonName,
+                        item.OriginalDerFilePath);
                     if (string.IsNullOrWhiteSpace(safeRel) || string.Equals(safeRel, "NPKI", StringComparison.OrdinalIgnoreCase))
                     {
                         safeRel = System.IO.Path.Combine(subFolder, safeCommonName);
                     }
 
-                    var transferResult = CertTransferEngine.Transfer(sourceToCopy, usbDrive.Name, safeRel);
+                    string? specificDer = null;
+                    if (!string.IsNullOrWhiteSpace(item.OriginalDerFilePath))
+                    {
+                        string derFileName = System.IO.Path.GetFileName(item.OriginalDerFilePath);
+                        bool hasMatchingFile = !string.IsNullOrWhiteSpace(derFileName) &&
+                            System.IO.Directory.GetFiles(sourceToCopy)
+                                .Any(f => string.Equals(System.IO.Path.GetFileName(f), derFileName, StringComparison.OrdinalIgnoreCase));
+                        if (hasMatchingFile || string.IsNullOrEmpty(tempDirToDelete))
+                        {
+                            specificDer = item.OriginalDerFilePath;
+                        }
+                    }
+                    var transferResult = CertTransferEngine.Transfer(sourceToCopy, usbDrive.Name, safeRel, specificDer);
                     if (!transferResult.IsSuccess)
                     {
                         UserFriendlyMessageHelper.ShowErrorText(
@@ -616,67 +612,83 @@ namespace KCertManager.Wpf.Views
             Mouse.OverrideCursor = Cursors.Wait;
             IsEnabled = false;
 
-            int restoredCount = 0;
-            var successItems = new List<TrashItem>();
-            string firstOrigPath = selected.FirstOrDefault()?.OriginalDirectoryPath ?? "원래 저장 디렉터리";
-
             try
             {
-                await Task.Run(() =>
-                {
-                    foreach (var item in selected)
-                    {
-                        var (success, msg) = _trashManager.Restore(item.Id);
-                        if (success)
-                        {
-                            restoredCount++;
-                            successItems.Add(item);
-                            ActivityLogService.Instance.Log(
-                                LogCategory.RESTORE,
-                                LogLevel.SUCCESS,
-                                "휴지통에서 선택 복원 완료",
-                                $"인증서: {item.CertCommonName}",
-                                item.TrashDirectoryPath,
-                                item.OriginalDirectoryPath);
-                        }
-                        else
-                        {
-                            ActivityLogService.Instance.Log(
-                                LogCategory.RESTORE,
-                                LogLevel.ERROR,
-                                "휴지통 선택 복원 실패",
-                                msg,
-                                item.TrashDirectoryPath,
-                                item.OriginalDirectoryPath);
-                        }
-                    }
-                });
+                var batchResult = await Task.Run(() => _backupService.RestoreBatchFromTrash(selected));
+                var lookup = selected.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
 
-                if (restoredCount > 0)
+                foreach (var res in batchResult.Results)
+                {
+                    lookup.TryGetValue(res.TrashId, out var uiItem);
+                    string srcTrash = uiItem?.TrashDirectoryPath ?? "SafetyTrash";
+                    string dstOrig = !string.IsNullOrWhiteSpace(res.RestoredDirectoryPath)
+                        ? res.RestoredDirectoryPath
+                        : (uiItem?.OriginalDirectoryPath ?? res.OriginalDirectoryPath);
+
+                    if (res.IsSuccess)
+                    {
+                        ActivityLogService.Instance.Log(
+                            LogCategory.RESTORE,
+                            LogLevel.SUCCESS,
+                            "휴지통에서 선택 복원 완료",
+                            $"인증서: {res.CertCommonName}" + (res.HadConflictArchive ? $" (기존 충돌 파일 보관: {res.ArchivedConflictDirectory})" : ""),
+                            srcTrash,
+                            dstOrig);
+                    }
+                    else
+                    {
+                        ActivityLogService.Instance.Log(
+                            LogCategory.RESTORE,
+                            LogLevel.ERROR,
+                            "휴지통 선택 복원 실패",
+                            string.IsNullOrWhiteSpace(res.ActionTip) ? res.Message : $"{res.Message} ({res.ActionTip})",
+                            srcTrash,
+                            dstOrig);
+                    }
+                }
+
+                if (batchResult.SucceededCount > 0)
                 {
                     AnyItemRestored = true;
+                    var succeededResults = batchResult.Results.Where(r => r.IsSuccess).ToList();
+                    string firstOrigPath = succeededResults.FirstOrDefault()?.RestoredDirectoryPath ?? "원래 저장 디렉터리";
+                    string guideTip = batchResult.ArchivedConflictCount > 0
+                        ? $"• 복원된 인증서는 원래 폴더에서 바로 사용할 수 있습니다.\n• 기존에 존재하던 충돌 파일 {batchResult.ArchivedConflictCount}건은 보호 보관소(ConflictBackups)에 안전 백업되었습니다."
+                        : "• 복원된 인증서는 내 PC 목록과 원래 폴더에서 바로 사용할 수 있습니다.";
+
                     UserFriendlyMessageHelper.ShowOperationComplete(
                         "🎉 선택한 인증서 복원 완료",
-                        $"휴지통에 있던 {restoredCount}건의 인증서를 원래 위치로 복원했습니다.",
-                        restoredCount,
+                        batchResult.Message,
+                        batchResult.SucceededCount,
                         "휴지통 (임시 보관함)",
                         firstOrigPath,
-                        successItems.Select(s => new OperationCompleteItem { Name = s.CertCommonName, IssuerAndPolicy = $"원래 경로: {s.OriginalDirectoryPath}" }),
-                        "• 복원된 인증서는 내 PC 목록과 원래 폴더에서 바로 사용할 수 있습니다.",
+                        succeededResults.Select(r => new OperationCompleteItem
+                        {
+                            Name = r.CertCommonName,
+                            IssuerAndPolicy = r.HadConflictArchive
+                                ? $"병합 복원 완료 (충돌 백업: {r.ArchivedConflictDirectory})"
+                                : $"원래 경로: {r.RestoredDirectoryPath}"
+                        }),
+                        guideTip,
                         this);
-                    LoadTrashItems();
-                    LoadRestoredItems();
                 }
-                else
+
+                if (batchResult.FailedCount > 0)
                 {
+                    var failedResults = batchResult.Results.Where(r => !r.IsSuccess).ToList();
+                    var failDetails = string.Join("\n", failedResults.Take(5).Select(r => $"• [{r.CertCommonName}] {r.Message}"));
+                    string firstTip = failedResults.Select(r => r.ActionTip).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
+                        ?? "대상 드라이브 연결 상태와 폴더 쓰기 권한을 확인해 주세요.";
+
                     UserFriendlyMessageHelper.ShowErrorText(
-                        "선택한 인증서를 복원하지 못했습니다.",
-                        "복원 오류 안내",
-                        "• 대상 디렉터리의 쓰기 권한을 확인해 주세요.\n• 관리자 권한으로 프로그램을 실행해 보세요.",
+                        $"{batchResult.Message}\n\n{failDetails}",
+                        batchResult.SucceededCount > 0 ? "일부 인증서 복원 실패 안내" : "복원 오류 안내",
+                        $"• {firstTip}\n• 복원되지 않은 항목은 휴지통에 안전하게 유지됩니다.",
                         this);
-                    LoadTrashItems();
-                    LoadRestoredItems();
                 }
+
+                LoadTrashItems();
+                LoadRestoredItems();
             }
             catch (Exception ex)
             {
@@ -709,69 +721,85 @@ namespace KCertManager.Wpf.Views
             Mouse.OverrideCursor = Cursors.Wait;
             IsEnabled = false;
 
-            int restoredCount = 0;
             var itemsToRestore = _items.Where(x => x != null).ToList();
-            var successItems = new List<TrashItem>();
-            string firstOrigPath = itemsToRestore.FirstOrDefault()?.OriginalDirectoryPath ?? "원래 저장 디렉터리";
 
             try
             {
-                await Task.Run(() =>
-                {
-                    foreach (var item in itemsToRestore)
-                    {
-                        if (item == null) continue;
-                        var (success, msg) = _trashManager.Restore(item.Id);
-                        if (success)
-                        {
-                            restoredCount++;
-                            successItems.Add(item);
-                            ActivityLogService.Instance.Log(
-                                LogCategory.RESTORE,
-                                LogLevel.SUCCESS,
-                                "휴지통 전체 복원 완료",
-                                $"인증서: {item.CertCommonName}",
-                                item.TrashDirectoryPath,
-                                item.OriginalDirectoryPath);
-                        }
-                        else
-                        {
-                            ActivityLogService.Instance.Log(
-                                LogCategory.RESTORE,
-                                LogLevel.ERROR,
-                                "휴지통 전체 복원 항목 실패",
-                                msg,
-                                item.TrashDirectoryPath,
-                                item.OriginalDirectoryPath);
-                        }
-                    }
-                });
+                var batchResult = await Task.Run(() => _backupService.RestoreBatchFromTrash(itemsToRestore));
+                var lookup = itemsToRestore.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
 
-                if (restoredCount > 0)
+                foreach (var res in batchResult.Results)
+                {
+                    lookup.TryGetValue(res.TrashId, out var uiItem);
+                    string srcTrash = uiItem?.TrashDirectoryPath ?? "SafetyTrash";
+                    string dstOrig = !string.IsNullOrWhiteSpace(res.RestoredDirectoryPath)
+                        ? res.RestoredDirectoryPath
+                        : (uiItem?.OriginalDirectoryPath ?? res.OriginalDirectoryPath);
+
+                    if (res.IsSuccess)
+                    {
+                        ActivityLogService.Instance.Log(
+                            LogCategory.RESTORE,
+                            LogLevel.SUCCESS,
+                            "휴지통 전체 복원 완료",
+                            $"인증서: {res.CertCommonName}" + (res.HadConflictArchive ? $" (충돌 백업: {res.ArchivedConflictDirectory})" : ""),
+                            srcTrash,
+                            dstOrig);
+                    }
+                    else
+                    {
+                        ActivityLogService.Instance.Log(
+                            LogCategory.RESTORE,
+                            LogLevel.ERROR,
+                            "휴지통 전체 복원 항목 실패",
+                            string.IsNullOrWhiteSpace(res.ActionTip) ? res.Message : $"{res.Message} ({res.ActionTip})",
+                            srcTrash,
+                            dstOrig);
+                    }
+                }
+
+                if (batchResult.SucceededCount > 0)
                 {
                     AnyItemRestored = true;
+                    var succeededResults = batchResult.Results.Where(r => r.IsSuccess).ToList();
+                    string firstOrigPath = succeededResults.FirstOrDefault()?.RestoredDirectoryPath ?? "원래 저장 디렉터리";
+                    string guideTip = batchResult.ArchivedConflictCount > 0
+                        ? $"• 복원된 인증서는 원래 폴더에서 바로 사용할 수 있습니다.\n• 기존 충돌 파일 {batchResult.ArchivedConflictCount}건은 보호 보관소(ConflictBackups)에 안전 백업되었습니다."
+                        : "• 복원된 인증서는 내 PC 목록과 원래 폴더에서 바로 사용할 수 있습니다.";
+
                     UserFriendlyMessageHelper.ShowOperationComplete(
                         "🎉 휴지통 인증서 전체 복원 완료",
-                        $"휴지통에 있던 모든 인증서({restoredCount}건)를 원래 위치로 복원했습니다.",
-                        restoredCount,
+                        batchResult.Message,
+                        batchResult.SucceededCount,
                         "휴지통 (임시 보관함)",
                         firstOrigPath,
-                        successItems.Select(s => new OperationCompleteItem { Name = s.CertCommonName, IssuerAndPolicy = $"원래 경로: {s.OriginalDirectoryPath}" }),
-                        "• 복원된 인증서는 내 PC 목록과 원래 폴더에서 바로 사용할 수 있습니다.",
+                        succeededResults.Select(r => new OperationCompleteItem
+                        {
+                            Name = r.CertCommonName,
+                            IssuerAndPolicy = r.HadConflictArchive
+                                ? $"병합 복원 완료 (충돌 백업: {r.ArchivedConflictDirectory})"
+                                : $"원래 경로: {r.RestoredDirectoryPath}"
+                        }),
+                        guideTip,
                         this);
-                    LoadTrashItems();
-                    LoadRestoredItems();
                 }
-                else
+
+                if (batchResult.FailedCount > 0)
                 {
+                    var failedResults = batchResult.Results.Where(r => !r.IsSuccess).ToList();
+                    var failDetails = string.Join("\n", failedResults.Take(5).Select(r => $"• [{r.CertCommonName}] {r.Message}"));
+                    string firstTip = failedResults.Select(r => r.ActionTip).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
+                        ?? "대상 드라이브 연결 상태와 폴더 쓰기 권한을 확인해 주세요.";
+
                     UserFriendlyMessageHelper.ShowErrorText(
-                        "휴지통의 인증서를 복원하지 못했습니다.",
-                        "복원 오류 안내",
-                        "• 대상 디렉터리의 쓰기 권한을 확인해 주세요.\n• 관리자 권한으로 프로그램을 다시 실행해 보세요.",
+                        $"{batchResult.Message}\n\n{failDetails}",
+                        batchResult.SucceededCount > 0 ? "일부 인증서 복원 실패 안내" : "복원 오류 안내",
+                        $"• {firstTip}\n• 실패한 항목은 휴지통에 안전하게 유지됩니다.",
                         this);
-                    LoadTrashItems();
-                    LoadRestoredItems();
                 }
+
+                LoadTrashItems();
+                LoadRestoredItems();
             }
             catch (Exception ex)
             {
@@ -790,37 +818,43 @@ namespace KCertManager.Wpf.Views
             {
                 Mouse.OverrideCursor = Cursors.Wait;
                 IsEnabled = false;
-                bool success = false;
-                string msg = string.Empty;
 
                 try
                 {
-                    await Task.Run(() =>
-                    {
-                        var res = _trashManager.Restore(item.Id);
-                        success = res.Success;
-                        msg = res.Message;
-                    });
+                    var res = await Task.Run(() => _backupService.RestoreItemFromTrash(item));
 
-                    if (success)
+                    if (res.IsSuccess)
                     {
                         AnyItemRestored = true;
                         ActivityLogService.Instance.Log(
                             LogCategory.RESTORE,
                             LogLevel.SUCCESS,
                             "휴지통에서 복원 완료",
-                            $"인증서: {item.CertCommonName}",
+                            $"인증서: {res.CertCommonName}" + (res.HadConflictArchive ? $" (충돌 백업: {res.ArchivedConflictDirectory})" : ""),
                             item.TrashDirectoryPath,
-                            item.OriginalDirectoryPath);
+                            res.RestoredDirectoryPath);
+
+                        string guideTip = res.HadConflictArchive
+                            ? $"• 원래 위치의 기존 충돌 파일은 안전하게 백업되었습니다.\n  백업 위치: {res.ArchivedConflictDirectory}"
+                            : "• 복원된 인증서는 내 PC 목록에서 바로 사용할 수 있습니다.";
 
                         UserFriendlyMessageHelper.ShowOperationComplete(
                             "🎉 인증서 복원 완료",
-                            $"인증서 [{item.CertCommonName}]를 원래 위치({item.OriginalDirectoryPath})로 복원했습니다.",
+                            res.Message,
                             1,
                             "휴지통 (임시 보관함)",
-                            item.OriginalDirectoryPath,
-                            new[] { new OperationCompleteItem { Name = item.CertCommonName, IssuerAndPolicy = $"원래 경로: {item.OriginalDirectoryPath}" } },
-                            "• 복원된 인증서는 내 PC 목록에서 바로 사용할 수 있습니다.",
+                            res.RestoredDirectoryPath,
+                            new[]
+                            {
+                                new OperationCompleteItem
+                                {
+                                    Name = res.CertCommonName,
+                                    IssuerAndPolicy = res.HadConflictArchive
+                                        ? $"병합 복원 완료 (충돌 백업 보관)"
+                                        : $"원래 경로: {res.RestoredDirectoryPath}"
+                                }
+                            },
+                            guideTip,
                             this);
                         LoadTrashItems();
                         LoadRestoredItems();
@@ -831,15 +865,22 @@ namespace KCertManager.Wpf.Views
                             LogCategory.RESTORE,
                             LogLevel.ERROR,
                             "휴지통 복원 실패",
-                            msg,
+                            string.IsNullOrWhiteSpace(res.ActionTip) ? res.Message : $"{res.Message} ({res.ActionTip})",
                             item.TrashDirectoryPath,
                             item.OriginalDirectoryPath);
 
+                        string tip = !string.IsNullOrWhiteSpace(res.ActionTip)
+                            ? $"• {res.ActionTip}"
+                            : "• 대상 디렉터리의 쓰기 권한 및 USB 연결 상태를 확인해 주세요.\n• 관리자 권한으로 프로그램을 실행해 보세요.";
+
                         UserFriendlyMessageHelper.ShowErrorText(
-                            $"인증서를 원래 경로로 복원하지 못했습니다: {msg}",
+                            $"인증서를 원래 경로로 복원하지 못했습니다.\n\n{res.Message}",
                             "복원 오류 안내",
-                            "• 대상 디렉터리의 쓰기 권한을 확인해 주세요.\n• 관리자 권한으로 프로그램을 실행해 보세요.",
+                            tip,
                             this);
+
+                        LoadTrashItems();
+                        LoadRestoredItems();
                     }
                 }
                 catch (Exception ex)
@@ -871,20 +912,33 @@ namespace KCertManager.Wpf.Views
 
             if (confirm == MessageBoxResult.Yes)
             {
-                int count = _items.Count;
                 var evidenceSummary = string.Join("; ", _items.Where(x => x != null).Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
-                _trashManager.EmptyTrash();
+                var emptyRes = _backupService.EmptyTrashWithResult();
+
                 ActivityLogService.Instance.Log(
                     LogCategory.DELETE,
-                    LogLevel.WARN,
+                    emptyRes.IsSuccess ? LogLevel.WARN : LogLevel.ERROR,
                     "휴지통 영구 비우기",
-                    $"총 {count}개 인증서 영구 삭제: {evidenceSummary}",
+                    $"{emptyRes.Message} ({evidenceSummary})",
                     "Trash",
                     "Permanent Purge",
-                    count);
+                    emptyRes.DeletedCount);
 
                 LoadTrashItems();
-                UserFriendlyMessageHelper.ShowInfo("휴지통의 모든 항목을 완전히 비웠습니다.", "휴지통 비우기 완료", this);
+
+                if (emptyRes.IsSuccess)
+                {
+                    UserFriendlyMessageHelper.ShowInfo(emptyRes.Message, "휴지통 비우기 완료", this);
+                }
+                else
+                {
+                    var failDetails = string.Join("\n", emptyRes.FailedItems.Take(5).Select(f => $"• [{f.CommonName}] {f.Message}"));
+                    UserFriendlyMessageHelper.ShowWarning(
+                        $"{emptyRes.Message}\n\n{failDetails}",
+                        "휴지통 일부 항목 삭제 실패",
+                        "• 사용 중이거나 잠긴 폴더는 데이터 유실 방지를 위해 휴지통 목록에 유지되었습니다.\n• 관련 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.",
+                        this);
+                }
             }
         }
 

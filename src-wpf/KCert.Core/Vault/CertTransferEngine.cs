@@ -317,7 +317,7 @@ namespace KCert.Core.Vault
             return false;
         }
 
-        private static bool IsSharedClassDirectory(string? dir)
+        internal static bool IsSharedClassDirectory(string? dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return false;
             var norm = dir.Replace('/', '\\').TrimEnd('\\');
@@ -327,7 +327,7 @@ namespace KCert.Core.Vault
                 RegexOptions.IgnoreCase);
         }
 
-        private static bool HasSubdirectories(string dir)
+        internal static bool HasSubdirectories(string dir)
         {
             try
             {
@@ -720,7 +720,7 @@ namespace KCert.Core.Vault
             return safeSegments.Count > 0 ? Path.Combine(safeSegments.ToArray()) : "NPKI";
         }
 
-        private static string ComputeSha256(string filePath)
+        internal static string ComputeSha256(string filePath)
         {
             using var sha = SHA256.Create();
             using var fs = File.OpenRead(filePath);

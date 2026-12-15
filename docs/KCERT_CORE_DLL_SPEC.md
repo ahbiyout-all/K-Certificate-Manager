@@ -10,7 +10,7 @@
 
 ### 1.1 기본 정보
 - **어셈블리 명칭**: `KCert.Core.dll`
-- **버전**: `v1.4.5` (SemVer 2.0.0 준수)
+- **버전**: `v2.4.0` (SemVer 2.0.0 준수)
 - **대상 프레임워크**: `.NET 10.0` (`net10.0-windows`) 및 `.NET 8.0` (`net8.0-windows`) 멀티 타깃 자동 감지 빌드
 - **네임스페이스**: `KCert.Core.*` (`Parser`, `Discovery`, `Diagnostics`, `Vault`, `HardwareGuard`, `Common`)
 - **저작권 및 개발자**: AhBiYout (CISNet: [http://www.cisnet.co.kr/](http://www.cisnet.co.kr/), 블로그: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/))
@@ -58,9 +58,10 @@ KCert.Core.dll
 │
 ├── 4. Vault (KCert.Core.Vault)
 │   ├── CertVaultPacker.cs         : AES-256-GCM + PBKDF2(10만회) 보안 금고(.kcertpack) 패키징/복원 엔진
-│   ├── CertBundleSecurityEngine.cs: [신규] 표준 PKCS#12 (.pfx / .p12) 상호 변환 및 추출 엔진
-│   ├── SafetyTrashManager.cs      : 오삭제 방지 안전 격리소 및 원클릭 복원 관리자
-│   └── CertTransferEngine.cs      : 원자적(Atomic) 2단계 안전 전송 및 해시 롤백 엔진
+│   ├── CertBundleSecurityEngine.cs: 표준 PKCS#12 (.pfx / .p12) 상호 변환 및 추출 엔진
+│   ├── UnifiedTransferEngine.cs   : Plan➔Execute 2단계 양방향 통합 단일 전송 엔진
+│   ├── SafetyTrashManager.cs      : 단일 트랜잭션 안전 격리소(IsolatedFileSet), 충돌 백업 병합·롤백 복원 관리자
+│   └── CertTransferEngine.cs      : 원자적(Atomic) 2단계 안전 전송, 공유 폴더 격리 및 해시 롤백 엔진
 │
 └── 5. HardwareGuard (KCert.Core.HardwareGuard)
     ├── NativeStorageInterop.cs    : Win32 Kernel32/DeviceIoControl 네이티브 스토리지 버스 쿼리

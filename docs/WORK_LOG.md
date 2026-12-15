@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.3.0` (Semantic Versioning 2.0.0 MINOR Release)
+- **현재 버전**: `v2.4.0` (Semantic Versioning 2.0.0 MINOR Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,31 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 206] v2.4.0 WPF 단일 트랜잭션 안전 휴지통·병합/롤백 복구 엔진 재설계, 자아성찰 심층 감사 & 문서·버전 동기화 (WPF & Web)
+- **작업 일시**: 2026-12-15 01:35 KST
+- **요청 사항**:
+  - 지속적으로 발생하는 제거/휴지통·복구 오류 해결을 위한 새로운 로직 재설계 (WPF 데스크톱 앱 우선 적용, 단일 트랜잭션 엔진 및 공유 폴더 파일 단위 격리, 안전 아카이빙·병합 복원 후 롤백, 기존 화면 유지 및 내부 엔진 교체)
+  - 자아성찰(Self-Reflection & Deep Audit) 과 오류 수정 및 `docs/` 폴더 문서 일괄 업데이트 · 시맨틱 버전(`v2.4.0`) 철저 동기화
+- **설계 및 구현 내역**:
+  1. **단일 트랜잭션 격리 · 병합/롤백 복구 엔진 전면 재설계 (`src-wpf/KCert.Core/Vault/SafetyTrashManager.cs`)**:
+     - `MoveBatchToTrash(IEnumerable<TrashMoveRequest>)` & `MoveToTrash(...)` 신설: Pre-flight 경로 안전성(`IsSafeCertificateDirectoryPath`)·공유 폴더(`IsolatedFileSet`)·배치 내 파일 중복 경합 검증 ➔ `.kcert_staging` 임시 복사 및 `FileChecksums`(SHA-256) 기록 ➔ `trash_manifest.json.tmp` 원자적 교체 ➔ 원본 파일/폴더 제거 ➔ 실패 시 `RollbackCommittedQuarantines` 자동 원위치 롤백 구현.
+     - 공유 폴더 보호(`TrashIsolationMode.IsolatedFileSet` vs `WholeDirectory`): `GPKI\Certificate\class1|class2` 또는 다중 인증서 공존 폴더 삭제 시 선택된 `.der/.cer`·개인키·동반 `_env`/`_km` 파일만 격리(`IsolatedFileSet`)해 형제 인증서 동반 삭제를 원천 차단.
+     - `RestoreBatch` & `RestoreDetailed`: 대상 드라이브 `DriveInfo.IsReady`·SHA-256 체크섬 검증 후, 기존 충돌 파일을 `ProtectedRestoredVault\ConflictBackups\{TrashId}_{timestamp}\`에 백업(`HadConflictArchive`)하고 `.kcert_restore_tmp` 스테이징 ➔ 해시 검증 ➔ 원자적 교체를 수행하며, 실패 시 신규 파일 정리 및 충돌 백업 원복(롤백) 처리.
+     - `DeletePermanently` & `EmptyTrashWithResult`: 실제 삭제에 성공한 항목만 매니페스트에서 제거하고 잠긴 항목은 안전하게 보존하며 상세 실패 사유(`TrashOperationError` · `ActionTip`) 반환.
+  2. **WPF 서비스·뷰모델·다이얼로그 연동 (`CertificateBackupService.cs`, `MainViewModel.cs`, `TrashDialog.xaml.cs`, `DiagnosticsRepairDialog.xaml.cs`)**:
+     - `MoveCertificatesBatchToTrash` / `RestoreTrashBatch` / `DeleteTrashItemsPermanently` / `EmptyTrash` 메서드 신설 및 `DeleteSelected`, `CleanExpired`, `UndoDelete` 일괄 트랜잭션 전환.
+     - `TrashDialog` 복원/영구 삭제/전체 비우기 및 `DiagnosticsRepairDialog` 2패스 정위치 격리에서 `ActionTip` 포함 오류 표시·부분 성공 건수 기반 활동 로그 기록·취소 안전성 보강.
+  3. **자아성찰 심층 감사(Deep Audit) 5대 결함 교정 (`SafetyTrashManager.cs`, `MainViewModel.cs`, `TrashDialog.xaml.cs`, `TrashModal.tsx`)**:
+     - `SafetyTrashManager`: `ClearReadOnlyOnFile`에 `FileAttributes.Hidden` 해제 추가, 실패한 `RestoreDetailed` 롤백 시 `zipCreatedDuringAttempt`·`allOverwrittenRestored`·`DeleteEmptySubdirectoriesBottomUp`·스테이징 사전 청소 보강, `LoadIndexInternal` 손상 매니페스트 `.corrupt_{yyyyMMdd_HHmmss}.bak` 백업 보존.
+     - `MainViewModel`: `RefreshTrashAsync`에서 활성 `TrashItems`와 `_lastDeletedBatch`/`CanUndo` 동기화 및 삭제된 `SelectedCertificate` 해제.
+     - `TrashDialog`: `BtnRestoreRestoredToUsb_Click`에서 `.zip.dat` 압축 해제 복구 시에도 `OriginalDerFilePath` 기반 `specificDer`를 전달해 레거시 공유 폴더 아카이브의 형제 인증서 유입 차단.
+     - `TrashModal.tsx`: 하드코딩 `v2.3.0`을 `APP_VERSION` 동적 바인딩으로 교정.
+  4. **시맨틱 버전 `v2.4.0` (MINOR) 승격 & 8대 영역 전역 동기화 · `docs/` 전면 현행화**:
+     - `VERSIONING_POLICY.md` 기준 하위 호환을 유지한 채 `SafetyTrashManager` 핵심 격리/복구 엔진을 확장 재설계했으므로 `v2.3.0` ➔ **`v2.4.0`** (`2026-12-15`)으로 승격.
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `AboutDialog.xaml(.cs)`, `UpdateNotificationDialog.xaml`, `MainWindow.xaml`, `installer.iss`, `build.ps1/.bat/.cmd`, `.github/workflows/build.yml`, `README.md` 및 `docs/` 내 전 핵심 문서(`PATCHNOTES.md`, `WORK_LOG.md`, `README.md`, `ARCHITECTURE.md`, `USER_GUIDE.md`, `WPF_NATIVE_GUIDE.md`, `KCERT_CORE_DLL_SPEC.md`, `KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`, `GITHUB_DOCS.md`, `GITHUB_GUIDE.md`, `BUILD_GUIDE.md`, `AUTO_UPDATE_GUIDE.md`) 일괄 업데이트.
+- **검증 결과**:
+  - `src-wpf` 수정 C# 파일 중괄호/괄호 균형 및 구문 정적 감사, `2.3.0`/`2.2.0` 잔여 버전 표기 전수 검색, Web `compile_applet` 및 `lint_applet` 무결성 통과 확인(Windows `.NET SDK` 미탑재 Linux 컨테이너이므로 `dotnet build`는 미실행).
 
 ### 📝 [작업 차수 205] v2.3.0 숨겨진 Engine Debug 텔레메트리·JSON 내보내기, D:/E: 배색 분리 및 심층 전수 감사 · 문서 현행화 (Web)
 - **작업 일시**: 2026-11-28 00:30 KST

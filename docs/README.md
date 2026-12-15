@@ -7,7 +7,7 @@
 ## 📌 프로젝트 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.3.0` (Semantic Versioning: `2.3.0`)
+- **현재 버전**: `v2.4.0` (Semantic Versioning: `2.4.0`)
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -22,11 +22,11 @@
 | 파일명 | 설명 |
 | :--- | :--- |
 | [`VERSIONING_POLICY.md`](./VERSIONING_POLICY.md) | **버전 관리 표준 정책**: SemVer 2.0.0 (MAJOR.MINOR.PATCH) 3단계 분류, 의사결정 트리 및 동기화 체크리스트 |
-| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.3.0**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
-| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.2.0 기능 명세, 빌드/린트 검증, Inno Setup 및 방화벽 자동 등록 통합 안내 |
-| [`BLOG_v2.2.0.md`](./BLOG_v2.2.0.md) | **공식 구글 블로그 배포 통합 문서 (최신)**: v2.2.0 블로그 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
-| [`BLOGGER_POST_COMPOSE_MODE.md`](./BLOGGER_POST_COMPOSE_MODE.md) | **구글 블로그 전용 원고 [작성 모드 (서식 있는 텍스트)]**: Blogger 에디터에 그대로 복사·붙여넣기하는 최신 **v2.2.0** 서식 지원 마크다운 원고 |
-| [`BLOGGER_POST_HTML_MODE.html`](./BLOGGER_POST_HTML_MODE.html) | **구글 블로그 전용 원고 [HTML 편집 모드]**: Blogger HTML 모드에 즉시 붙여넣기 가능한 최신 **v2.2.0** 반응형 모던 인라인 HTML 원고 |
+| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.4.0**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
+| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.4.0 트랜잭션 안전 휴지통·복구 엔진, 양방향 전송, RSA 3072-bit, Inno Setup 안내 |
+| [`BLOG_v2.2.0.md`](./BLOG_v2.2.0.md) | **공식 구글 블로그 배포 통합 문서 (아카이브)**: v2.2.0 블로그 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
+| [`BLOGGER_POST_COMPOSE_MODE.md`](./BLOGGER_POST_COMPOSE_MODE.md) | **구글 블로그 전용 원고 [작성 모드 (서식 있는 텍스트)]**: Blogger 에디터에 그대로 복사·붙여넣기하는 서식 지원 마크다운 원고 |
+| [`BLOGGER_POST_HTML_MODE.html`](./BLOGGER_POST_HTML_MODE.html) | **구글 블로그 전용 원고 [HTML 편집 모드]**: Blogger HTML 모드에 즉시 붙여넣기 가능한 반응형 모던 인라인 HTML 원고 |
 | [`BLOG_v2.1.1.md`](./BLOG_v2.1.1.md) | **공식 구글 블로그 배포 통합 문서**: v2.1.1 구글 블로그(Blogger) 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
 | [`BLOG_v2.1.0.md`](./BLOG_v2.1.0.md) | **공식 구글 블로그 배포 통합 문서**: v2.1.0 구글 블로그(Blogger) 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
 | [`BLOG_v1.9.0.md`](./BLOG_v1.9.0.md) | **공식 구글 블로그 배포 통합 문서**: v1.9.0 구글 블로그(Blogger) 게시용 전용 문서 ([작성 모드] & [HTML 편집 모드] 듀얼 제공) |
@@ -37,18 +37,18 @@
 | [`BLOG_v1.6.5.md`](./BLOG_v1.6.5.md) | **공식 구글 블로그 배포 문서**: v1.6.5 구글 블로그(Blogger) 게시용 전용 문서 ([작성 모드] & [HTML 편집 모드] 듀얼 제공) |
 | [`BLOG_v1.5.0.md`](./BLOG_v1.5.0.md) | **공식 구글 블로그 배포 문서**: v1.5.0 공식 구글 블로그(Blogger) 게시용 10단계 표준 마크다운 원고 |
 | [`LICENSE.md`](./LICENSE.md) | **소프트웨어 라이선스 & 법적 고지**: 한국어(`LICENSE_KR.txt`)·영어(`LICENSE_EN.txt`) 2종 라이선스 정의, 무상 이용 조건 및 보증 부인 |
-| [`USER_GUIDE.md`](./USER_GUIDE.md) | **사용자 매뉴얼**: 쉬운 일상 표현 UI, 반응형 카드 레이아웃, `Class1` 기관 배지·필터, 2026 동향·RSA 3072-bit 보안강도 점검, USB 백업/복구, 드라이브 배색 및 `Engine Debug` 가이드 |
+| [`USER_GUIDE.md`](./USER_GUIDE.md) | **사용자 매뉴얼**: 쉬운 일상 표현 UI, 반응형 카드 레이아웃, `Class1` 기관 배지·필터, 2026 동향·RSA 3072-bit, 안전 휴지통 병합/롤백 복구, 드라이브 배색 및 `Engine Debug` 가이드 |
 | [`KOREA_CERT_TRENDS_2026.md`](./KOREA_CERT_TRENDS_2026.md) | **2026 대한민국 인증서·전자서명 동향 가이드**: RSA 3072-bit 상향(2027.02.15), GPKI·EPKI 비액티브엑스 전환, 금융·간편인증 비교, 2026.08.28 모바일 신분증 시행령 안내 |
-| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.2.0/`), Inno Setup(`kcert-manager-v2.2.0-setup.exe`) 안내 |
-| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`build.yml`), v2.2.0 릴리스 배포 파이프라인, 이슈/PR 기여 가이드 |
+| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.4.0/`), Inno Setup(`kcert-manager-v2.4.0-setup.exe`) 안내 |
+| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`build.yml`), v2.4.0 릴리스 배포 파이프라인, 이슈/PR 기여 가이드 |
 | [`AUTO_UPDATE_GUIDE.md`](./AUTO_UPDATE_GUIDE.md) | **자동 업데이트 가이드**: GitHub 이동 없는 인앱 자동 다운로드·무인 셀프 설치(`DownloadAndInstallAsync`, `apply_self_update.ps1`, Web 3단계 업데이트) 명세 |
-| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.2.0 MVVM 아키텍처, 3단계 비블로킹 시작 스캔, RSA 3072-bit 보안강도 진단, `Class1` 필터/배지, Dispatcher 안전성 명세 |
-| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, 3단계 스캔 파이프라인, RSA 3072-bit 정책 진단, 5대 서브시스템, 7대 보안 하드닝, `Engine Debug` 텔레메트리 및 JSON 스키마 설계 |
+| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.4.0 MVVM 아키텍처, 트랜잭션 안전 휴지통·복구 엔진, 3단계 비블로킹 스캔, RSA 3072-bit 진단, Dispatcher 안전성 명세 |
+| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, `SafetyTrashManager` 트랜잭션 격리/병합/롤백, 3단계 스캔, RSA 3072-bit 진단, 5대 서브시스템, `Engine Debug` 설계 |
 | [`PURE_CREATIVE_DLL_ARCHITECTURE.md`](./PURE_CREATIVE_DLL_ARCHITECTURE.md) | **순수 창작 DLL 아키텍처 및 세부 동작 원리서**: 100% C# 순수 창작 `KCert.Core.dll` 및 `KCert.Crypto.dll`의 5대 서브시스템, ASN.1 바이너리 파서, PKCS#8 키 분석기, 중복 탐지, PFX 변환 엔진 기술 명세 |
 | [`KCERT_CRYPTO_DLL_SPECIFICATION.md`](./KCERT_CRYPTO_DLL_SPECIFICATION.md) | **KCert.Crypto.dll 순수 창작 암호화 & 전자서명 엔진 기술 명세서**: KISA SEED-128 (RFC 4269), KISA ARIA (RFC 5794), PKCS#8 signPri.key 복호화, VID 영지식 본인확인, RSA-SHA256 전자서명 시뮬레이션 동작 원리 및 기존 DLL 결함 교정 상세서 |
-| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: 5대 핵심 영역(기능 명세, 동작 원리, 데이터 흐름, 에러 처리 전략, .NET 8 WPF 환경과의 연동 방식)을 총망라한 엔지니어링 종합 설계서 |
-| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 동작 원리, OID 역해석, 화이트리스트 안전 전송, WMI 가드 및 C#/C++/Rust/Python 타 언어 연동 명세 |
-| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 205 포함), 보안 감사 및 검증 이력 |
+| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: v2.4.0 코어 엔진(트랜잭션 안전 휴지통·통합 전송 포함)의 5대 핵심 영역 종합 설계서 |
+| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 v2.4.0 동작 원리, OID 역해석, 트랜잭션 격리/복구, 화이트리스트 전송, WMI 가드 명세 |
+| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 206 포함), 보안 감사 및 검증 이력 |
 
 ---
 
@@ -158,6 +158,9 @@
 36. **숨겨진 `Engine Debug` 텔레메트리 · JSON 내보내기, `D:`/`E:` 고대비 배색 분리 & 심층 감사(작업 차수 204~205, `v2.3.0`)**
     - **Engine Debug 실시간 진단 & JSON 내보내기 (`Web`)**: `환경 설정` 숨겨진 토글(헤더 5회 클릭 또는 `Alt+Shift+D`) 해제 시 `앱 작업 및 감사 로그`에 원시 엔진 상태, 64 KB 바운디드 버퍼/16 KB 청크, 파일 스트림 처리량 패널 및 `schemaVersion: '1.0'` JSON 다운로드 버튼을 제공합니다.
     - **`D:` vs `E:` 드라이브 색상 구분 및 심층 감사 보강**: `D:`(로열 바이올렛 퍼플 `#6D28D9`)와 `E:`(에메랄드 그린 `#047857`) 색상을 명확히 분리해 `TargetDrivePickerModal`까지 일괄 적용하고, 버퍼 상한 클램핑·동반 `kmCert`/`kmKey` 계측·모달 스크롤 안정화를 완료했습니다.
+37. **WPF 단일 트랜잭션 안전 휴지통 격리 · 공유 폴더 분리 · 병합/롤백 복구 엔진 전면 재설계 & 심층 감사(작업 차수 206, `v2.4.0`)**
+    - **트랜잭션 격리 및 공유 폴더 보호 (`SafetyTrashManager`)**: Pre-flight 검증 ➔ `.kcert_staging` 임시 복사·SHA-256 기록 ➔ 원자적 매니페스트 커밋 ➔ 실패 시 전체 롤백과 공유 폴더(`class1|class2`) 파일 단위(`IsolatedFileSet`) 격리를 구현했습니다.
+    - **충돌 아카이빙 병합 복원 & 5대 심층 감사 수정**: `ConflictBackups` 안전 보관 후 병합 복원·실패 롤백, `Hidden|ReadOnly` 속성 해제, 손상 매니페스트 `.corrupt_*.bak` 보존, `MainViewModel` 실행 취소 동기화, 레거시 `.zip.dat` USB 복구 시 형제 인증서 유입 차단을 완성했습니다.
 
 
 
