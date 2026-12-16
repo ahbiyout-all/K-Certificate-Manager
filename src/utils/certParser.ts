@@ -417,6 +417,7 @@ export function parseDerBasic(derBytes: Uint8Array): {
   departmentOrOrg?: string;
   isSystemCa?: boolean;
   isInstitutional?: boolean;
+  isExplicitPersonal?: boolean;
 } {
   // DER 바이트 스트림에서 텍스트(UTF-8, PrintableString) 시퀀스 추출
   const textDecoder = new TextDecoder('utf-8', { fatal: false });
@@ -587,13 +588,16 @@ export function parseDerBasic(derBytes: Uint8Array): {
       const agencyMatch = rawCn.match(/^(?:[0-9]{3})?([가-힣A-Za-z0-9\(\)\s_\-]+?)(?:[0-9]{3,})?$/);
       const stripped = agencyMatch ? agencyMatch[1].trim() : rawCn;
 
-      const isClass1Like = ouMatches.some(u => /^class1$/i.test(u)) || upperRaw.includes('CA134040003');
+      const isClass1Like =
+        ouMatches.some(u => /^class1$/i.test(u) || /^server$/i.test(u)) ||
+        upperRaw.includes('CA134040003');
       const hasPersonalOu = ouMatches.some(u => /^personal(?:4ib)?$/i.test(u) || u === '개인');
       const hasParenthesizedPersonalCn = /^[가-힣]{2,6}\([A-Za-z\s\-]*\)(?:\d{4,})?$/.test(rawCn);
       const isExplicitPersonal =
-        hasParenthesizedPersonalCn ||
-        (hasPersonalOu && !isClass1Like) ||
-        (category === 'NPKI_BANK' && !policy.includes('법인') && !policy.includes('기관'));
+        !isClass1Like &&
+        (hasParenthesizedPersonalCn ||
+          hasPersonalOu ||
+          (category === 'NPKI_BANK' && !policy.includes('법인') && !policy.includes('기관')));
 
       const multiCharAgencyTerms = [
         '교육청', '국세청', '관세청', '경찰청', '소방청', '병무청', '조달청', '통계청', '기상청', '산림청', '특허청',
@@ -613,6 +617,7 @@ export function parseDerBasic(derBytes: Uint8Array): {
          stripped.endsWith('처') || stripped.endsWith('실') || stripped.endsWith('시장'));
 
       const isAgencyKeywords =
+        isClass1Like ||
         (!isExplicitPersonal && multiCharAgencyTerms.some(term => stripped.includes(term))) ||
         hasShortSuffixCue;
 
@@ -677,6 +682,7 @@ export function parseDerBasic(derBytes: Uint8Array): {
     departmentOrOrg: departmentOrOrg || undefined,
     isSystemCa,
     isInstitutional,
+    isExplicitPersonal: !isSystemCa && !isInstitutional,
   };
 }
 
@@ -822,14 +828,27 @@ export function findMatchingKeyInFolder<T extends { name: string }>(
     if (matched) return matched;
   }
 
-  // 3. 표준 대표 개인키 패턴
-  const stdPatterns = isKmCert
-    ? ['kmpri.key', 'envpri.key', 'kmpri.pri']
-    : ['signpri.key', 'sigpri.key', 'user.key', 'userpri.key', 'signpri.pri', 'priv.key', 'envpri.key'];
+  const isGenericStdCertName =
+    lowerCert.startsWith('signcert.') ||
+    lowerCert.startsWith('sigcert.') ||
+    lowerCert.startsWith('user.') ||
+    lowerCert.startsWith('kmcert.') ||
+    lowerCert.startsWith('envcert.') ||
+    lowerCert === 'km.der' ||
+    lowerCert === 'km.cer' ||
+    lowerCert === 'env.der' ||
+    lowerCert === 'env.cer';
 
-  for (const pat of stdPatterns) {
-    const matched = keyItems.find(k => k.name.toLowerCase() === pat);
-    if (matched) return matched;
+  // 3. 표준 대표 개인키 패턴 (복수 인증서 혼재 폴더에서는 표준 대표 파일명이거나 단일 인증서인 경우에만 적용)
+  if (siblingCertCount <= 1 || isGenericStdCertName) {
+    const stdPatterns = isKmCert
+      ? ['kmpri.key', 'envpri.key', 'kmpri.pri']
+      : ['signpri.key', 'sigpri.key', 'user.key', 'userpri.key', 'signpri.pri', 'priv.key', 'envpri.key'];
+
+    for (const pat of stdPatterns) {
+      const matched = keyItems.find(k => k.name.toLowerCase() === pat);
+      if (matched) return matched;
+    }
   }
 
   // 4. 단일 인증서 폴더 안전 폴백 (복수 인증서 혼재 폴더에서는 타 인증서 키 오매칭 방지)
@@ -1013,7 +1032,10 @@ export async function scanDirectoryHandle(
 
         const validity = extractDerValidityDates(bytes);
         const cryptoInfo = extractX509CryptoInfo(bytes);
-        const isInstitutional = Boolean(parsed.isInstitutional) || (isClass1 && !parsed.isSystemCa && hasKey);
+        const isExplicitPersonal = Boolean(parsed.isExplicitPersonal);
+        const isInstitutional =
+          !parsed.isSystemCa &&
+          (Boolean(parsed.isInstitutional) || (isClass1 && hasKey && !isExplicitPersonal));
 
         certs.push({
           id: `custom-scanned-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -1034,6 +1056,7 @@ export async function scanDirectoryHandle(
           departmentOrOrg: parsed.departmentOrOrg,
           isSystemCa: parsed.isSystemCa,
           isInstitutional,
+          isExplicitPersonal: !isInstitutional && isExplicitPersonal,
           isClass1,
           keyAlgorithm: cryptoInfo.keyAlgorithm,
           keyBitLength: cryptoInfo.keyBitLength,
@@ -1145,7 +1168,10 @@ export async function groupUploadedCertFiles(fileList: FileList): Promise<Certif
 
         const validity = extractDerValidityDates(certBytes);
         const cryptoInfo = extractX509CryptoInfo(certBytes);
-        const isInstitutional = Boolean(parsed.isInstitutional) || (isClass1 && !parsed.isSystemCa && hasKey);
+        const isExplicitPersonal = Boolean(parsed.isExplicitPersonal);
+        const isInstitutional =
+          !parsed.isSystemCa &&
+          (Boolean(parsed.isInstitutional) || (isClass1 && hasKey && !isExplicitPersonal));
 
         certs.push({
           id: `upload-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -1166,6 +1192,7 @@ export async function groupUploadedCertFiles(fileList: FileList): Promise<Certif
           departmentOrOrg: parsed.departmentOrOrg,
           isSystemCa: parsed.isSystemCa,
           isInstitutional,
+          isExplicitPersonal: !isInstitutional && isExplicitPersonal,
           isClass1,
           keyAlgorithm: cryptoInfo.keyAlgorithm,
           keyBitLength: cryptoInfo.keyBitLength,

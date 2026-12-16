@@ -250,9 +250,41 @@ namespace KCert.Core.Vault
         /// </summary>
         public TrashBatchResult MoveBatchToTrash(IEnumerable<TrashMoveRequest> requests)
         {
-            var requestList = (requests ?? Enumerable.Empty<TrashMoveRequest>())
+            var rawRequests = (requests ?? Enumerable.Empty<TrashMoveRequest>())
                 .Where(r => r != null)
                 .ToList();
+
+            // 동일 인증서 파일(또는 동일 폴더 단독 요청) 중복 투입 시 자동 중복 제거
+            var requestList = new List<TrashMoveRequest>();
+            var seenRequestKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in rawRequests)
+            {
+                string key;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(r.DerFilePath))
+                    {
+                        key = "DER|" + Path.GetFullPath(r.DerFilePath);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(r.DirectoryPath))
+                    {
+                        key = "DIR|" + Path.GetFullPath(r.DirectoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    }
+                    else
+                    {
+                        key = Guid.NewGuid().ToString("N");
+                    }
+                }
+                catch
+                {
+                    key = (!string.IsNullOrWhiteSpace(r.DerFilePath) ? r.DerFilePath : r.DirectoryPath) ?? Guid.NewGuid().ToString("N");
+                }
+
+                if (seenRequestKeys.Add(key))
+                {
+                    requestList.Add(r);
+                }
+            }
 
             if (requestList.Count == 0)
             {
@@ -270,7 +302,21 @@ namespace KCert.Core.Vault
                 var preflightFailures = new List<TrashOperationError>();
                 var plans = new List<PlannedQuarantineEntry>();
                 var claimedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var claimedPrimaryFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var claimedWholeDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // 동일 폴더 내 복수 요청이 포함된 경우 폴더 전체 삭제 대신 개별 파일 단위 격리 강제
+                var requestsPerDir = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in requestList)
+                {
+                    if (string.IsNullOrWhiteSpace(r.DirectoryPath)) continue;
+                    try
+                    {
+                        var normDir = Path.GetFullPath(r.DirectoryPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        requestsPerDir[normDir] = requestsPerDir.TryGetValue(normDir, out int c) ? c + 1 : 1;
+                    }
+                    catch { }
+                }
 
                 // Phase 1: Pre-flight 검증 (디스크 변경 전 전체 항목 유효성·격리 범위·중복 충돌 판정)
                 foreach (var req in requestList)
@@ -303,7 +349,9 @@ namespace KCert.Core.Vault
                         continue;
                     }
 
-                    if (!IsSafeCertificateDirectoryPath(fullOriginalDir))
+                    bool hasExplicitDerFile = !string.IsNullOrWhiteSpace(req.DerFilePath) && File.Exists(req.DerFilePath);
+                    if (!IsSafeCertificateDirectoryPath(fullOriginalDir) &&
+                        !(hasExplicitDerFile && IsSafeCustomCertificateFile(fullOriginalDir, req.DerFilePath)))
                     {
                         preflightFailures.Add(new TrashOperationError(
                             req.DerFilePath,
@@ -314,9 +362,14 @@ namespace KCert.Core.Vault
                         continue;
                     }
 
+                    bool multipleRequestsInSameDir =
+                        requestsPerDir.TryGetValue(fullOriginalDir, out int dirReqCount) && dirReqCount > 1;
+                    bool isCustomNonStdDir = !IsSafeCertificateDirectoryPath(fullOriginalDir);
                     bool isSharedClassOrSubdirs =
                         CertTransferEngine.IsSharedClassDirectory(fullOriginalDir) ||
-                        CertTransferEngine.HasSubdirectories(fullOriginalDir);
+                        CertTransferEngine.HasSubdirectories(fullOriginalDir) ||
+                        multipleRequestsInSameDir ||
+                        isCustomNonStdDir;
                     bool hasOtherCerts =
                         !string.IsNullOrWhiteSpace(req.DerFilePath) &&
                         CertTransferEngine.HasOtherSigningCertsInDirectory(fullOriginalDir, req.DerFilePath);
@@ -361,30 +414,36 @@ namespace KCert.Core.Vault
                         continue;
                     }
 
-                    // 동일 배치 내 파일/폴더 중복 충돌 차단
-                    bool overlapsExisting = false;
-                    if (mode == TrashIsolationMode.WholeDirectory && claimedWholeDirs.Contains(fullOriginalDir))
+                    string normalizedPrimaryDer = string.Empty;
+                    if (!string.IsNullOrWhiteSpace(req.DerFilePath))
                     {
-                        overlapsExisting = true;
-                    }
-                    foreach (var sf in resolvedFiles)
-                    {
-                        string fullSf = Path.GetFullPath(sf);
-                        if (claimedFiles.Contains(fullSf))
-                        {
-                            overlapsExisting = true;
-                            break;
-                        }
+                        try { normalizedPrimaryDer = Path.GetFullPath(req.DerFilePath); } catch { normalizedPrimaryDer = req.DerFilePath; }
                     }
 
-                    if (overlapsExisting)
+                    // 동일한 주 DER 파일 또는 동일 전체 폴더가 이미 계획된 경우 중복 실행 건너뛰기
+                    if ((!string.IsNullOrEmpty(normalizedPrimaryDer) && claimedPrimaryFiles.Contains(normalizedPrimaryDer)) ||
+                        (mode == TrashIsolationMode.WholeDirectory && claimedWholeDirs.Contains(fullOriginalDir)))
                     {
-                        preflightFailures.Add(new TrashOperationError(
-                            req.DerFilePath,
-                            displayName,
-                            fullOriginalDir,
-                            "동일 배치 내에 중복 선택된 인증서 파일이 포함되어 있습니다.",
-                            "중복 항목을 제외하고 다시 시도해 주세요."));
+                        continue;
+                    }
+
+                    // 동일 배치 내 선행 항목이 이미 수거하는 공유 동반 파일(kmCert/kmPri 등)은 후속 계획에서 안전하게 제외하여
+                    // 배치 전체가 중단되거나 Phase 2 FileNotFoundException이 발생하지 않도록 격리
+                    var effectiveFiles = new List<string>(resolvedFiles.Length);
+                    foreach (var sf in resolvedFiles)
+                    {
+                        string fullSf;
+                        try { fullSf = Path.GetFullPath(sf); } catch { fullSf = sf; }
+
+                        if (claimedFiles.Contains(fullSf))
+                        {
+                            continue;
+                        }
+                        effectiveFiles.Add(sf);
+                    }
+
+                    if (effectiveFiles.Count == 0)
+                    {
                         continue;
                     }
 
@@ -392,9 +451,13 @@ namespace KCert.Core.Vault
                     {
                         claimedWholeDirs.Add(fullOriginalDir);
                     }
-                    foreach (var sf in resolvedFiles)
+                    if (!string.IsNullOrEmpty(normalizedPrimaryDer))
                     {
-                        claimedFiles.Add(Path.GetFullPath(sf));
+                        claimedPrimaryFiles.Add(normalizedPrimaryDer);
+                    }
+                    foreach (var sf in effectiveFiles)
+                    {
+                        try { claimedFiles.Add(Path.GetFullPath(sf)); } catch { claimedFiles.Add(sf); }
                     }
 
                     string trashId = $"{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N").Substring(0, 8)}";
@@ -409,7 +472,7 @@ namespace KCert.Core.Vault
                         TargetQuarantineDir = targetDir,
                         StagingDir = stagingDir,
                         Mode = mode,
-                        SourceFiles = resolvedFiles
+                        SourceFiles = effectiveFiles.ToArray()
                     });
                 }
 
@@ -424,6 +487,19 @@ namespace KCert.Core.Vault
                         FailedCount = preflightFailures.Count,
                         Failures = preflightFailures,
                         Message = BuildBatchErrorSummary("휴지통 이동 사전 검증에서 오류가 감지되어 작업을 취소했습니다.", preflightFailures)
+                    };
+                }
+
+                if (plans.Count == 0)
+                {
+                    return new TrashBatchResult
+                    {
+                        IsSuccess = true,
+                        RolledBack = false,
+                        RequestedCount = requestList.Count,
+                        SucceededCount = 0,
+                        FailedCount = 0,
+                        Message = "선택한 항목이 이미 처리되었거나 정리할 중복 파일이 없습니다."
                     };
                 }
 
@@ -1235,6 +1311,30 @@ namespace KCert.Core.Vault
             return upper.Contains("NPKI") || upper.Contains("GPKI") || upper.Contains("EPKI") ||
                    upper.Contains("MPKI") || upper.Contains("CERT") ||
                    upper.Contains("인증서") || upper.Contains("공인인증");
+        }
+
+        private static bool IsSafeCustomCertificateFile(string fullDir, string? derFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(fullDir) || string.IsNullOrWhiteSpace(derFilePath)) return false;
+            try
+            {
+                string normalized = fullDir.Replace('/', '\\');
+                var root = Path.GetPathRoot(normalized);
+                if (string.Equals(normalized.TrimEnd('\\'), root?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (Regex.IsMatch(normalized, @"[\\/](?:WINDOWS|SYSTEM32|SYSWOW64|PROGRAM FILES|PROGRAM FILES \(X86\)|PROGRAMDATA\\MICROSOFT)(?:$|[\\/])", RegexOptions.IgnoreCase))
+                    return false;
+
+                string ext = Path.GetExtension(derFilePath);
+                return ext.Equals(".der", StringComparison.OrdinalIgnoreCase) ||
+                       ext.Equals(".cer", StringComparison.OrdinalIgnoreCase) ||
+                       ext.Equals(".crt", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void EnsureDirectoryExists(string dirPath)

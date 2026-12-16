@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.4.0` (Semantic Versioning 2.0.0 MINOR Release)
+- **현재 버전**: `v2.5.0` (Semantic Versioning 2.0.0 MINOR Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,27 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 207] v2.5.0 만료 일괄 휴지통 중복 오판 해소 및 기관·공무원 인증서 위치 오류 진단/이동·삭제 권고 구현 & 문서·버전 동기화 (WPF & Web)
+- **작업 일시**: 2026-12-16 00:30 KST
+- **요청 사항**:
+  - 만료 인증서 일괄 휴지통 작업 시 동일 기관 인증서가 `CLASS1`, `CLASS2`에 함께 있거나 공용 보조 파일을 공유할 때 발생하던 중복 제거 차단 오류 해결
+  - 기관 인증서(`class1`), 공무원 인증서(`GPKI`), 교육(`EPKI`), 은행(`NPKI`) 인증서가 올바른 위치(폴더)에 있지 않은 경우를 시각적으로 표시하고 표준 폴더 이동 또는 삭제 권고·실행 기능 구현
+  - `docs/` 문서 최신화 및 시맨틱 버전(`v2.5.0`) 철저 동기화
+- **설계 및 구현 내역**:
+  1. **만료 일괄 휴지통 배치 중복 충돌 및 공용 키 과잉 매칭 해소 (`CertLocationScanner.cs`, `CertTransferEngine.cs`, `SafetyTrashManager.cs`, `certParser.ts`)**:
+     - `FindMatchingPrivateKey` 및 Web `findMatchingKeyInFolder`에서 다중 인증서 공존 폴더(`siblingSignCerts.Count > 1`) 내 비표준 인증서 파일명이 폴더 내 일반 키(`signPri.key`, `kmPri.key` 등)를 중복 점유하지 않도록 표준 인증서명 가드 적용; `CertTransferEngine.HasOtherSigningCertsInDirectory`에서 `_env`/`_km` 대상 누락 보완.
+     - `SafetyTrashManager.MoveBatchToTrash`에서 `DerFilePath`/`DirectoryPath` 사전 중복 병합, 다중 선택 폴더 및 비표준 커스텀 파일(`IsSafeCustomCertificateFile`) `IsolatedFileSet` 강제 분리, 주 인증서 파일(`claimedPrimaryFiles`) 단위 충돌 검사 및 선행 계획 점유 공용 보조 파일 후속 계획 제외 로직을 구현해 `CLASS1`·`CLASS2` 동시 만료 일괄 정리 차단 오류를 완전 해소.
+  2. **폴더 독립적 의미론적 인증서 판별 & 위치 적합성 검증기 신설 (`KCertParser.cs`, `KCertMetadata.cs`, `CertLocationScanner.cs`, `CertIntegrityDoctor.cs`, `certParser.ts`, `certPathUtils.ts`, `certDiagnostics.ts`)**:
+     - 정책 OID가 `SystemType`을 식별한 경우 폴더명 추론이 덮어쓰지 않도록 교정하고 `IsExplicitPersonal`/`IsInstitutional`를 정책 OID·DN·파일명 기준으로 독립 산출.
+     - `ValidateCertificatePath` / `analyzeCertLocationMismatch`를 신설해 중첩·백업·임시·`LocalLow\GPKI` 예외 경로뿐만 아니라 **체계 불일치(`SystemMismatch`)** 및 **등급 불일치(`TierMismatch`: `class1` vs `class2`)**를 정확히 탐지하고, `CertIntegrityDoctor`/`buildCanonicalCertPath`가 `IsInstitutional` ➔ `class1`, `IsExplicitPersonal` ➔ `class2` 표준 경로를 산출하도록 개선.
+  3. **WPF & Web UI 위치 오류 배지 · 상세 사이드바 & 진단·복구 창 이동/삭제 액션 연동**:
+     - **WPF (`CertificateItem.cs`, `CertificateScannerService.cs`, `MainViewModel.cs`, `MainWindow.xaml`, `DiagnosticsRepairDialog.xaml(.cs)`)**: `PathValidation`, `LocationIssueTitle`, `RecommendedStandardPath` 모델 속성, 목록 `StandardLocationBadgeText` 배지, 사이드바 `위치 오류 · 비표준 경로` 필터, 상세 사이드바 **위치 오류 진단 · 이동/삭제 권고 카드**(`MoveSelectedCertToStandardCommand`, `DeleteSingleCertificateCommand`), 진단·복구 창 `BtnDeleteMisplaced_Click` 구현.
+     - **Web (`types.ts`, `App.tsx`, `Sidebar.tsx`, `CertificateList.tsx`, `CertificateDetailSidebar.tsx`, `DiagnosticsRepairModal.tsx`)**: `isExplicitPersonal` 필드, `analyzeCertLocationMismatch` 배지/툴팁, `handleMoveSingleCertToStandard`/`handleDeleteMisplacedCerts`, 상세 사이드바 이동/삭제 권고 카드 및 모달 내 휴지통 삭제 버튼 추가.
+  4. **시맨틱 버전 `v2.5.0` 승격 & `docs/` 일괄 현행화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, XAML 다이얼로그, 빌드/CI 스크립트(`installer.iss`, `build.*`, `.github/workflows/build.yml`), `README.md`, `docs/` 7대 문서를 `v2.5.0` (`2026-12-16`) 기준으로 일괄 동기화.
+- **검증 결과**:
+  - Web `compile_applet` (Vite/TypeScript) 및 `lint_applet` (`tsc --noEmit`) 통과 확인, WPF 수정 C#/XAML XML·구문·핸들러·버전 일괄 정적 무결성 검사 완료(Linux 컨테이너 .NET SDK 미탑재로 `dotnet build` 미실행).
 
 ### 📝 [작업 차수 206] v2.4.0 WPF 단일 트랜잭션 안전 휴지통·병합/롤백 복구 엔진 재설계, 자아성찰 심층 감사 & 문서·버전 동기화 (WPF & Web)
 - **작업 일시**: 2026-12-15 01:35 KST

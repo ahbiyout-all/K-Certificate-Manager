@@ -20,7 +20,8 @@ namespace KCert.Core.Diagnostics
         ZeroByteFile = 1 << 5,            // 0바이트 빈 파일
         ExpiredCertificate = 1 << 6,      // 유효기간 만료
         NonStandardRootPath = 1 << 7,     // 현대 뱅킹/정부 모듈이 미인식하는 비표준 위치
-        FileNameCaseMismatch = 1 << 8     // 대소문자 변형 파일명
+        FileNameCaseMismatch = 1 << 8,    // 대소문자 변형 파일명
+        PathMismatch = 1 << 9             // 인증서 체계(GPKI/EPKI/NPKI) 또는 계층(class1/class2) 불일치
     }
 
     /// <summary>
@@ -289,11 +290,27 @@ namespace KCert.Core.Diagnostics
                     issues.Add($"인증서 유효기간({meta.ValidTo:yyyy-MM-dd})이 만료되어 재발급 또는 갱신이 필요합니다.");
                 }
 
-                // 4. 표준 경로 여부 검사
-                if (!Discovery.CertLocationScanner.IsStandardPath(folderPath))
+                // 4. 인증서 성격(체계·기관/개인 계층) 기반 표준 경로 검사
+                var pathValidation = Discovery.CertLocationScanner.ValidateCertificatePath(
+                    folderPath,
+                    sysType,
+                    meta?.IsInstitutional ?? isClass1,
+                    meta?.IsExplicitPersonal ?? false,
+                    meta?.IsSystemCa ?? false,
+                    Discovery.CertLocationScanner.IsRemovableDrive(folderPath));
+
+                if (!pathValidation.IsValid)
                 {
                     flags |= CertAnomalyFlags.NonStandardRootPath;
-                    issues.Add("컴퓨터 또는 USB의 비표준 위치에 보관되어 있어 공공기관/금융권 웹 브라우저 플러그인에서 인식하지 못할 수 있습니다.");
+                    if (pathValidation.IssueKind == Discovery.CertLocationScanner.CertPathIssueKind.SystemFolderMismatch ||
+                        pathValidation.IssueKind == Discovery.CertLocationScanner.CertPathIssueKind.TierMismatch)
+                    {
+                        flags |= CertAnomalyFlags.PathMismatch;
+                    }
+                    if (!issues.Contains(pathValidation.Reason))
+                    {
+                        issues.Add(pathValidation.Reason);
+                    }
                 }
 
                 // 5. 표준 정규화 서브경로(CanonicalSubPath) 도출
@@ -302,9 +319,11 @@ namespace KCert.Core.Diagnostics
                 string recAction = "인증서 상태가 양호하며 정상 사용 가능합니다.";
                 if (flags != CertAnomalyFlags.None)
                 {
-                    if (flags.HasFlag(CertAnomalyFlags.NestedFolderError) || flags.HasFlag(CertAnomalyFlags.NonStandardRootPath))
+                    if (flags.HasFlag(CertAnomalyFlags.PathMismatch) ||
+                        flags.HasFlag(CertAnomalyFlags.NestedFolderError) ||
+                        flags.HasFlag(CertAnomalyFlags.NonStandardRootPath))
                     {
-                        recAction = "💡 [표준 위치 자동 복구(Auto-Repair)]를 실행하여 표준 계층 구조로 즉시 정돈할 것을 권장합니다.";
+                        recAction = $"💡 [표준 폴더로 이동(복구)]으로 [{canonicalSubPath}] 위치에 재배치하거나, 중복·불필요한 인증서라면 [휴지통 삭제]를 권장합니다.";
                     }
                     else if (flags.HasFlag(CertAnomalyFlags.MissingPrivateKey))
                     {
@@ -522,9 +541,13 @@ namespace KCert.Core.Diagnostics
                                          !containerNames.Contains(existingLeaf) &&
                                          existingLeaf.StartsWith("cn=", StringComparison.OrdinalIgnoreCase);
 
-            bool isClass1 = (meta?.IsClass1 ?? false) ||
-                            (!string.IsNullOrEmpty(folderPath) &&
-                             Regex.IsMatch(folderPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase));
+            bool isClass1 = meta?.IsInstitutional == true
+                ? true
+                : (meta?.IsExplicitPersonal == true
+                    ? false
+                    : ((meta?.IsClass1 ?? false) ||
+                       (!string.IsNullOrEmpty(folderPath) &&
+                        Regex.IsMatch(folderPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase))));
             string classTier = isClass1 ? "class1" : "class2";
 
             if (sysType == CertSystemType.GPKI || sysType == CertSystemType.EPKI)

@@ -201,10 +201,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
         </button>
 
-        {/* 비표준 위치 인증서 */}
+        {/* 위치 오류 · 비표준 경로 인증서 */}
         <button
           type="button"
           onClick={() => handleCatClick('NON_STANDARD')}
+          title="기관(class1)·공무원(GPKI)·교육(EPKI) 폴더 불일치 및 비표준 위치 인증서"
           className={`wpf-native w-full flex items-center justify-between px-2.5 py-2 text-xs cursor-pointer text-left wpf-nav-radio ${
             categoryFilter === 'NON_STANDARD' ? 'wpf-nav-radio-active' : ''
           }`}
@@ -214,7 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ color: categoryFilter === 'NON_STANDARD' ? '#FFFFFF' : 'var(--wpf-badge-expiring-text)' }}
           >
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">다른 폴더 인증서</span>
+            <span className="truncate">위치 오류 · 비표준 경로</span>
           </span>
           <span
             className="font-bold tabular-nums shrink-0 ml-2"

@@ -32,6 +32,7 @@ interface DiagnosticsRepairModalProps {
     candidates: PathRepairCandidate[],
     trashSourceAfterCopy: boolean
   ) => void;
+  onDeleteMisplacedCerts?: (certsToDelete: CertificateItem[]) => void;
 }
 
 export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
@@ -41,6 +42,7 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
   initialTab = 'duplicates',
   onMoveDuplicatesToTrash,
   onRepairFolders,
+  onDeleteMisplacedCerts,
 }) => {
   const [activeTab, setActiveTab] = useState<'duplicates' | 'repairs' | 'crypto'>(initialTab);
   const [cryptoFilter, setCryptoFilter] = useState<'ALL' | CryptoPosture>('ALL');
@@ -147,7 +149,16 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
     if (selectedRepairItems.length === 0) return;
     onRepairFolders(selectedRepairItems, trashSourceAfterRepair);
     setActionBanner(
-      `비표준 인증서 ${selectedRepairItems.length}건을 표준 위치로 복구했습니다 (SHA-256 손상 검사 완료).`
+      `비표준·오배치 인증서 ${selectedRepairItems.length}건을 표준 위치로 이동·복구했습니다 (SHA-256 손상 검사 완료).`
+    );
+  };
+
+  const handleConfirmDeleteMisplaced = () => {
+    if (selectedRepairItems.length === 0 || !onDeleteMisplacedCerts) return;
+    const certs = selectedRepairItems.map((r) => r.cert);
+    onDeleteMisplacedCerts(certs);
+    setActionBanner(
+      `위치 오류·비표준 인증서 ${certs.length}건을 안전하게 휴지통으로 삭제(격리)했습니다.`
     );
   };
 
@@ -879,15 +890,28 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                 <span>선택 항목 휴지통으로 이동 ({selectedDupCerts.length})</span>
               </button>
             ) : activeTab === 'repairs' ? (
-              <button
-                type="button"
-                disabled={selectedRepairItems.length === 0}
-                onClick={handleConfirmRepairFolders}
-                className="px-4 py-2 rounded-[6px] bg-[#059669] hover:bg-[#047857] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>표준 위치로 복구 ({selectedRepairItems.length})</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {onDeleteMisplacedCerts && (
+                  <button
+                    type="button"
+                    disabled={selectedRepairItems.length === 0}
+                    onClick={handleConfirmDeleteMisplaced}
+                    className="px-4 py-2 rounded-[6px] bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>선택 항목 삭제 (휴지통) ({selectedRepairItems.length})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={selectedRepairItems.length === 0}
+                  onClick={handleConfirmRepairFolders}
+                  className="px-4 py-2 rounded-[6px] bg-[#059669] hover:bg-[#047857] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>표준 위치로 이동·복구 ({selectedRepairItems.length})</span>
+                </button>
+              </div>
             ) : null}
           </div>
         </div>

@@ -112,34 +112,38 @@ namespace KCert.Core.Parser
 
                 var policyInfo = KoreanCertPolicyOids.LookupPolicy(cert);
 
-                // 경로 기반 체계 보정 (폴더 또는 파일 경로 세그먼트에 GPKI, EPKI, MPKI가 포함된 경우)
+                // 경로 기반 체계 보정: OID/발급기관으로 체계를 식별하지 못한(Unknown) 경우에만 폴더/파일명 단서를 폴백으로 사용
+                // (잘못된 폴더 예: NPKI 폴더에 들어있는 GPKI 인증서, GPKI 폴더에 들어있는 NPKI 인증서의 실제 체계를 보존해 위치 오류 감지)
                 var normalizedPath = (dirPath + " " + derPath).Replace('/', '\\');
-                if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])GPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
+                if (policyInfo.SystemType == CertSystemType.Unknown)
                 {
-                    policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = policyInfo.UsageDescription.Contains("공무원") || policyInfo.UsageDescription.Contains("기관") ? policyInfo.UsageDescription : "행정전자서명 (GPKI)" };
-                }
-                else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])EPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
-                {
-                    policyInfo = policyInfo with { SystemType = CertSystemType.EPKI, UsageDescription = policyInfo.UsageDescription.Contains("교원") || policyInfo.UsageDescription.Contains("교육") ? policyInfo.UsageDescription : "교육부 전자서명용 (나이스/에듀파인)" };
-                }
-                else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])MPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
-                {
-                    policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = "국방전자서명 군인/군기관용" };
-                }
-                else if (policyInfo.SystemType == CertSystemType.Unknown)
-                {
-                    // OID도 없고 한국 CA 발급자도 아닌 경우, 폴더명이나 Issuer/Subject에 한국 공인인증 키워드가 없으면 제외
-                    bool isKoreanFolder = Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])(NPKI|GPKI|EPKI)(?:$|[\\\s])", RegexOptions.IgnoreCase) ||
-                                          normalizedPath.Contains("공인인증", StringComparison.OrdinalIgnoreCase) ||
-                                          normalizedPath.Contains("인증서", StringComparison.OrdinalIgnoreCase);
-                    bool hasKoreanText = Regex.IsMatch(cert.Subject ?? "", @"[가-힣]") || Regex.IsMatch(cert.Issuer ?? "", @"[가-힣]");
-
-                    if (!isKoreanFolder && !hasKoreanText)
+                    if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])GPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
                     {
-                        return null; // 한국 공인/행정 인증서가 아닌 일반 시스템 파일 제외
+                        policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = policyInfo.UsageDescription.Contains("공무원") || policyInfo.UsageDescription.Contains("기관") ? policyInfo.UsageDescription : "행정전자서명 (GPKI)" };
                     }
+                    else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])EPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
+                    {
+                        policyInfo = policyInfo with { SystemType = CertSystemType.EPKI, UsageDescription = policyInfo.UsageDescription.Contains("교원") || policyInfo.UsageDescription.Contains("교육") ? policyInfo.UsageDescription : "교육부 전자서명용 (나이스/에듀파인)" };
+                    }
+                    else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])MPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
+                    {
+                        policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = "국방전자서명 군인/군기관용" };
+                    }
+                    else
+                    {
+                        // OID도 없고 한국 CA 발급자도 아닌 경우, 폴더명이나 Issuer/Subject에 한국 공인인증 키워드가 없으면 제외
+                        bool isKoreanFolder = Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])(NPKI|GPKI|EPKI)(?:$|[\\\s])", RegexOptions.IgnoreCase) ||
+                                              normalizedPath.Contains("공인인증", StringComparison.OrdinalIgnoreCase) ||
+                                              normalizedPath.Contains("인증서", StringComparison.OrdinalIgnoreCase);
+                        bool hasKoreanText = Regex.IsMatch(cert.Subject ?? "", @"[가-힣]") || Regex.IsMatch(cert.Issuer ?? "", @"[가-힣]");
 
-                    policyInfo = policyInfo with { SystemType = CertSystemType.NPKI, UsageDescription = "기타 공동인증서" };
+                        if (!isKoreanFolder && !hasKoreanText)
+                        {
+                            return null; // 한국 공인/행정 인증서가 아닌 일반 시스템 파일 제외
+                        }
+
+                        policyInfo = policyInfo with { SystemType = CertSystemType.NPKI, UsageDescription = "기타 공동인증서" };
+                    }
                 }
 
                 string rootDrive = Path.GetPathRoot(derPath) ?? string.Empty;
@@ -218,8 +222,8 @@ namespace KCert.Core.Parser
                 }
 
                 // 주체 및 기관 정보 정밀 포맷팅
-                var (formattedName, formattedOrg, formattedIssuer, caSignatureName, isInstitutional) = FormatSubjectAndOrg(
-                    cn, o, ous, cert.Issuer, cert.Subject, policyInfo, dirPath, isSystemCa, isClass1);
+                var (formattedName, formattedOrg, formattedIssuer, caSignatureName, isInstitutional, isExplicitPersonal) = FormatSubjectAndOrg(
+                    cn, o, ous, cert.Issuer, cert.Subject, policyInfo, dirPath, derFileName, isSystemCa, isClass1);
 
                 // 개인키 분석
                 KeyAnalysisResult? keyInfo = hasKey ? KCertKeyAnalyzer.AnalyzeKeyFile(keyPath) : null;
@@ -228,6 +232,8 @@ namespace KCert.Core.Parser
                 var sigAlgName = cert.SignatureAlgorithm.FriendlyName ?? cert.SignatureAlgorithm.Value ?? "sha256RSA";
                 var (pubKeyAlg, pubKeyBits) = ExtractPublicKeySpecs(cert);
                 var securityPosture = ClassifySecurityPosture(pubKeyAlg, pubKeyBits, sigAlgName);
+
+                bool finalInstitutional = !isSystemCa && (isInstitutional || (isClass1 && hasKey && !isExplicitPersonal));
 
                 var meta = new KCertMetadata
                 {
@@ -259,7 +265,8 @@ namespace KCert.Core.Parser
                     KeyFileSize = hasKey ? new FileInfo(keyPath).Length : 0,
                     KeyInfo = keyInfo,
                     IsSystemCa = isSystemCa,
-                    IsInstitutional = isInstitutional || (isClass1 && !isSystemCa && hasKey),
+                    IsInstitutional = finalInstitutional,
+                    IsExplicitPersonal = !isSystemCa && !finalInstitutional && isExplicitPersonal,
                     IsClass1 = isClass1,
                     CleanDisplayName = formattedName
                 };
@@ -276,7 +283,7 @@ namespace KCert.Core.Parser
         /// <summary>
         /// GPKI/EPKI CLASS1 및 시스템 CA, 공공기관/관인 인증서의 실명, 서명명칭, 기관명을 정밀 포맷팅합니다.
         /// </summary>
-        private static (string formattedName, string formattedOrg, string formattedIssuer, string caSignatureName, bool isInstitutional) FormatSubjectAndOrg(
+        private static (string formattedName, string formattedOrg, string formattedIssuer, string caSignatureName, bool isInstitutional, bool isExplicitPersonal) FormatSubjectAndOrg(
             string rawCn,
             string rawO,
             List<string> ous,
@@ -284,6 +291,7 @@ namespace KCert.Core.Parser
             string? subjectDn,
             CertPolicyInfo policy,
             string dirPath,
+            string derFileName,
             bool isSystemCa,
             bool isClass1)
         {
@@ -418,35 +426,35 @@ namespace KCert.Core.Parser
             // 2. 시스템 CA 명칭 처리
             if (cleanName.StartsWith("CA134040001", StringComparison.OrdinalIgnoreCase))
             {
-                return ("행정전자서명 행정기관용 중계CA (CA134040001)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false);
+                return ("행정전자서명 행정기관용 중계CA (CA134040001)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("CA134040002", StringComparison.OrdinalIgnoreCase))
             {
-                return ("행정전자서명 공공기관용 중계CA (CA134040002)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false);
+                return ("행정전자서명 공공기관용 중계CA (CA134040002)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("CA134040003", StringComparison.OrdinalIgnoreCase))
             {
-                return ("행정전자서명 특수목적용 중계CA (CA134040003)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false);
+                return ("행정전자서명 특수목적용 중계CA (CA134040003)", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("CA134", StringComparison.OrdinalIgnoreCase))
             {
-                return ($"행정전자서명 중계CA ({cleanName})", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false);
+                return ($"행정전자서명 중계CA ({cleanName})", "행정안전부 (정부GPKI)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("CA974", StringComparison.OrdinalIgnoreCase) || cleanName.StartsWith("CA973", StringComparison.OrdinalIgnoreCase))
             {
-                return ($"교육부 전자서명 중계CA ({cleanName})", "교육부 (한국교육학술정보원)", cleanIssuer, caSignatureName, false);
+                return ($"교육부 전자서명 중계CA ({cleanName})", "교육부 (한국교육학술정보원)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("CA128", StringComparison.OrdinalIgnoreCase))
             {
-                return ($"사법부/대법원 전자서명 중계CA ({cleanName})", "대법원 (사법부)", cleanIssuer, caSignatureName, false);
+                return ($"사법부/대법원 전자서명 중계CA ({cleanName})", "대법원 (사법부)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("GPKIRoot", StringComparison.OrdinalIgnoreCase))
             {
-                return ($"대한민국 정부 행정전자서명 최상위 루트CA ({cleanName})", "행정안전부 (대한민국정부)", cleanIssuer, caSignatureName, false);
+                return ($"대한민국 정부 행정전자서명 최상위 루트CA ({cleanName})", "행정안전부 (대한민국정부)", cleanIssuer, caSignatureName, false, false);
             }
             if (cleanName.StartsWith("EPKIRoot", StringComparison.OrdinalIgnoreCase))
             {
-                return ($"대한민국 교육부 전자서명 최상위 루트CA ({cleanName})", "교육부 (대한민국)", cleanIssuer, caSignatureName, false);
+                return ($"대한민국 교육부 전자서명 최상위 루트CA ({cleanName})", "교육부 (대한민국)", cleanIssuer, caSignatureName, false, false);
             }
 
             // 3. 기관용 공용 인증서 (GPKI / EPKI) 패턴 분석
@@ -455,18 +463,46 @@ namespace KCert.Core.Parser
             var agencyMatch = Regex.Match(cleanName, @"^(?:[0-9]{3})?([가-힣A-Za-z0-9\(\)\s_\-]+?)(?:[0-9]{3,})?$");
             string strippedName = agencyMatch.Success ? agencyMatch.Groups[1].Value.Trim() : cleanName;
 
+            string policyOid = policy.PolicyOid ?? string.Empty;
+            bool isInstitutionalOid =
+                policyOid == "1.2.410.100001.2.2.2" ||
+                policyOid == "1.2.410.100001.2.2.4" ||
+                policyOid == "1.2.410.100001.2.2.10" ||
+                policyOid == "1.2.410.200005.2.1.2" ||
+                policyOid == "1.2.410.100003.1.1.2";
+
+            bool isPersonalOid =
+                policyOid == "1.2.410.100001.2.2.1" ||
+                policyOid == "1.2.410.100001.2.2.3" ||
+                policyOid == "1.2.410.100001.2.2.9" ||
+                policyOid == "1.2.410.200005.2.1.1" ||
+                policyOid == "1.2.410.200005.2.1.3" ||
+                policyOid == "1.2.410.100003.1.1.1";
+
             bool hasPersonalOu = ous.Any(u =>
                 u.Equals("personal4IB", StringComparison.OrdinalIgnoreCase) ||
                 u.Equals("personal", StringComparison.OrdinalIgnoreCase) ||
                 u.Equals("개인", StringComparison.OrdinalIgnoreCase));
+            bool hasServerOrClass1Ou = ous.Any(u =>
+                u.Equals("server", StringComparison.OrdinalIgnoreCase) ||
+                u.Equals("class1", StringComparison.OrdinalIgnoreCase));
+            bool isSpecialPurposeIssuer = (rawIssuerDn ?? string.Empty).Contains("CA134040003", StringComparison.OrdinalIgnoreCase);
+            bool isSvrFileName = !string.IsNullOrEmpty(derFileName) &&
+                                 Regex.IsMatch(derFileName, @"^svr\d*", RegexOptions.IgnoreCase);
+
             bool hasParenthesizedPersonalCn = Regex.IsMatch(cleanName, @"^[가-힣]{2,6}\([A-Za-z\s\-]*\)(?:[0-9]{4,})?$");
             bool isExplicitPersonal =
-                hasParenthesizedPersonalCn ||
-                (hasPersonalOu && !isClass1) ||
-                (policy.SystemType == CertSystemType.NPKI &&
-                 !policy.UsageDescription.Contains("법인") &&
-                 !policy.UsageDescription.Contains("기관") &&
-                 !policy.UsageDescription.Contains("특수목적"));
+                !isInstitutionalOid &&
+                !isSpecialPurposeIssuer &&
+                !hasServerOrClass1Ou &&
+                !isSvrFileName &&
+                (hasParenthesizedPersonalCn ||
+                 isPersonalOid ||
+                 hasPersonalOu ||
+                 (policy.SystemType == CertSystemType.NPKI &&
+                  !policy.UsageDescription.Contains("법인") &&
+                  !policy.UsageDescription.Contains("기관") &&
+                  !policy.UsageDescription.Contains("특수목적")));
 
             string[] multiCharAgencyTerms =
             {
@@ -487,6 +523,10 @@ namespace KCert.Core.Parser
                                       strippedName.EndsWith("처") || strippedName.EndsWith("실") || strippedName.EndsWith("시장"));
 
             bool hasAgencyKeywords =
+                isInstitutionalOid ||
+                isSpecialPurposeIssuer ||
+                hasServerOrClass1Ou ||
+                isSvrFileName ||
                 (!isExplicitPersonal && multiCharAgencyTerms.Any(term => strippedName.Contains(term, StringComparison.OrdinalIgnoreCase))) ||
                 hasShortSuffixCue ||
                 (!isExplicitPersonal && (policy.UsageDescription.Contains("기관") || policy.UsageDescription.Contains("관인") || policy.UsageDescription.Contains("특수목적")));
@@ -494,7 +534,11 @@ namespace KCert.Core.Parser
             if (hasAgencyKeywords)
             {
                 isInstitutional = true;
-                cleanName = strippedName;
+                isExplicitPersonal = false;
+                if (!string.IsNullOrWhiteSpace(strippedName) && !isSvrFileName)
+                {
+                    cleanName = strippedName;
+                }
                 if (!cleanName.Contains("기관") && !cleanName.Contains("관인") && !cleanName.Contains("용") && !cleanName.Contains("(") &&
                     (cleanName.EndsWith("감") || cleanName.EndsWith("장") || cleanName.EndsWith("사")))
                 {
@@ -574,7 +618,7 @@ namespace KCert.Core.Parser
                 }
             }
 
-            return (cleanName, cleanOrg, cleanIssuer, caSignatureName, isInstitutional);
+            return (cleanName, cleanOrg, cleanIssuer, caSignatureName, isInstitutional, isExplicitPersonal);
         }
 
         private static string? ParseDnAttribute(string? dn, string attribute)

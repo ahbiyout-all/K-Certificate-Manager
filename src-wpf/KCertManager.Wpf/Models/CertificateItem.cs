@@ -124,6 +124,7 @@ namespace KCertManager.Wpf.Models
         public int KdfIterations { get; set; } = 2048;
         public bool IsSystemCa { get; set; }
         public bool IsInstitutional { get; set; }
+        public bool IsExplicitPersonal { get; set; }
         public bool IsClass1 { get; set; }
 
         public bool IsClass1Path =>
@@ -163,8 +164,12 @@ namespace KCertManager.Wpf.Models
 
         public string Class1BadgeToolTip => Category switch
         {
-            CertCategory.EPKI => "교육기관(EPKI · 교육부/교육청/학교) 특수목적·기관(class1) 개인키 쌍 보유 인증서",
-            CertCategory.GPKI => "정부·행정기관(GPKI · 공무원/관인) 특수목적·기관(class1) 개인키 쌍 보유 인증서",
+            CertCategory.EPKI => IsCustomPath
+                ? "교육기관(EPKI) 기관/특수목적 인증서 (현재 폴더 위치 오류 감지 — class1 표준 경로 이동 또는 삭제 권장)"
+                : "교육기관(EPKI · 교육부/교육청/학교) 특수목적·기관(class1) 개인키 쌍 보유 인증서",
+            CertCategory.GPKI => IsCustomPath
+                ? "정부·행정기관(GPKI) 기관/특수목적 인증서 (현재 폴더 위치 오류 감지 — class1 표준 경로 이동 또는 삭제 권장)"
+                : "정부·행정기관(GPKI · 공무원/관인) 특수목적·기관(class1) 개인키 쌍 보유 인증서",
             _ => "기관·전자관인·특수목적용(class1) 개인키 쌍 보유 인증서"
         };
 
@@ -458,94 +463,94 @@ namespace KCertManager.Wpf.Models
             }
         }
 
-        public bool IsStandardPath
+        private CertSystemType ToCoreSystemType() => Category switch
         {
-            get
-            {
-                if (string.IsNullOrWhiteSpace(DirectoryPath)) return true;
-                string p = DirectoryPath.Replace('/', '\\').ToUpperInvariant();
+            CertCategory.GPKI => CertSystemType.GPKI,
+            CertCategory.EPKI => CertSystemType.EPKI,
+            CertCategory.NPKI => CertSystemType.NPKI,
+            _ => CertSystemType.Unknown
+        };
 
-                // 1. 중첩 폴더(복사 오류) 또는 백업/임시 폴더는 명백한 비표준
-                // 예: C:\GPKI\GPKI, NPKI\NPKI, EPKI\EPKI, 백업, TEMP 등
-                if (Regex.IsMatch(p, @"\\(?:GPKI\\GPKI|NPKI\\NPKI|EPKI\\EPKI|GPKI\\BACKUP|NPKI\\BACKUP|EPKI\\BACKUP|BACKUP\\NPKI|인증서|백업|TEMP)(?:$|\\)"))
-                {
-                    return false;
-                }
+        public KCert.Core.Discovery.CertLocationScanner.CertPathValidationResult PathValidation =>
+            KCert.Core.Discovery.CertLocationScanner.ValidateCertificatePath(
+                DirectoryPath,
+                ToCoreSystemType(),
+                IsInstitutional,
+                IsExplicitPersonal,
+                IsSystemCa,
+                IsRemovableMedia);
 
-                // 1-1. AppData\LocalLow\GPKI 경로는 공무원 행정전자서명(GPKI) 정부 공식 표준(C:\GPKI\Certificate\class2)이 아니며
-                // 실무 행정망(온-나라, 새올 등)에서 미인식되는 예외 경로이므로 비표준 처리
-                if (Regex.IsMatch(p, @"\\APPDATA\\LOCALLOW\\GPKI(?:$|\\)"))
-                {
-                    return false;
-                }
-
-                // 2. AppData\LocalLow (금융결제원 NPKI, 교육부 EPKI 최우선 표준)
-                if (Regex.IsMatch(p, @"\\APPDATA\\LOCALLOW\\(?:NPKI|EPKI)(?:$|\\)"))
-                {
-                    return true;
-                }
-
-                // 3. GPKI 표준 (C:\GPKI\Certificate 또는 [USB]:\GPKI\Certificate)
-                // 정부 표준 클라이언트는 반드시 \Certificate 직하(class1, class2, server 등)를 읽음
-                if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^[A-Z]:\\GPKI\\CERTIFICATE($|\\)"))
-                {
-                    return true;
-                }
-
-                // 4. EPKI 표준 (C:\EPKI\Certificate 또는 [USB]:\EPKI\Certificate)
-                if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^[A-Z]:\\EPKI\\CERTIFICATE($|\\)"))
-                {
-                    return true;
-                }
-
-                // 5. NPKI 이동식 USB 표준 ([USB]:\NPKI) 또는 비-시스템 드라이브(D:, E: 등) 루트 \NPKI 표준
-                // 주의: PC 로컬 시스템 드라이브의 C:\NPKI는 구형/비표준 위치(현대 뱅킹 프로그램 미인식)임
-                var sysDrive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\');
-                bool isNonSystemDrive = p.Length >= 2 && p[1] == ':' &&
-                                        !p.Substring(0, 2).Equals(sysDrive, StringComparison.OrdinalIgnoreCase);
-                if ((IsRemovableMedia || isNonSystemDrive) && Regex.IsMatch(p, @"^[A-Z]:\\NPKI($|\\)"))
-                {
-                    return true;
-                }
-
-                return false;
-            }
-        }
+        public bool IsStandardPath => PathValidation.IsValid;
 
         public bool IsCustomPath => !IsStandardPath;
 
-        public string StandardLocationBadgeText
+        public string StandardLocationBadgeText => PathValidation.ShortBadge;
+
+        public string LocationIssueTitle => PathValidation.IssueTitle;
+
+        public string LocationNoticeText =>
+            IsStandardPath
+                ? (IsClass1Path
+                    ? "기관·특수목적용(class1) 표준 인증서 위치입니다. (개인키 쌍 보유 확인됨)"
+                    : "일반 인증서 프로그램(은행/정부)이 정상 인식하는 표준 위치입니다.")
+                : PathValidation.Reason;
+
+        public string RecommendedStandardPath
         {
             get
             {
-                if (IsRareLocalLowGpkiPath)
-                    return "⚠️ 실무 미사용 경로 (GPKI 예외)";
-                return IsStandardPath ? "✅ 정 위치" : "⚠️ 비표준 위치";
-            }
-        }
+                if (string.IsNullOrWhiteSpace(DirectoryPath)) return string.Empty;
+                try
+                {
+                    string sysDriveRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+                    string localLowRoot = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        "AppData", "LocalLow");
+                    string driveRoot = !string.IsNullOrWhiteSpace(DriveLetter)
+                        ? DriveLetter.TrimEnd('\\') + "\\"
+                        : (Path.GetPathRoot(DirectoryPath) ?? sysDriveRoot);
+                    bool isNonSystem = !string.Equals(driveRoot.TrimEnd('\\'), sysDriveRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-        public string LocationNoticeText
-        {
-            get
-            {
-                if (IsRareLocalLowGpkiPath)
-                    return IsClass1Path
-                        ? "실제 행정 실무 환경에서 거의 사용되지 않는 비권장 경로입니다. 기관용 GPKI 인증서의 정부 정규 표준 위치는 [C:\\GPKI\\Certificate\\class1]입니다. 온-나라, 새올 등 행정망 프로그램에서 인식되지 않을 수 있으므로 표준 경로로 이동을 권장합니다."
-                        : "실제 행정 실무 환경에서 거의 사용되지 않는 비권장 경로입니다. 공무원 행정전자서명(GPKI)의 정부 정규 표준 위치는 [C:\\GPKI\\Certificate\\class2]입니다. 온-나라, 새올 등 행정망 프로그램에서 인식되지 않을 수 있으므로 표준 경로로 이동을 권장합니다.";
+                    string destRoot = (Category == CertCategory.GPKI)
+                        ? ((IsRemovableMedia || isNonSystem) ? driveRoot : sysDriveRoot)
+                        : ((IsRemovableMedia || isNonSystem) ? driveRoot : localLowRoot);
 
-                if (IsStandardPath)
-                    return IsClass1Path
-                        ? "기관·특수목적용(class1) 표준 인증서 위치입니다. (개인키 쌍 보유 확인됨)"
-                        : "일반 인증서 프로그램(은행/정부)이 정상 인식하는 표준 위치입니다.";
+                    string leaf = Path.GetFileName(DirectoryPath.TrimEnd('\\', '/')) ?? string.Empty;
+                    bool badContainer = string.IsNullOrWhiteSpace(leaf) ||
+                                        leaf.Equals("NPKI", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("GPKI", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("EPKI", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("class1", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("class2", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("Certificate", StringComparison.OrdinalIgnoreCase) ||
+                                        leaf.Equals("USER", StringComparison.OrdinalIgnoreCase);
 
-                string p = DirectoryPath.Replace('/', '\\').ToUpperInvariant();
-                if (Regex.IsMatch(p, @"\\(?:GPKI\\GPKI|NPKI\\NPKI|EPKI\\EPKI)(?:$|\\)"))
-                    return "폴더 복사 과정에서 중첩 생성된 비표준 위치(GPKI\\GPKI 등)입니다. 정부/은행 서명 프로그램에서 인식되지 않습니다.";
+                    string classTier = (IsInstitutional || (IsClass1Path && !IsExplicitPersonal)) ? "class1" : "class2";
+                    if (Category == CertCategory.GPKI || Category == CertCategory.EPKI)
+                    {
+                        string cnLeaf = (!badContainer && leaf.StartsWith("cn=", StringComparison.OrdinalIgnoreCase))
+                            ? leaf
+                            : (!string.IsNullOrWhiteSpace(CommonName) ? "cn=" + CommonName.Trim() : "user");
+                        return Path.Combine(destRoot, Category.ToString(), "Certificate", classTier, cnLeaf);
+                    }
 
-                if (Category == CertCategory.NPKI && !Regex.IsMatch(p, @"\\APPDATA\\LOCALLOW\\NPKI(?:$|\\)") && !IsRemovableMedia)
-                    return "PC 하드디스크의 비표준 위치입니다. 은행/기관에서 인식하려면 [AppData\\LocalLow\\NPKI]로 이동해야 합니다.";
+                    string caDir = "yessign";
+                    string upperPath = DirectoryPath.ToUpperInvariant();
+                    string upperIssuer = (IssuerName ?? string.Empty).ToUpperInvariant();
+                    if (upperPath.Contains("SIGNKOREA") || upperIssuer.Contains("SIGNKOREA") || upperIssuer.Contains("코스콤")) caDir = "SignKorea";
+                    else if (upperPath.Contains("KICA") || upperIssuer.Contains("KICA") || upperIssuer.Contains("한국정보인증")) caDir = "KICA";
+                    else if (upperPath.Contains("CROSSCERT") || upperIssuer.Contains("CROSSCERT") || upperIssuer.Contains("한국전자인증")) caDir = "CrossCert";
+                    else if (upperPath.Contains("TRADESIGN") || upperIssuer.Contains("TRADESIGN") || upperIssuer.Contains("무역")) caDir = "TradeSign";
 
-                return "일반 인증서 프로그램(은행/정부)이 인식하지 못하는 비표준 위치입니다. [정 위치 복사]가 필요합니다.";
+                    string npkiLeaf = !badContainer
+                        ? leaf
+                        : (!string.IsNullOrWhiteSpace(SubjectDn) ? SubjectDn : $"cn={CommonName}");
+                    return Path.Combine(destRoot, "NPKI", caDir, "USER", npkiLeaf);
+                }
+                catch
+                {
+                    return string.Empty;
+                }
             }
         }
 

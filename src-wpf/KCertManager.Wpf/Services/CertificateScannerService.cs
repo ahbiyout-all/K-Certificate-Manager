@@ -279,6 +279,7 @@ namespace KCertManager.Wpf.Services
                     KdfIterations = meta.KeyInfo?.IterationCount ?? 2048,
                     IsSystemCa = meta.IsSystemCa,
                     IsInstitutional = meta.IsInstitutional,
+                    IsExplicitPersonal = meta.IsExplicitPersonal,
                     IsClass1 = meta.IsClass1,
                     Category = meta.SystemType switch
                     {

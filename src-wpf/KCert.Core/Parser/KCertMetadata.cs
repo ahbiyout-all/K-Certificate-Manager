@@ -128,6 +128,9 @@ namespace KCert.Core.Parser
         /// <summary>기관용 공용 인증서 (행정기관/공공기관/지자체/전자관인/특수목적용) 여부</summary>
         public bool IsInstitutional { get; set; }
 
+        /// <summary>명시적 개인(공무원·교원·시민) 인증서 여부</summary>
+        public bool IsExplicitPersonal { get; set; }
+
         /// <summary>GPKI/EPKI class1 (기관·특수목적) 경로 기반 인증서 여부</summary>
         public bool IsClass1 { get; set; }
 

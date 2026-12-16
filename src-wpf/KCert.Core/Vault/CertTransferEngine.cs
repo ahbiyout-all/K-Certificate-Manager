@@ -300,8 +300,11 @@ namespace KCert.Core.Vault
                         continue;
                     }
 
-                    // 동반 암호화(km/env) 인증서 제외
-                    if (IsCompanionEnvCertFileName(lower))
+                    bool targetIsCompanion = !string.IsNullOrEmpty(targetFileName) &&
+                                             IsCompanionEnvCertFileName(targetFileName.ToLowerInvariant());
+
+                    // 동반 암호화(km/env) 인증서는 주 서명 인증서 기준에서만 동반으로 간주
+                    if (!targetIsCompanion && IsCompanionEnvCertFileName(lower))
                     {
                         continue;
                     }

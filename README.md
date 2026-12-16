@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.4.0
+# K-Certificate Manager (K-인증서 매니저) v2.5.0
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.4.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.5.0-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,21 +17,21 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.4.0)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.5.0)
 
-> **버전**: `v2.4.0` (Semantic Versioning 2.0.0 MINOR Release)  
-> **출시일**: 2026-12-15  
+> **버전**: `v2.5.0` (Semantic Versioning 2.0.0 MINOR Release)  
+> **출시일**: 2026-12-16  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.4.0 핵심 업데이트 및 신규 기능
-- **단일 트랜잭션 안전 휴지통 격리 & 공유 폴더 파일 단위 분리 엔진 전면 재설계 (`SafetyTrashManager` v2.4.0, WPF)**:
-  - **2단계 스테이징·원자적 커밋 (`MoveBatchToTrash`)**: Pre-flight 검증 ➔ 임시 스테이징 복사(`.kcert_staging`) 및 파일별 SHA-256 해시 체크섬 기록 ➔ 원자적 매니페스트(`trash_manifest.json`) 커밋 ➔ 원본 제거 순서로 동작하며, 다중 삭제 중 단 1건이라도 실패하면 앞서 격리한 항목을 원위치로 즉시 **전체 자동 롤백**합니다.
-  - **공유 폴더(`GPKI\Certificate\class1|class2` 등) 파일 단위 격리 (`IsolatedFileSet`)**: 공유 폴더에서 특정 인증서 1건만 삭제해도 폴더 전체가 삭제되던 위험을 차단하고, 선택된 `.cer/.der`·개인키·동반 `_env`/`_km` 파일 세트만 안전하게 격리합니다(`WholeDirectory` vs `IsolatedFileSet` 자동 판별).
-- **충돌 아카이빙 병합 복원·롤백 엔진 & 실행 취소/보관소 정합화 (`RestoreBatch`, `RestoreDetailed`, `TrashDialog`, `MainViewModel`)**:
-  - 휴지통 복원 시 대상 드라이브 연결(`DriveInfo.IsReady`)·SHA-256 무결성 검증을 선행하고, 기존 충돌 파일은 `ProtectedRestoredVault\ConflictBackups`에 안전 아카이빙한 뒤 `.kcert_restore_tmp` 스테이징 교체를 수행하며 실패 시 기존 파일·디렉터리를 원상 복구(롤백)합니다.
-  - `Hidden`/`ReadOnly` 속성 해제, 손상된 매니페스트 `.corrupt_*.bak` 보존, `MainViewModel` 실행 취소(`CanUndo`)·선택 상태 동기화, 레거시 `.zip.dat` USB 복구 시 형제 인증서 누출 차단, 잠긴 항목 매니페스트 보존형 영구 삭제(`DeletePermanently`, `EmptyTrashWithResult`)를 완성했습니다.
-- **PC↔USB 양방향 통합 단일 전송 엔진 · `Engine Debug` 텔레메트리 & `v2.3.0`/`v2.2.0` 핵심 기능 계승**:
-  - `UnifiedTransferEngine` Plan➔Execute 양방향 전송 파이프라인, 숨겨진 `Engine Debug` 실시간 텔레메트리·JSON 내보내기, `D:`(`#6D28D9`)/`E:`(`#047857`) 고대비 배색 분리, 3단계 비차단 시작 스캔, RSA 3072-bit 보안강도 진단 및 2026 국내 인증 동향 가이드를 완전 계승·통합합니다.
+### 🌟 v2.5.0 핵심 업데이트 및 신규 기능
+- **만료 인증서 일괄 휴지통 배치 중복 오판 해소 (`SafetyTrashManager`, `CertLocationScanner`, `CertTransferEngine`, `certParser.ts`)**:
+  - `CLASS1`/`CLASS2` 등 다중 인증서 폴더에 동일 기관 인증서나 공용 키(`signPri.key`, `kmPri.key`)가 함께 존재할 때 만료 인증서 일괄 휴지통 이동 시 `"동일 배치 내에 중복 선택된 인증서 파일이 포함되어 있습니다"` 오류가 발생하던 원인을 해결했습니다.
+  - 다중 인증서 폴더에서 비표준 파일명의 인증서가 공용 키를 공유 잡지 않도록 스템 기반 매칭을 제한하고, 배치 사전 중복 제거·다중 선택 폴더 자동 `IsolatedFileSet` 격리·후속 계획 공유 보조 파일 자동 필터링을 적용해 여러 만료 인증서를 한 번에 안전 격리할 수 있습니다.
+- **기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`)·은행(`NPKI`) 위치 오류 진단 및 이동·삭제 권고 (WPF & Web)**:
+  - 인증서 자체 정책 OID·식별명(`IsInstitutional`, `IsExplicitPersonal`)을 폴더 경로와 독립적으로 판별하고 `ValidateCertificatePath` / `analyzeCertLocationMismatch` 검증기를 도입해 **체계 불일치(예: GPKI가 NPKI 폴더에 위치)**, **등급 불일치(예: 기관 `class1` 인증서가 `class2`에 위치하거나 개인 `class2` 인증서가 `class1`에 위치)**, **중첩·백업·임시·예외(`LocalLow\GPKI`) 비표준 폴더**를 즉시 감지합니다.
+  - 목록/그리드 배지, 사이드바 **`위치 오류 · 비표준 경로`** 필터, 우측 상세 사이드바의 **위치 오류 진단 · 이동/삭제 권고 카드**, 진단·복구 창 탭에서 원클릭 **`표준 폴더로 이동`** 및 **`삭제 (휴지통)`** 액션을 바로 실행할 수 있습니다.
+- **단일 트랜잭션 안전 휴지통 격리 & 병합·롤백 복구 · 통합 전송 엔진 (`v2.4.0` ~ `v2.3.0` 핵심 기능 계승)**:
+  - `SafetyTrashManager` 2단계 스테이징·원자적 매니페스트 커밋·`ConflictBackups` 충돌 아카이빙 병합 복원·자동 롤백, `UnifiedTransferEngine` Plan➔Execute 양방향 전송, `Engine Debug` JSON 내보내기, `D:`/`E:` 고대비 배색 분리 및 RSA 3072-bit 보안강도 진단을 완전 계승·통합합니다.
 
 ---
 
@@ -123,7 +123,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.4.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.4.0-setup.exe`)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.5.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.5.0-setup.exe`)이 체계적으로 분리 생성됩니다.
 
 ---
 

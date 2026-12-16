@@ -22,12 +22,12 @@
 
 ---
 
-## 2. 안전한 삭제 및 휴지통(Recycle Bin) 트랜잭션 격리 · 병합/롤백 복구 설계 (`v2.4.0`)
+## 2. 안전한 삭제 및 휴지통(Recycle Bin) 트랜잭션 격리 · 병합/롤백 복구 설계 (`v2.4.0` ~ `v2.5.0`)
 
 1. **활성 인증서 목록과 휴지통 분리 및 공유 폴더 파일 단위 격리 (`SafetyTrashManager`)**
    - 활성 목록(`certificates`): 탐색된 유효한 인증서 목록.
-   - **WPF 2단계 트랜잭션 격리 (`MoveBatchToTrash`)**: Phase 1 Pre-flight 검증(경로 안전성 `IsSafeCertificateDirectoryPath`, 공유 폴더 `IsolatedFileSet` 필수 `DerFilePath` 확인, 배치 내 파일/폴더 경합 차단) ➔ Phase 2 `.kcert_staging` 스테이징 복사 및 파일별 SHA-256 체크섬(`FileChecksums`) 기록 ➔ `trash_manifest.json.tmp` 원자적 교체 커밋 ➔ 원본 제거 순서로 동작하며, 다중 삭제 중 1건이라도 실패 시 `RollbackCommittedQuarantines`로 전체 원위치 롤백.
-   - **공유 폴더 보호 (`IsolatedFileSet` vs `WholeDirectory`)**: `GPKI\Certificate\class1|class2` 등 여러 인증서가 혼재하는 공유 폴더는 선택된 `.der/.cer`·개인키·동반 `_env`/`_km` 파일만 격리해 형제 인증서 동반 삭제를 원천 차단.
+   - **WPF 2단계 트랜잭션 격리 (`MoveBatchToTrash`)**: Phase 1 Pre-flight 검증(경로 안전성 `IsSafeCertificateDirectoryPath` 및 비표준 커스텀 파일 `IsSafeCustomCertificateFile`, 다중 선택/비표준 `IsolatedFileSet` 자동 판별, 동일 `DerFilePath`/`DirectoryPath` 사전 중복 병합, 주 인증서 `claimedPrimaryFiles` 기준 중복 방어 및 선행 계획 점유 공용 보조 파일 후속 계획 제외) ➔ Phase 2 `.kcert_staging` 스테이징 복사 및 파일별 SHA-256 체크섬(`FileChecksums`) 기록 ➔ `trash_manifest.json.tmp` 원자적 교체 커밋 ➔ 원본 제거 순서로 동작하며, 다중 삭제 중 1건이라도 실패 시 `RollbackCommittedQuarantines`로 전체 원위치 롤백.
+   - **공유 폴더 보호 (`IsolatedFileSet` vs `WholeDirectory`)**: `GPKI\Certificate\class1|class2` 등 여러 인증서가 혼재하는 공유 폴더는 선택된 `.der/.cer`·개인키·동반 `_env`/`_km` 파일만 격리해 형제 인증서 동반 삭제와 배치 중복 오판을 동시에 차단.
 2. **실행 취소(Undo) 윈도우 & 상태 동기화**
    - 삭제 작업 즉시 반응형 토스트/상단 실행 취소 버튼을 통해 원클릭 즉시 복구 기회를 보장하며, `RefreshTrashAsync` 및 `SelectedCertificate` 정합화로 휴지통 창에서 복원·비우기 수행 시 stale Undo 상태를 즉시 해제.
 3. **안전 아카이빙 병합 복원 · 무결성 검증 & 실패 롤백 (`RestoreBatch`, `RestoreDetailed`)**
@@ -88,13 +88,14 @@
    - PKCS#8 개인키 암호화 알고리즘(SEED, ARIA, AES, 3DES, PBKDF2) 정밀 분석기 (`KCertKeyAnalyzer.cs`)
    - NPKI 8대 공인기관, GPKI, EPKI, MPKI 한국형 정책 OID 역해석 엔진 (`KoreanCertPolicyOids.cs`) 및 RSA 3072-bit 전환 보안강도(`CertSecurityPosture`) 진단
    - `signCert.der` + `signPri.key` 키 쌍 정합성 및 만료 임박(30일) 정밀 판별기 (`CertPairValidator.cs`)
-   - 원클릭 고속 메타데이터 추출기 (`KCertParser.cs` — `personal` OU · 개인 영문병기 패턴 우선 및 문맥 기반 기관 판별, `CryptoSecurityGrade` 산출)
+   - 원클릭 고속 메타데이터 추출기 (`KCertParser.cs` — 폴더명보다 정책 OID 우선 체계 판별, `IsInstitutional`/`IsExplicitPersonal` 독립 판별 및 개인 성명 vs 기관 문맥 정밀 분류, `CryptoSecurityGrade` 산출)
 2. **`KCert.Core.Discovery` (3단계 비차단 초고속 탐색 서브시스템)**:
-   - **3단계 비차단 분리형 스캔 파이프라인 (`FastScanPipeline.cs`)**: `0단계 Local Fast-Pass` (외장/네트워크 대기 없이 PC 로컬 표준 경로 즉시 스캔) ➔ `1단계 Drive Fast-Pass` (준비된 이동식 드라이브 병렬 스캔) ➔ `2단계 Deep-Pass` (비표준·심층 경로 백그라운드 스트리밍). 말단 `\MPKI`/`/MPKI` 포함 GPKI/EPKI 자동 분류 및 다중 `class1` 스템 매칭(`FindMatchingPrivateKey`)·`SafeGetFullPath` 예외 가드 적용.
+   - **3단계 비차단 분리형 스캔 파이프라인 (`FastScanPipeline.cs`)**: `0단계 Local Fast-Pass` (외장/네트워크 대기 없이 PC 로컬 표준 경로 즉시 스캔) ➔ `1단계 Drive Fast-Pass` (준비된 이동식 드라이브 병렬 스캔) ➔ `2단계 Deep-Pass` (비표준·심층 경로 백그라운드 스트리밍). 말단 `\MPKI`/`/MPKI` 포함 GPKI/EPKI 자동 분류 및 다중 `class1` 스템 매칭(`FindMatchingPrivateKey` 표준 파일명 일반 키 제한)·`SafeGetFullPath` 예외 가드 적용.
+   - **경로 적합성 검증 (`CertLocationScanner.ValidateCertificatePath`)**: 체계 불일치(`GPKI`/`EPKI`/`NPKI` vs 폴더), 등급 불일치(`IsInstitutional` ➔ `class1`, `IsExplicitPersonal` ➔ `class2`), 중첩·백업·임시·`LocalLow\GPKI` 예외 경로를 자동 판별해 UI 이동·삭제 권고에 제공 (`Web`: `analyzeCertLocationMismatch`).
    - OS `DriveType` 사전 필터링(네트워크/CD-ROM 차단) + 병렬 바운디드 드라이브 준비 상태 검사(`IsDriveReadyBounded`, 350ms 상한)로 `MainWindow` 시작 시 `응답없음` 원천 제거 (`CertLocationScanner.cs`).
    - 권한 거부 및 시스템 특수 폴더(`CA`, `Root`, `CRL`, `Government of Korea`, `ldap`) 자동 스킵 안전 BFS 재귀 탐색기 및 `SearchLocationsDialog` 기본 경로 적용 시 3단계 Fast-Pass 보존.
 3. **`KCert.Core.Diagnostics` (지능형 진단 & 중복 탐지 서브시스템)**:
-   - 비표준/중첩 디렉터리 정밀 진단 및 표준 계층 경로 자동 복구(Auto-Repair) 엔진 (`CertIntegrityDoctor.cs` — 동적 개인키 파일명 보고, GPKI/EPKI `cn=` 단일 RDN 경로 정규화 및 다중 인증서 분리 `SubjectDn` 보존, `specificDerPath` 정밀 진단 및 동일 경로 자기덮어쓰기 `IOException` 방지 가드 포함).
+   - 비표준/중첩/위치 불일치 디렉터리 정밀 진단 및 표준 계층 경로 자동 복구(Auto-Repair) 엔진 (`CertIntegrityDoctor.cs` — `PathMismatch` 플래그, `IsInstitutional`/`IsExplicitPersonal` 기반 `class1`/`class2` 표준 경로 생성, 동적 개인키 파일명 보고, GPKI/EPKI `cn=` 단일 RDN 경로 정규화 및 다중 인증서 분리 `SubjectDn` 보존, `specificDerPath` 정밀 진단 및 동일 경로 자기덮어쓰기 `IOException` 방지 가드 포함).
    - 시스템 전역 드라이브(C/D/E/USB) 중복 인증서 클러스터링 및 잉여 복사본 분석 엔진 (`KCertAntiDuplicationEngine.cs` — PC 표준 경로를 USB 사본보다 우선 보존하는 `ScorePrimary` 및 `DerSha256` 누락 시 일련번호·발급기관·CN 폴백 그룹핑 적용).
    - 만료 위험 5단계 평가 및 인증기관별 공식 갱신 포털 자동 라우팅 엔진 (`CertExpirationAlarmEngine.cs` — `RenewalGuidanceDialog`/`renewalStore` 발급기관(Issuer) 및 카테고리 우선 매칭 적용).
 4. **`KCert.Core.Vault` (보안 금고 & 양방향 통합 전송 엔진 서브시스템)**:
@@ -248,6 +249,6 @@
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.4.0` (SemVer 2.0.0)
+- **버전**: `v2.5.0` (SemVer 2.0.0)
 
 

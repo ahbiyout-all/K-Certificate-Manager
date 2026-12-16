@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using KCert.Core.Diagnostics;
 using KCert.Core.Discovery;
 using KCert.Core.HardwareGuard;
 using KCert.Core.Vault;
@@ -120,6 +121,8 @@ namespace KCertManager.Wpf.ViewModels
             CloseCertificateDetailSidebarCommand = new RelayCommand(() => IsCertificateDetailSidebarVisible = false);
             CopySelectedCertDetailsCommand = new RelayCommand(CopySelectedCertDetails);
             OpenSelectedCertDirectoryCommand = new RelayCommand(OpenSelectedCertDirectory);
+            MoveSelectedCertToStandardCommand = new RelayCommand(async () => await MoveSelectedCertToStandardAsync(), () => SelectedCertificate != null && SelectedCertificate.IsCustomPath);
+            DeleteSingleCertificateCommand = new RelayCommand(DeleteSingleCertificate, () => SelectedCertificate != null);
 
             // Drive Watcher with debounced and non-blocking async event handling
             Action onDrivesChangedAction = () =>
@@ -1284,6 +1287,8 @@ namespace KCertManager.Wpf.ViewModels
                 {
                     (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    (MoveSelectedCertToStandardCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    (DeleteSingleCertificateCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 }
             }
         }
@@ -1422,6 +1427,8 @@ namespace KCertManager.Wpf.ViewModels
         public ICommand EjectDriveCommand { get; }
         public ICommand DismissExpiryBannerCommand { get; }
         public ICommand CheckUpdatesCommand { get; }
+        public ICommand MoveSelectedCertToStandardCommand { get; }
+        public ICommand DeleteSingleCertificateCommand { get; }
 
         #endregion
 
@@ -2663,6 +2670,154 @@ namespace KCertManager.Wpf.ViewModels
             catch (Exception ex)
             {
                 UserFriendlyMessageHelper.ShowError(ex, "선택한 인증서 삭제 및 휴지통 격리");
+            }
+        }
+
+        private async Task MoveSelectedCertToStandardAsync()
+        {
+            var cert = SelectedCertificate;
+            if (cert == null || string.IsNullOrWhiteSpace(cert.DirectoryPath)) return;
+
+            string recommendedPath = !string.IsNullOrWhiteSpace(cert.RecommendedStandardPath)
+                ? cert.RecommendedStandardPath
+                : cert.DirectoryPath;
+
+            var confirm = MessageBox.Show(
+                $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
+                $"• 진단 사유: {cert.LocationIssueTitle}\n" +
+                $"• 현재 위치: {cert.DirectoryPath}\n" +
+                $"• 이동 위치: {recommendedPath}\n\n" +
+                $"(표준 폴더에 SHA-256 검증 복사 후 기존 위치 파일은 휴지통으로 격리됩니다.)",
+                "표준 폴더로 이동 확인",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            try
+            {
+                string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+                string sysDriveTrimmed = sysRoot.TrimEnd('\\', '/').ToUpperInvariant();
+                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string localLow = Path.Combine(userProfile, "AppData", "LocalLow");
+                string certDrive = (cert.DriveLetter ?? Path.GetPathRoot(cert.DirectoryPath) ?? string.Empty)
+                    .TrimEnd('\\', '/')
+                    .ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(certDrive) && !certDrive.EndsWith(":")) certDrive += ":";
+                bool isNonSystemDrive = !string.IsNullOrWhiteSpace(certDrive) &&
+                                        !string.Equals(certDrive, sysDriveTrimmed, StringComparison.OrdinalIgnoreCase);
+
+                string destRoot = (cert.IsRemovableMedia || isNonSystemDrive) && !string.IsNullOrWhiteSpace(certDrive)
+                    ? certDrive + "\\"
+                    : (cert.Category == CertCategory.GPKI ? sysRoot : localLow);
+
+                var repairRes = CertIntegrityDoctor.RepairToStandardHierarchy(cert.DirectoryPath, destRoot, cert.DerFilePath);
+                if (!repairRes.IsSuccess)
+                {
+                    UserFriendlyMessageHelper.ShowErrorText(repairRes.Message, "표준 폴더 이동 실패");
+                    return;
+                }
+
+                ActivityLogService.Instance.Log(
+                    LogCategory.RESTORE,
+                    LogLevel.SUCCESS,
+                    "위치 오류 인증서 표준 폴더 이동",
+                    $"{cert.CommonName}: {cert.DirectoryPath} ➔ {repairRes.RepairedPath}",
+                    cert.DirectoryPath,
+                    repairRes.RepairedPath);
+
+                string normSrc = Path.GetFullPath(cert.DirectoryPath).TrimEnd('\\');
+                string normDst = string.IsNullOrWhiteSpace(repairRes.RepairedPath)
+                    ? string.Empty
+                    : Path.GetFullPath(repairRes.RepairedPath).TrimEnd('\\');
+
+                if (!string.Equals(normSrc, normDst, StringComparison.OrdinalIgnoreCase) && Directory.Exists(cert.DirectoryPath))
+                {
+                    var trashRes = _backupService.MoveBatchToTrash(new[] { cert }, "표준 폴더 이동 후 기존 비표준 위치 정리");
+                    if (trashRes.IsSuccess)
+                    {
+                        _lastDeletedBatch.Clear();
+                        foreach (var qItem in trashRes.Items)
+                        {
+                            _lastDeletedBatch.Add(_backupService.ToUiTrashItem(qItem));
+                        }
+                        CanUndo = _lastDeletedBatch.Count > 0;
+                    }
+                }
+
+                await RefreshAllCertificatesCompleteAsync();
+                RefreshTrash();
+                UpdateDriveCertificateCounts();
+                StatusMessage = $"[{cert.CommonName}] 표준 폴더로 안전 이동 완료 ({repairRes.RepairedPath}).";
+                ShowToast($"📁 [{cert.CommonName}] 표준 폴더로 이동 완료 (SHA-256 검증됨)");
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "표준 폴더로 인증서 이동");
+            }
+        }
+
+        private void DeleteSingleCertificate()
+        {
+            var cert = SelectedCertificate;
+            if (cert == null) return;
+
+            string reasonLine = cert.IsCustomPath
+                ? $"\n• 위치 진단: {cert.LocationIssueTitle}"
+                : string.Empty;
+
+            var confirm = MessageBox.Show(
+                $"[{cert.CommonName}] 인증서를 휴지통으로 옮기시겠습니까?{reasonLine}\n(휴지통에서 언제든 원래 위치로 복원 가능)",
+                "인증서 삭제 확인",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            try
+            {
+                string reason = cert.IsCustomPath ? "위치 오류·비표준 폴더 인증서 삭제 정리" : "사용자 단건 삭제";
+                var batchResult = _backupService.MoveBatchToTrash(new[] { cert }, reason);
+                if (!batchResult.IsSuccess)
+                {
+                    var firstFail = batchResult.Failures.FirstOrDefault();
+                    string tip = firstFail != null && !string.IsNullOrWhiteSpace(firstFail.ActionTip)
+                        ? $"• {firstFail.ActionTip}"
+                        : "• 인증서 파일을 사용 중인 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.";
+
+                    UserFriendlyMessageHelper.ShowErrorText(batchResult.Message, "인증서 삭제 오류", tip);
+                    return;
+                }
+
+                _lastDeletedBatch.Clear();
+                foreach (var qItem in batchResult.Items)
+                {
+                    _lastDeletedBatch.Add(_backupService.ToUiTrashItem(qItem));
+                }
+
+                _allCertificates.Remove(cert);
+                SelectedCertificate = null;
+                ApplyFilter();
+                UpdateCounts();
+                RefreshTrash();
+                UpdateDriveCertificateCounts();
+                CanUndo = _lastDeletedBatch.Count > 0;
+
+                StatusMessage = $"[{cert.CommonName}] 인증서가 휴지통으로 이동됨 (실행 취소 가능).";
+                ShowToast($"🗑️ [{cert.CommonName}] 휴지통으로 이동 완료");
+
+                ActivityLogService.Instance.Log(
+                    LogCategory.DELETE,
+                    LogLevel.WARN,
+                    cert.IsCustomPath ? "위치 오류 인증서 휴지통 삭제" : "인증서 단건 휴지통 삭제",
+                    $"{cert.CommonName} ({cert.DirectoryPath})",
+                    cert.DirectoryPath,
+                    "Trash",
+                    1);
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "인증서 삭제 및 휴지통 격리");
             }
         }
 

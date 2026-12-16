@@ -16,6 +16,34 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.5.0] - 2026-12-16
+**변경 구분**: `MINOR` (만료 인증서 일괄 휴지통 중복 오판 해소, 기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`)·은행(`NPKI`) 인증서 폴더 위치 오류 진단 및 이동·삭제 권고 기능 신설 및 `v2.5.0` 전역 동기화)
+
+#### 🧹 만료 인증서 일괄 휴지통 배치 중복 오판 해소 (`SafetyTrashManager`, `CertLocationScanner`, `CertTransferEngine`, `certParser.ts`)
+- **다중 인증서 폴더 공용 키 과잉 매칭 차단**:
+  - `CLASS1`/`CLASS2` 등 여러 인증서가 한 폴더에 함께 존재하는 환경(`siblingSignCerts.Count > 1`)에서 비표준 파일명의 인증서가 폴더 내 기본 키(`signPri.key`, `sigPri.key`, `kmPri.key` 등)를 자신의 개인키로 중복 매칭하던 문제를 교정하여, 표준 파일명(`signCert.*`, `sigCert.*`, `user.*`, `kmCert.*`, `envCert.*`, `km.*`, `env.*`)인 경우에만 일반 키 패턴을 연결하도록 제한했습니다(WPF `CertLocationScanner.FindMatchingPrivateKey` & Web `certParser.ts` `findMatchingKeyInFolder`).
+  - `CertTransferEngine.HasOtherSigningCertsInDirectory`에서 대상 자체가 `_env`/`_km` 인증서인 경우 형제 키 매칭 판단이 왜곡되지 않도록 보완했습니다.
+- **배치 휴지통 중복 선택 & 공유 보조 파일 충돌 해소 (`SafetyTrashManager.cs`)**:
+  - `MoveBatchToTrash` 진입 시 동일 `DerFilePath`/`DirectoryPath` 중복 요청을 사전 병합(`Dedupe`)하고, 동일 폴더를 공유하는 요청이 2건 이상이거나 비표준 폴더 파일 정리 시 자동으로 `TrashIsolationMode.IsolatedFileSet` 파일 단위 격리를 강제합니다.
+  - 기존에 `"동일 배치 내에 중복 선택된 인증서 파일이 포함되어 있습니다"` 오류로 전체 배치를 중단하던 `claimedFiles` 검사를 **주 인증서 파일(`claimedPrimaryFiles`) 기준 중복 제거**로 개선하고, 이미 선행 계획이 격리 예정으로 점유한 공유 보조 파일은 후속 계획의 `SourceFiles`에서 안전하게 제외하여 `CLASS1`·`CLASS2` 동시 만료 일괄 정리가 1회 만에 완료되도록 개선했습니다.
+  - 비표준 경로(바탕화면·백업 폴더 등, Windows/Program Files 제외)의 `.der/.cer/.crt` 파일도 `IsSafeCustomCertificateFile` 검증을 거쳐 `IsolatedFileSet`으로 안전 삭제·복원할 수 있도록 확장했습니다.
+
+#### 📍 기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`)·은행(`NPKI`) 인증서 위치 오류 진단 및 이동·삭제 권고 (WPF & Web)
+- **폴더 경로 독립적 의미론적 인증서 분류 (`KCertParser.cs`, `KCertMetadata.cs`, `certParser.ts`)**:
+  - 잘못된 폴더(`GPKI`에 있는 `NPKI`, `class1`에 들어간 개인용, `class2`에 들어간 기관 `class1` 등)에 넣어진 인증서도 정책 OID가 체계(`Policy.SystemType`)를 이미 식별한 경우 폴더명 추론이 덮어쓰지 않도록 교정했습니다.
+  - `IsExplicitPersonal` 및 `IsInstitutional` 플래그를 정책 OID(`.2`/`.4`/`.10`/`.2.1.2`/`.1.1.2` vs `.1`/`.3`/`.9`/`.2.1.1`), `CA134040003`, `OU=server`/`OU=class1`, `SVR*` 파일명, `personal4IB`/`개인` 식별자 기준으로 판별해 `class1` 폴더에 잘못 보관된 개인 인증서가 기관용으로 오표기되지 않습니다.
+- **정밀 경로 적합성 검증기 (`CertLocationScanner.ValidateCertificatePath`, `CertIntegrityDoctor`, `certPathUtils.ts`, `certDiagnostics.ts`)**:
+  - 중첩·백업·임시 경로, `AppData\LocalLow\GPKI` 실무 미사용 예외 경로, **체계 불일치(`SystemMismatch`)**, **등급 불일치(`TierMismatch`: 기관 `class1` vs 개인 `class2`)**, 비표준 폴더를 자동 판별합니다.
+  - `CertIntegrityDoctor.GenerateCanonicalSubPath` 및 Web `buildCanonicalCertPath`가 잘못된 원본 폴더의 tier를 맹목 복제하지 않고 `IsInstitutional` ➔ `class1`, `IsExplicitPersonal` ➔ `class2` 표준 경로를 정확히 산출합니다.
+- **목록 배지·필터·상세 사이드바·진단 창 이동/삭제 액션 (WPF & Web)**:
+  - 사이드바 필터를 **`위치 오류 · 비표준 경로`**로 개선하고 목록 행/카드에 구체적 오류 배지(`체계 불일치`, `등급 불일치(class1/class2)`, `비권장 경로`, `비표준 위치`) 및 상세 사유 툴팁을 표시합니다.
+  - 우측 상세 사이드바(`MainWindow.xaml`, `CertificateDetailSidebar.tsx`)에 **위치 오류 진단 · 이동/삭제 권고 카드**를 신설해 권장 표준 경로 안내와 **`📁 표준 폴더로 이동`**, **`🗑️ 삭제 (휴지통)`** 원클릭 버튼을 제공합니다.
+  - 진단·복구 창(`DiagnosticsRepairDialog`, `DiagnosticsRepairModal`)의 잘못된 폴더 탭에서도 **`표준 위치로 이동·복구`**와 나란히 **`선택 항목 삭제 (휴지통)`** 버튼을 제공하여 상황에 맞게 이동 또는 삭제를 즉시 선택할 수 있습니다.
+- **8대 영역 `v2.5.0` 시맨틱 버전 & 문서 전면 동기화**:
+  - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `AboutDialog`, `UpdateNotificationDialog`, `MainWindow`, `installer.iss`, `build.ps1/.bat/.cmd`, `.github/workflows/build.yml`, `README.md`, `docs/*` 전 문서를 `v2.5.0` (`2026-12-16`) 기준으로 일괄 동기화.
+
+---
+
 ### 🚀 [v2.4.0] - 2026-12-15
 **변경 구분**: `MINOR` (WPF 단일 트랜잭션 안전 휴지통 격리·공유 폴더 파일 단위 분리·충돌 아카이빙 병합 복원/자동 롤백 엔진 `SafetyTrashManager` 전면 재설계 및 자아성찰 심층 감사 오류 수정·8대 영역 버전 동기화)
 

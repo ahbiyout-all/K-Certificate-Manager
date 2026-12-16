@@ -1,6 +1,8 @@
 import { CertificateItem, CryptoPosture, DiskDrive } from '../types';
 import { classifyCryptoPosture, isCertificateExpired } from './certParser';
 import {
+  analyzeCertLocationMismatch,
+  isExplicitPersonalCertificate,
   isNonStandardCertPath,
   isRareLocalLowGpkiPath,
   isStandardCertPath,
@@ -37,7 +39,13 @@ export interface DeduplicationSummary {
 
 export interface PathRepairCandidate {
   cert: CertificateItem;
-  issueType: 'NESTED_FOLDER' | 'LOCALLOW_GPKI' | 'BACKUP_TEMP' | 'NON_STANDARD_PC';
+  issueType:
+    | 'NESTED_FOLDER'
+    | 'LOCALLOW_GPKI'
+    | 'BACKUP_TEMP'
+    | 'SYSTEM_MISMATCH'
+    | 'TIER_MISMATCH'
+    | 'NON_STANDARD_PC';
   issueTitle: string;
   issueDescription: string;
   sourcePath: string;
@@ -132,7 +140,13 @@ export function buildCanonicalCertPath(cert: CertificateItem): string {
   const hasSubjectCn = Boolean(cnMatch);
 
   if (cert.category === 'GPKI_GOV') {
-    const classTier = cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper) ? 'class1' : 'class2';
+    const classTier = cert.isInstitutional
+      ? 'class1'
+      : isExplicitPersonalCertificate(cert)
+        ? 'class2'
+        : cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper)
+          ? 'class1'
+          : 'class2';
     const cleanCn = leaf.toLowerCase().startsWith('cn=')
       ? leaf
       : (extractedCn || `cn=${cert.name || '사용자'}`);
@@ -140,7 +154,13 @@ export function buildCanonicalCertPath(cert: CertificateItem): string {
   }
 
   if (cert.category === 'EPKI_EDU') {
-    const classTier = cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper) ? 'class1' : 'class2';
+    const classTier = cert.isInstitutional
+      ? 'class1'
+      : isExplicitPersonalCertificate(cert)
+        ? 'class2'
+        : cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper)
+          ? 'class1'
+          : 'class2';
     const cleanCn = leaf.toLowerCase().startsWith('cn=')
       ? leaf
       : (extractedCn || `cn=${cert.name || '사용자'}`);
@@ -271,30 +291,13 @@ export function analyzePathRepairs(certs: CertificateItem[]): PathRepairCandidat
 
   for (const cert of certs) {
     const path = (cert.sourceLocation || '').replace(/\//g, '\\');
-    const upper = path.toUpperCase();
-    const isNonStd = cert.isCustomPath || isNonStandardCertPath(path, isUsbCertificate(cert));
-    if (!isNonStd) continue;
+    const mismatch = analyzeCertLocationMismatch(cert);
+    if (mismatch.isStandard && !cert.isCustomPath) continue;
 
-    let issueType: PathRepairCandidate['issueType'] = 'NON_STANDARD_PC';
-    let issueTitle = '비표준 보관 위치';
-    let issueDescription = '은행·정부 프로그램이 기본으로 인식하지 못하는 폴더에 저장되어 있습니다.';
-
-    if (/\\(?:GPKI\\GPKI|NPKI\\NPKI|EPKI\\EPKI)(?:\\|$)/.test(upper)) {
-      issueType = 'NESTED_FOLDER';
-      issueTitle = '중첩 폴더 오류 (GPKI\\GPKI / NPKI\\NPKI)';
-      issueDescription = '수동 복사 중 폴더가 두 번 겹쳐서 인증서 프로그램이 찾지 못합니다.';
-    } else if (isRareLocalLowGpkiPath(path)) {
-      issueType = 'LOCALLOW_GPKI';
-      issueTitle = 'GPKI 비권장 위치 (AppData\\LocalLow\\GPKI)';
-      issueDescription =
-        cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(upper)
-          ? '기관용 행정전자서명(GPKI)은 C:\\GPKI\\Certificate\\class1 경로를 사용해야 인식됩니다.'
-          : '공무원 행정전자서명(GPKI)은 C:\\GPKI\\Certificate\\class2 경로를 사용해야 인식됩니다.';
-    } else if (/\\(?:BACKUP|TEMP|TEMPORARY|백업|인증서|DOWNLOADS?|DESKTOP)(?:\\|$)/.test(upper)) {
-      issueType = 'BACKUP_TEMP';
-      issueTitle = '임시·백업 폴더 보관';
-      issueDescription = '바탕화면·임시·백업 폴더에 있어 인증서 창 목록에 나타나지 않을 수 있습니다.';
-    }
+    const issueType: PathRepairCandidate['issueType'] = mismatch.issueType || 'NON_STANDARD_PC';
+    const issueTitle = mismatch.issueTitle || '비표준 보관 위치';
+    const issueDescription =
+      mismatch.reason || '은행·정부 프로그램이 기본으로 인식하지 못하는 폴더에 저장되어 있습니다.';
 
     const canonicalPath = buildCanonicalCertPath(cert);
     if (canonicalPath.toUpperCase() === path.toUpperCase()) continue;

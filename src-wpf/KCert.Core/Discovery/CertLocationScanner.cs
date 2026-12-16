@@ -386,6 +386,210 @@ namespace KCert.Core.Discovery
             return Regex.IsMatch(upper, @"\\APPDATA\\LOCALLOW\\GPKI(?:$|\\)");
         }
 
+        public enum CertPathIssueKind
+        {
+            None,
+            NestedOrBackupFolder,
+            LocalLowGpki,
+            SystemFolderMismatch,
+            TierMismatch,
+            NonStandardRootPath
+        }
+
+        public sealed record CertPathValidationResult(
+            bool IsValid,
+            CertPathIssueKind IssueKind,
+            string ShortBadge,
+            string IssueTitle,
+            string Reason,
+            string ActionHint);
+
+        /// <summary>
+        /// 인증서 실제 성격(GPKI/EPKI/NPKI, 기관용 class1 / 공무원·교원 개인 class2)과 현재 저장 폴더가 일치하는지 정밀 판정합니다.
+        /// </summary>
+        public static CertPathValidationResult ValidateCertificatePath(
+            string? dirPath,
+            Parser.CertSystemType systemType,
+            bool isInstitutional,
+            bool isExplicitPersonal,
+            bool isSystemCa,
+            bool isRemovableMedia)
+        {
+            if (string.IsNullOrWhiteSpace(dirPath))
+            {
+                return new CertPathValidationResult(true, CertPathIssueKind.None, "✅ 정 위치", string.Empty, "표준 위치", string.Empty);
+            }
+
+            string normalized = dirPath.Replace('/', '\\').TrimEnd('\\');
+            string upper = normalized.ToUpperInvariant();
+
+            // 1. 중첩 폴더 및 백업/임시/바탕화면 등 비표준 경로
+            if (Regex.IsMatch(upper, @"\\(?:GPKI\\GPKI|NPKI\\NPKI|EPKI\\EPKI|GPKI\\BACKUP|NPKI\\BACKUP|EPKI\\BACKUP|BACKUP\\NPKI|인증서|백업|TEMP)(?:$|\\)"))
+            {
+                return new CertPathValidationResult(
+                    false,
+                    CertPathIssueKind.NestedOrBackupFolder,
+                    "⚠️ 중첩·백업 경로",
+                    "중첩 또는 백업/임시 폴더 보관",
+                    "폴더 복사 실수(GPKI\\GPKI 등) 또는 백업/임시 경로에 있어 은행·정부 서명 프로그램에서 인식되지 않습니다. 표준 폴더로 이동하거나 중복본이면 삭제를 권장합니다.",
+                    "표준 폴더로 이동 또는 삭제");
+            }
+
+            // 2. AppData\LocalLow\GPKI 예외 경로
+            if (IsRareLocalLowGpkiPath(normalized))
+            {
+                string tier = isInstitutional ? "class1" : "class2";
+                return new CertPathValidationResult(
+                    false,
+                    CertPathIssueKind.LocalLowGpki,
+                    "⚠️ 실무 미사용 경로 (GPKI 예외)",
+                    "비권장 GPKI 예외 경로 (AppData\\LocalLow\\GPKI)",
+                    $"행정안전부 GPKI 공식 표준 경로([C:\\GPKI\\Certificate\\{tier}])가 아니어서 온-나라·새올 등에서 인식되지 않을 수 있습니다. 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                    "표준 폴더로 이동 또는 삭제");
+            }
+
+            bool hasGpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)GPKI(?:$|\\)");
+            bool hasEpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)EPKI(?:$|\\)");
+            bool hasNpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)NPKI(?:$|\\)");
+
+            var sysDrive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\').ToUpperInvariant();
+            bool isNonSystemDrive = normalized.Length >= 2 && normalized[1] == ':' &&
+                                    !normalized.Substring(0, 2).Equals(sysDrive, StringComparison.OrdinalIgnoreCase);
+
+            // 3. 인증서 체계 vs 저장 폴더 불일치 검사
+            if (systemType == Parser.CertSystemType.GPKI)
+            {
+                if (hasNpkiSeg || hasEpkiSeg)
+                {
+                    string wrongSeg = hasNpkiSeg ? "NPKI" : "EPKI";
+                    string tier = isInstitutional ? "class1" : "class2";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        $"⚠️ 폴더 불일치 (GPKI→{wrongSeg})",
+                        $"공무원/행정(GPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                        $"행정전자서명(GPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [GPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+
+                if (!Regex.IsMatch(upper, @"^[A-Z]:\\GPKI\\CERTIFICATE(?:$|\\)"))
+                {
+                    string tier = isInstitutional ? "class1" : "class2";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        "⚠️ 비표준 위치 (GPKI)",
+                        "공무원/행정(GPKI) 비표준 폴더",
+                        $"공무원·기관 GPKI 인증서는 [드라이브:\\GPKI\\Certificate\\{tier}] 구조에 있어야 행정망에서 정상 인식됩니다. 표준 폴더로 이동하거나 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+            }
+            else if (systemType == Parser.CertSystemType.EPKI)
+            {
+                if (hasNpkiSeg || hasGpkiSeg)
+                {
+                    string wrongSeg = hasNpkiSeg ? "NPKI" : "GPKI";
+                    string tier = isInstitutional ? "class1" : "class2";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        $"⚠️ 폴더 불일치 (EPKI→{wrongSeg})",
+                        $"교육기관(EPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                        $"교육부 전자서명(EPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [EPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+
+                bool isEpkiStd = Regex.IsMatch(upper, @"\\APPDATA\\LOCALLOW\\EPKI(?:$|\\)") ||
+                                 Regex.IsMatch(upper, @"^[A-Z]:\\EPKI\\CERTIFICATE(?:$|\\)");
+                if (!isEpkiStd)
+                {
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        "⚠️ 비표준 위치 (EPKI)",
+                        "교육부(EPKI) 비표준 폴더",
+                        "교육부(EPKI) 인증서는 [AppData\\LocalLow\\EPKI\\Certificate] 또는 [USB:\\EPKI\\Certificate] 경로에 있어야 나이스/에듀파인에서 인식됩니다. 표준 폴더로 이동하거나 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+            }
+            else if (systemType == Parser.CertSystemType.NPKI)
+            {
+                if (hasGpkiSeg || hasEpkiSeg)
+                {
+                    string wrongSeg = hasGpkiSeg ? "GPKI" : "EPKI";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        $"⚠️ 폴더 불일치 (NPKI→{wrongSeg})",
+                        $"공동/금융(NPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                        $"공동/금융(NPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 은행·민원 사이트에서 인식되지 않습니다. [NPKI] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+
+                bool isNpkiLocalLow = Regex.IsMatch(upper, @"\\APPDATA\\LOCALLOW\\NPKI(?:$|\\)");
+                bool isNpkiDriveStd = (isRemovableMedia || isNonSystemDrive) && Regex.IsMatch(upper, @"^[A-Z]:\\NPKI(?:$|\\)");
+                if (!isNpkiLocalLow && !isNpkiDriveStd)
+                {
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.SystemFolderMismatch,
+                        "⚠️ 비표준 위치 (NPKI)",
+                        "공동/금융(NPKI) 비표준 폴더",
+                        isNonSystemDrive || isRemovableMedia
+                            ? "이동식/보조 드라이브의 NPKI 인증서는 [드라이브:\\NPKI\\기관\\USER\\...] 경로에 있어야 인식됩니다. 표준 폴더로 이동하거나 삭제를 권장합니다."
+                            : "PC의 NPKI 공동인증서는 [AppData\\LocalLow\\NPKI] 경로에 있어야 은행·정부 사이트에서 인식됩니다. 표준 폴더로 이동하거나 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+            }
+            else
+            {
+                if (!IsStandardPath(normalized))
+                {
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.NonStandardRootPath,
+                        "⚠️ 비표준 위치",
+                        "비표준 보관 위치",
+                        "은행·정부 인증서 창에서 기본 인식하지 못하는 비표준 폴더에 저장되어 있습니다. 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                        "표준 폴더로 이동 또는 삭제");
+                }
+            }
+
+            // 4. GPKI / EPKI 기관(class1) vs 공무원·교원 개인(class2) 계층 일치 검사
+            if (!isSystemCa && (systemType == Parser.CertSystemType.GPKI || systemType == Parser.CertSystemType.EPKI))
+            {
+                bool inClass1 = Regex.IsMatch(upper, @"(?:^|\\)CLASS1(?:$|\\)");
+                bool inClass2 = Regex.IsMatch(upper, @"(?:^|\\)CLASS2(?:$|\\)");
+                string sysName = systemType == Parser.CertSystemType.GPKI ? "GPKI" : "EPKI";
+
+                if (isInstitutional && !inClass1)
+                {
+                    string currentTier = inClass2 ? "class2" : "미분류 폴더";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.TierMismatch,
+                        "⚠️ 위치 오류 (class1 권장)",
+                        $"기관 인증서가 {currentTier} 폴더에 저장됨",
+                        $"기관·전자관인·특수목적용 인증서가 [{currentTier}] 위치에 보관되어 있습니다. {sysName} 표준인 [\\{sysName}\\Certificate\\class1\\...] 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                        "class1 표준 폴더로 이동 또는 삭제");
+                }
+
+                if (isExplicitPersonal && !isInstitutional && (inClass1 || !inClass2))
+                {
+                    string currentTier = inClass1 ? "class1" : "class2 미지정 폴더";
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.TierMismatch,
+                        "⚠️ 위치 오류 (class2 권장)",
+                        $"공무원/개인 인증서가 {currentTier}에 저장됨",
+                        $"공무원·교원 개인 인증서는 개인 표준 계층인 [\\{sysName}\\Certificate\\class2\\...] 폴더에 있어야 정상 인식됩니다. 표준 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                        "class2 표준 폴더로 이동 또는 삭제");
+                }
+            }
+
+            return new CertPathValidationResult(true, CertPathIssueKind.None, "✅ 정 위치", string.Empty, "표준 위치", string.Empty);
+        }
+
         /// <summary>
         /// 특정 경로가 이동식 USB 드라이브 또는 OS 시스템(C:) 외 드라이브에 존재하는지 지능형 판별합니다.
         /// (메모리 캐시 적용으로 반복 조회 오버헤드 0ms)
@@ -838,16 +1042,44 @@ namespace KCert.Core.Discovery
                     if (!string.IsNullOrEmpty(m)) return m;
                 }
 
-                // 3. 표준 단일 인증서 폴더의 대표 개인키 패턴 검사 (km 인증서는 kmPri 우선, 그 외는 비-km 개인키 우선)
-                string[] stdPatterns = isKmCert
-                    ? new[] { "kmPri.key", "kmpri.key", "envPri.key", "envpri.key", "kmPri.pri" }
-                    : new[] { "signPri.key", "SignPri.key", "signpri.key", "sigPri.key", "SigPri.key", "sigpri.key", "user.key", "UserPri.key", "signPri.pri", "priv.key", "envPri.key" };
+                var siblingSignCerts = Directory.GetFiles(dir, "*.der")
+                    .Concat(Directory.GetFiles(dir, "*.cer"))
+                    .Concat(Directory.GetFiles(dir, "*.crt"))
+                    .Where(f =>
+                    {
+                        var n = Path.GetFileName(f).ToLowerInvariant();
+                        return !n.StartsWith("km") && !n.StartsWith("env") &&
+                               !n.Contains("_km.") && !n.Contains("_env.") &&
+                               !n.Contains("kmcert") && !n.Contains("envcert") &&
+                               !n.StartsWith("root") && !IsCaSystemFileName(n) && !n.StartsWith("crl");
+                    })
+                    .ToList();
 
-                foreach (var kp in stdPatterns)
+                bool isGenericStdCertName =
+                    lowerFileName.StartsWith("signcert.") ||
+                    lowerFileName.StartsWith("sigcert.") ||
+                    lowerFileName.StartsWith("user.") ||
+                    lowerFileName.StartsWith("kmcert.") ||
+                    lowerFileName.StartsWith("envcert.") ||
+                    lowerFileName.Equals("km.der") ||
+                    lowerFileName.Equals("km.cer") ||
+                    lowerFileName.Equals("env.der") ||
+                    lowerFileName.Equals("env.cer");
+
+                // 3. 표준 단일 인증서 폴더의 대표 개인키 패턴 검사
+                // 다중 인증서 혼재 폴더에서는 표준 대표 파일명(signCert/kmCert 등)이거나 단일 인증서인 경우에만 매칭해 교차 오매칭/배치 충돌 차단
+                if (siblingSignCerts.Count <= 1 || isGenericStdCertName)
                 {
-                    var match = allKeyFiles.FirstOrDefault(k =>
-                        string.Equals(Path.GetFileName(k), kp, StringComparison.OrdinalIgnoreCase));
-                    if (!string.IsNullOrEmpty(match)) return match;
+                    string[] stdPatterns = isKmCert
+                        ? new[] { "kmPri.key", "kmpri.key", "envPri.key", "envpri.key", "kmPri.pri" }
+                        : new[] { "signPri.key", "SignPri.key", "signpri.key", "sigPri.key", "SigPri.key", "sigpri.key", "user.key", "UserPri.key", "signPri.pri", "priv.key", "envPri.key" };
+
+                    foreach (var kp in stdPatterns)
+                    {
+                        var match = allKeyFiles.FirstOrDefault(k =>
+                            string.Equals(Path.GetFileName(k), kp, StringComparison.OrdinalIgnoreCase));
+                        if (!string.IsNullOrEmpty(match)) return match;
+                    }
                 }
 
                 // 4. 비표준 다중 파일 혼재 폴더 안전 폴백:
@@ -860,24 +1092,9 @@ namespace KCert.Core.Discovery
                     })
                     .ToList();
 
-                if (!isKmCert && nonKmKeys.Count > 0)
+                if (!isKmCert && nonKmKeys.Count > 0 && siblingSignCerts.Count <= 1)
                 {
-                    var siblingSignCerts = Directory.GetFiles(dir, "*.der")
-                        .Concat(Directory.GetFiles(dir, "*.cer"))
-                        .Where(f =>
-                        {
-                            var n = Path.GetFileName(f).ToLowerInvariant();
-                            return !n.StartsWith("km") && !n.StartsWith("env") &&
-                                   !n.Contains("_km.") && !n.Contains("_env.") &&
-                                   !n.Contains("kmcert") && !n.Contains("envcert") &&
-                                   !n.StartsWith("root") && !IsCaSystemFileName(n) && !n.StartsWith("crl");
-                        })
-                        .ToList();
-
-                    if (siblingSignCerts.Count <= 1)
-                    {
-                        return nonKmKeys[0];
-                    }
+                    return nonKmKeys[0];
                 }
             }
             catch

@@ -4,7 +4,12 @@ import {
   CertCategory,
   DiskDrive
 } from '../types';
-import { isNonStandardCertPath, isRareLocalLowGpkiPath, isClass1Certificate, isInstitutionalOrClass1 } from '../utils/certPathUtils';
+import {
+  isNonStandardForCertificate,
+  analyzeCertLocationMismatch,
+  isClass1Certificate,
+  isInstitutionalOrClass1,
+} from '../utils/certPathUtils';
 import { isCertificateExpired } from '../utils/certParser';
 import { isUsbCertificate as isUsbCertHelper } from '../utils/driveFilter';
 import { getDriveColorInfo } from '../utils/driveColors';
@@ -49,7 +54,7 @@ export function filterCertificatesByCriteria(
     if (categoryFilter === 'CLASS1' && !isClass1Certificate(cert)) return false;
     if (categoryFilter === 'EXPIRED' && !isCertificateExpired(cert)) return false;
     const isUsb = isUsbCertHelper(cert);
-    if (categoryFilter === 'NON_STANDARD' && !cert.isCustomPath && !isNonStandardCertPath(cert.sourceLocation, isUsb)) return false;
+    if (categoryFilter === 'NON_STANDARD' && !cert.isCustomPath && !isNonStandardForCertificate(cert)) return false;
     if (sourceFilter === 'LOCAL' && isUsb) return false;
     if (sourceFilter === 'REMOVABLE' && !isUsb) return false;
 
@@ -821,8 +826,8 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                 const isUsb = isUsbCertHelper(cert);
                 const driveLetter = getDriveLetter(cert);
                 const dColor = getDriveColorInfo(driveLetter);
-                const isRareGpki = isRareLocalLowGpkiPath(cert.sourceLocation);
-                const isNonStandard = isRareGpki || cert.isCustomPath || isNonStandardCertPath(cert.sourceLocation, isUsb);
+                const pathMismatch = analyzeCertLocationMismatch(cert);
+                const isNonStandard = Boolean(cert.isCustomPath) || !pathMismatch.isStandard;
                 const isClass1 = isClass1Certificate(cert);
                 const isInstitutional = isInstitutionalOrClass1(cert);
                 const issuerInfo = getAccurateIssuerInfo(cert.issuer, cert.caSignatureName, cert.subjectDn);
@@ -982,10 +987,10 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                                     ? 'var(--wpf-copied-row-secondary)'
                                     : 'var(--wpf-badge-expiring-text)',
                                 }}
-                                title={isRareGpki ? '실무 미사용 GPKI 예외 경로' : '일반 인증서 창 미인식 비표준 위치'}
+                                title={`${pathMismatch.issueTitle}: ${pathMismatch.reason}`}
                               >
                                 <AlertTriangle className="w-3 h-3 shrink-0" />
-                                <span>{isRareGpki ? '비권장 경로' : '비표준 위치'}</span>
+                                <span>{pathMismatch.badgeText}</span>
                               </span>
                             </>
                           )}
@@ -1290,8 +1295,8 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                   const isUsb = isUsbCertHelper(cert);
                   const driveLetter = getDriveLetter(cert);
                   const dColor = getDriveColorInfo(driveLetter);
-                  const isRareGpki = isRareLocalLowGpkiPath(cert.sourceLocation);
-                  const isNonStandard = isRareGpki || cert.isCustomPath || isNonStandardCertPath(cert.sourceLocation, isUsb);
+                  const pathMismatch = analyzeCertLocationMismatch(cert);
+                  const isNonStandard = Boolean(cert.isCustomPath) || !pathMismatch.isStandard;
                   const isClass1 = isClass1Certificate(cert);
                   const isInstitutional = isInstitutionalOrClass1(cert);
                   const issuerInfo = getAccurateIssuerInfo(cert.issuer, cert.caSignatureName, cert.subjectDn);
@@ -1436,10 +1441,10 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                                 borderColor: 'var(--wpf-badge-expiring-border)',
                                 color: 'var(--wpf-badge-expiring-text)',
                               }}
-                              title={isRareGpki ? '실무 미사용 GPKI 예외 경로' : '일반 인증서 창 미인식 비표준 위치'}
+                              title={`${pathMismatch.issueTitle}: ${pathMismatch.reason}`}
                             >
                               <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                              <span>{isRareGpki ? '비권장 경로' : '비표준 위치'}</span>
+                              <span>{pathMismatch.badgeText}</span>
                             </span>
                           )}
                           {isRecentlyCopied && (

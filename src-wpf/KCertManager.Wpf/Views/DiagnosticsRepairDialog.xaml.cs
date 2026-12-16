@@ -202,11 +202,13 @@ namespace KCertManager.Wpf.Views
                     continue;
                 }
 
-                string issueTitle = cert.IsRareLocalLowGpkiPath
-                    ? "GPKI 비권장 위치 (AppData\\LocalLow\\GPKI)"
-                    : (diag.Anomalies & CertAnomalyFlags.NestedFolderError) != 0
-                        ? "중첩 폴더 오류 (GPKI\\GPKI / NPKI\\NPKI)"
-                        : "비표준 보관 위치 (프로그램 미인식)";
+                string issueTitle = !string.IsNullOrWhiteSpace(cert.LocationIssueTitle)
+                    ? cert.LocationIssueTitle
+                    : cert.IsRareLocalLowGpkiPath
+                        ? "GPKI 비권장 위치 (AppData\\LocalLow\\GPKI)"
+                        : (diag.Anomalies & CertAnomalyFlags.NestedFolderError) != 0
+                            ? "중첩 폴더 오류 (GPKI\\GPKI / NPKI\\NPKI)"
+                            : "비표준 보관 위치 (프로그램 미인식)";
 
                 string issueDesc = diag.DetailedIssues != null && diag.DetailedIssues.Count > 0
                     ? string.Join(" ", diag.DetailedIssues)
@@ -313,9 +315,13 @@ namespace KCertManager.Wpf.Views
             string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string localLow = Path.Combine(userProfile, "AppData", "LocalLow");
 
-            bool isClass1 = cert.IsClass1Path ||
-                            (!string.IsNullOrWhiteSpace(cert.DirectoryPath) &&
-                             Regex.IsMatch(cert.DirectoryPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase));
+            bool isClass1 = cert.IsInstitutional
+                ? true
+                : (cert.IsExplicitPersonal
+                    ? false
+                    : (cert.IsClass1Path ||
+                       (!string.IsNullOrWhiteSpace(cert.DirectoryPath) &&
+                        Regex.IsMatch(cert.DirectoryPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase))));
             string classTier = isClass1 ? "class1" : "class2";
 
             string sub = !string.IsNullOrWhiteSpace(canonicalSubPath)
@@ -357,6 +363,7 @@ namespace KCertManager.Wpf.Views
             PanelCrypto.Visibility = tabIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
 
             BtnExecuteDuplicates.Visibility = tabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+            BtnDeleteMisplaced.Visibility = tabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
             BtnExecuteRepairs.Visibility = tabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
 
             var primary = TryFindResource("PrimaryButton") as Style;
@@ -371,7 +378,7 @@ namespace KCertManager.Wpf.Views
             TxtFooterHint.Text = tabIndex switch
             {
                 0 => "표준 원본은 자동 보존되며, 선택한 중복 사본은 휴지통으로 안전 격리됩니다.",
-                1 => "표준 위치로 안전 복사 후 기존 비표준 폴더를 선택적으로 휴지통 정리합니다.",
+                1 => "표준 위치로 안전 이동·복구하거나 불필요한 오배치 인증서를 휴지통으로 삭제할 수 있습니다.",
                 _ => $"2027.02 보안강도 상향 점검: 3072-bit+ {_cryptoCount3072}건 · 2048-bit {_cryptoCount2048}건 · 취약 {_cryptoCountWeak}건"
             };
         }
@@ -659,6 +666,80 @@ namespace KCertManager.Wpf.Views
                     this,
                     $"폴더 정위치 복구 처리 중 오류가 발생했습니다:\n{ex.Message}",
                     "복구 오류 안내",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private async void BtnDeleteMisplaced_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var targets = _repairCandidates.Where(r => r.IsChecked && r.Cert != null).ToList();
+                if (!targets.Any())
+                {
+                    MessageBox.Show(this, "휴지통으로 삭제할 인증서를 1개 이상 선택해 주세요.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                var confirm = MessageBox.Show(
+                    this,
+                    $"선택한 위치 오류·비표준 인증서 {targets.Count}건을 휴지통으로 삭제(격리)하시겠습니까?\n(휴지통에서 언제든 원래 위치로 복원할 수 있습니다.)",
+                    "위치 오류 인증서 삭제 확인",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (confirm != MessageBoxResult.Yes) return;
+
+                var batchResult = _backupService.MoveBatchToTrash(
+                    targets.Select(t => t.Cert),
+                    "위치 오류·비표준 폴더 인증서 삭제 정리");
+
+                if (batchResult.IsSuccess)
+                {
+                    int moved = batchResult.SucceededCount;
+                    HasMadeChanges = true;
+                    ActivityLogService.Instance.Log(
+                        LogCategory.DELETE,
+                        LogLevel.WARN,
+                        "위치 오류·비표준 인증서 휴지통 삭제",
+                        $"선택한 {moved}건 휴지통 안전 격리 보관",
+                        "Misplaced Scan",
+                        "Trash",
+                        moved);
+
+                    await _refreshCallback();
+                    RebuildDiagnostics();
+                    ShowFeedback($"🗑️ 위치 오류·비표준 인증서 {moved}건을 안전하게 휴지통으로 삭제(격리)했습니다.");
+                }
+                else
+                {
+                    var firstFail = batchResult.Failures.FirstOrDefault();
+                    string tip = firstFail != null && !string.IsNullOrWhiteSpace(firstFail.ActionTip)
+                        ? $"• {firstFail.ActionTip}"
+                        : "• 사용 중인 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.";
+
+                    ActivityLogService.Instance.Log(
+                        LogCategory.DELETE,
+                        LogLevel.ERROR,
+                        "위치 오류 인증서 삭제 실패" + (batchResult.RolledBack ? " (자동 롤백)" : ""),
+                        batchResult.Message,
+                        "Misplaced Scan",
+                        "Trash",
+                        batchResult.RequestedCount);
+
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        batchResult.Message,
+                        "인증서 삭제 오류 안내",
+                        tip,
+                        this);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    $"위치 오류 인증서 삭제 중 오류가 발생했습니다:\n{ex.Message}",
+                    "삭제 오류 안내",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }

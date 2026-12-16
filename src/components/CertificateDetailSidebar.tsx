@@ -13,14 +13,21 @@ import {
   UserCheck,
   Landmark,
   GraduationCap,
-  Building2
+  Building2,
+  AlertTriangle,
+  FolderSync,
+  Trash2,
 } from 'lucide-react';
 import { CertificateItem } from '../types';
 import { getDriveColorInfo } from '../utils/driveColors';
 import { isUsbCertificate } from '../utils/driveFilter';
-import { isNonStandardCertPath, isClass1Certificate, isInstitutionalOrClass1 } from '../utils/certPathUtils';
+import {
+  analyzeCertLocationMismatch,
+  isClass1Certificate,
+  isInstitutionalOrClass1,
+} from '../utils/certPathUtils';
 import { getAccurateIssuerInfo } from '../utils/issuerUtils';
-import { extractDriveLetterFromPathOrLabel } from '../utils/certDiagnostics';
+import { buildCanonicalCertPath, extractDriveLetterFromPathOrLabel } from '../utils/certDiagnostics';
 import { getCryptoPostureMeta } from '../utils/certParser';
 
 interface CertificateDetailSidebarProps {
@@ -30,6 +37,8 @@ interface CertificateDetailSidebarProps {
   onCopySingle: (cert: CertificateItem) => void;
   onOpenFullDetailModal: (cert: CertificateItem) => void;
   onNotifyCopy?: (message: string) => void;
+  onMoveToStandard?: (cert: CertificateItem) => void;
+  onDeleteSingle?: (cert: CertificateItem) => void;
 }
 
 export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> = ({
@@ -39,6 +48,8 @@ export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> =
   onCopySingle,
   onOpenFullDetailModal,
   onNotifyCopy,
+  onMoveToStandard,
+  onDeleteSingle,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
@@ -157,7 +168,9 @@ export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> =
               extractDriveLetterFromPathOrLabel(cert.sourceDrive) ||
               'C:';
             const dColor = getDriveColorInfo(driveLetter);
-            const isNonStandard = cert.isCustomPath || isNonStandardCertPath(cert.sourceLocation, isUsb);
+            const pathMismatch = analyzeCertLocationMismatch(cert);
+            const isNonStandard = Boolean(cert.isCustomPath) || !pathMismatch.isStandard;
+            const recommendedPathInfo = isNonStandard ? buildCanonicalCertPath(cert) : null;
             const isClass1 = isClass1Certificate(cert);
             const isInstitutional = isInstitutionalOrClass1(cert);
             const issuerInfo = getAccurateIssuerInfo(cert.issuer, cert.caSignatureName, cert.subjectDn);
@@ -522,12 +535,65 @@ export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> =
                       }}
                     >
                       {isNonStandard
-                        ? '⚠️ 비표준 위치 (PC 이동 권장)'
+                        ? pathMismatch.badgeText
                         : isClass1
                         ? '✓ 기관·특수목적용(class1) 표준 인증서 위치'
                         : '✓ 공식 표준 인증서 보관 위치'}
                     </span>
                   </div>
+
+                  {isNonStandard && (
+                    <div
+                      className="p-2.5 rounded-[6px] space-y-2 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--wpf-badge-expiring-bg)',
+                        border: '1px solid var(--wpf-badge-expiring-border)',
+                      }}
+                    >
+                      <div
+                        className="font-bold flex items-center gap-1.5"
+                        style={{ color: 'var(--wpf-badge-expiring-text)' }}
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{pathMismatch.issueTitle}</span>
+                      </div>
+                      <p className="leading-relaxed" style={{ color: 'var(--wpf-text-primary)' }}>
+                        {pathMismatch.reason}
+                      </p>
+                      {recommendedPathInfo && (
+                        <div>
+                          <div className="text-[10.5px] font-bold" style={{ color: 'var(--wpf-accent-green)' }}>
+                            권장 표준 폴더:
+                          </div>
+                          <div className="font-mono text-[10.5px] break-all mt-0.5" style={{ color: 'var(--wpf-accent-text)' }}>
+                            {recommendedPathInfo}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {onMoveToStandard && (
+                          <button
+                            type="button"
+                            onClick={() => onMoveToStandard(cert)}
+                            className="px-2.5 py-1 rounded-[4px] bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <FolderSync className="w-3 h-3" />
+                            <span>표준 폴더로 이동</span>
+                          </button>
+                        )}
+                        {onDeleteSingle && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteSingle(cert)}
+                            className="px-2.5 py-1 rounded-[4px] bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>삭제 (휴지통)</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <div className="text-[11px]" style={{ color: 'var(--wpf-text-secondary)' }}>

@@ -70,7 +70,12 @@ import {
 } from './utils/usbToPcService';
 import { isPcCertificate, isUsbCertificate, isSameDriveSelfCopy } from './utils/driveFilter';
 import { getStandardDirectoryPath } from './utils/backupService';
-import { isNonStandardCertPath, isClass1Certificate } from './utils/certPathUtils';
+import {
+  analyzeCertLocationMismatch,
+  isNonStandardForCertificate,
+  isClass1Certificate,
+  isExplicitPersonalCertificate,
+} from './utils/certPathUtils';
 import { isCertificateExpired } from './utils/certParser';
 import { getStoredActivityLogs, logActivity, clearAllActivityLogs, formatCurrentTimestamp } from './utils/activityLogger';
 import {
@@ -365,7 +370,7 @@ export default function App() {
   }, [availableDrives]);
 
   const nonStandardCount = useMemo(() => {
-    return certificates.filter(c => c.isCustomPath || isNonStandardCertPath(c.sourceLocation, isUsbCertificate(c))).length;
+    return certificates.filter(c => Boolean(c.isCustomPath) || isNonStandardForCertificate(c)).length;
   }, [certificates]);
 
   // Apply theme to document element
@@ -1025,6 +1030,7 @@ export default function App() {
           ? `${drivePrefix} (이동식 USB)`
           : `${drivePrefix} (로컬 디스크)`;
 
+      const movedTargetCert = { ...cand.cert, sourceLocation: cand.canonicalPath };
       repairedItems.push({
         ...cand.cert,
         id: `repaired-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1033,7 +1039,9 @@ export default function App() {
         isRemovableMedia: targetIsRemovable,
         isCustomPath: false,
         isCustomAdded: true,
-        isClass1: isClass1Certificate({ ...cand.cert, sourceLocation: cand.canonicalPath }),
+        isInstitutional: Boolean(cand.cert.isInstitutional),
+        isExplicitPersonal: isExplicitPersonalCertificate(movedTargetCert) && !cand.cert.isInstitutional,
+        isClass1: isClass1Certificate(movedTargetCert),
         files: {
           ...cand.cert.files,
           sha256: cand.cert.files?.sha256 || 'SHA256-REPAIR-VERIFIED',
@@ -1118,6 +1126,43 @@ export default function App() {
     triggerCopiedHighlight(repairedItems.map(r => r.id));
     showToast(
       `✅ 비표준 인증서 ${candidates.length}건 정위치 복구 완료${trashSourceAfterCopy ? ' (원본 휴지통 이동됨)' : ''} · SHA-256 검증 성공`
+    );
+  };
+
+  const handleMoveSingleCertToStandard = (cert: CertificateItem) => {
+    const analyzed = analyzePathRepairs([cert]);
+    if (analyzed.length > 0) {
+      handleRepairFolders(analyzed, true);
+      return;
+    }
+    const canonicalPath = buildCanonicalCertPath(cert);
+    const mismatch = analyzeCertLocationMismatch(cert);
+    const targetDrive =
+      extractDriveLetterFromPathOrLabel(canonicalPath) ||
+      extractDriveLetterFromPathOrLabel(cert.sourceDrive) ||
+      (cert.isRemovableMedia ? 'E:' : 'C:');
+    handleRepairFolders(
+      [
+        {
+          cert,
+          issueType: mismatch.issueType || 'NON_STANDARD_PC',
+          issueTitle: mismatch.issueTitle || '표준 경로로 안전 이동',
+          issueDescription:
+            mismatch.reason || '인증서 체계와 용도에 맞는 표준 폴더로 이동합니다.',
+          sourcePath: cert.sourceLocation,
+          canonicalPath,
+          targetDrive,
+        },
+      ],
+      true
+    );
+  };
+
+  const handleDeleteMisplacedCerts = (certsToDelete: CertificateItem[]) => {
+    if (!certsToDelete || certsToDelete.length === 0) return;
+    handleDeleteCertificates(
+      certsToDelete.map(c => c.id),
+      '위치 오류·비표준 폴더 인증서 삭제 정리'
     );
   };
 
@@ -2373,6 +2418,8 @@ export default function App() {
                   onCopySingle={handleQuickBackupSingle}
                   onOpenFullDetailModal={(cert) => setSelectedCertForDetail(cert)}
                   onNotifyCopy={(msg) => showToast(msg)}
+                  onMoveToStandard={handleMoveSingleCertToStandard}
+                  onDeleteSingle={handleRequestDeleteSingle}
                 />
               </>
             )}
@@ -2712,6 +2759,7 @@ export default function App() {
         certificates={certificates}
         onMoveDuplicatesToTrash={handleMoveDuplicatesToTrash}
         onRepairFolders={handleRepairFolders}
+        onDeleteMisplacedCerts={handleDeleteMisplacedCerts}
       />
 
       {/* 작업 완료 안내 전용 팝업창 모달 (Operation Complete Modal) */}
