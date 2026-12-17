@@ -10,7 +10,7 @@
 
 ### 1.1 기본 정보
 - **어셈블리 명칭**: `KCert.Core.dll`
-- **버전**: `v2.5.0` (SemVer 2.0.0 준수)
+- **버전**: `v2.6.0` (SemVer 2.0.0 준수)
 - **대상 프레임워크**: `.NET 10.0` (`net10.0-windows`) 및 `.NET 8.0` (`net8.0-windows`) 멀티 타깃 자동 감지 빌드
 - **네임스페이스**: `KCert.Core.*` (`Parser`, `Discovery`, `Diagnostics`, `Vault`, `HardwareGuard`, `Common`)
 - **저작권 및 개발자**: AhBiYout (CISNet: [http://www.cisnet.co.kr/](http://www.cisnet.co.kr/), 블로그: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/))
@@ -118,9 +118,15 @@ EncryptedPrivateKeyInfo ::= SEQUENCE {
 - **2단계 (Deep-Pass, 백그라운드 점진적 스캔)**:
   - 사용자 홈 디렉터리 전체, 구버전 잔여 경로, 보조 드라이브(D:\, E:\)를 백그라운드 태스크로 탐색하며 발견 즉시 스레드 세이프 이벤트로 UI에 스트리밍 병합.
 
-#### 2) 지능형 자동 복구(Auto-Repair) 닥터 (`CertIntegrityDoctor.cs`) & 중복 탐지 (`KCertAntiDuplicationEngine.cs`)
-- 사용자가 폴더를 통째로 복사하면서 발생하는 중첩 폴더 오류(`.../GPKI/GPKI/...`, `.../NPKI/NPKI/...`) 및 체계/등급 위치 오류(`CertAnomalyFlags.PathMismatch`)를 감지.
-- 소유자 DN, 발급기관 정책 OID(`IsInstitutional` ➔ `class1`, `IsExplicitPersonal` ➔ `class2`)를 조합하여 표준 계층 경로(`NPKI/{Issuer}/USER/cn=...` 또는 `GPKI/Certificate/class1|class2/...`)를 자동 생성하고 1클릭으로 정규화 복구 (`Diagnose(folderPath, specificDerPath)`를 통한 다중 `class1` 폴더 내 특정 인증서 정밀 진단 및 원본=대상 동일 폴더/파일 자기덮어쓰기 `IOException` 방지 가드 내장).
+- **안전 휴지통 (`SafetyTrashManager`)**: 단일 트랜잭션 `.kcert_staging` 격리·SHA-256 체크섬 검증·원자적 매니페스트 커밋, 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원·롤백, 비표준 사용자 정의 폴더 복원 허용(`IsSafeCustomCertificateFile`) 지원.
+
+#### 2) 지능형 4단계 비표준 폴더 자동 복구 (`CertIntegrityDoctor.cs`) & 중복 탐지 (`KCertAntiDuplicationEngine.cs`)
+- 사용자가 폴더를 통째로 복사하면서 발생하는 중첩 폴더 오류(`.../GPKI/GPKI/...`, `.../NPKI/NPKI/...`) 및 체계/등급 위치 오류(`CertAnomalyFlags.PathMismatch`)를 감지하고 CA/Root 시스템 인증서(`IsSystemCa`)는 자동 이동 대상에서 안전 제외.
+- **4단계 원자적 자동 수정 파이프라인 (`RepairToStandardHierarchy`, `InspectDestinationConflicts`, `IsTierAmbiguousForSystem`, `TryRollbackRepairTransaction`)**:
+  1. 소유자 DN, 발급기관 정책 OID(`IsInstitutional` ➔ `class1`, `IsExplicitPersonal` ➔ `class2`)와 동적 `IsTierAmbiguousForSystem` 판별을 통해 표준 계층 경로(`NPKI/{Issuer}/USER/cn=...` 또는 `GPKI/Certificate/class1|class2/...`)를 생성하며, `Unknown` 또는 모호 `GPKI`/`EPKI` 등급은 사용자 확인 후 진행.
+  2. 동일 파일 충돌 시 SHA-256 바이트 대조로 동일 본을 건너뛰거나 기존 대상 파일을 `ConflictBackups`에 백업한 뒤 `.kcert_repair_staging`에서 안전 병합 교체.
+  3. 표준 경로 생성 파일 무결성 검증 및 오류 시 자동 롤백(`TryRollbackRepairTransaction`).
+  4. 검증 완료 후 기존 비표준 폴더 원본을 `SafetyTrashManager` 안전 휴지통(`IsolatedFileSet`)으로 격리 이동(자기덮어쓰기 `IOException` 방지 가드 및 `PreviewCanonicalSubPath` 공통 `FindPrimaryDerFile` 매칭 적용).
 - `KCertAntiDuplicationEngine`은 PC 로컬 표준 경로를 USB 사본보다 우선(`PrimaryInstance` 점수화) 보존하며, `DerSha256` 해시가 비어 있는 경우에도 `SerialNumber|Issuer|CommonName` 폴백 키로 중복 그룹을 누락 없이 분석.
 
 ---

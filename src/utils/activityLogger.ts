@@ -1,4 +1,4 @@
-import { AppLogItem, AppLogCategory, AppLogLevel, SecureDeletionEvidenceItem } from '../types';
+import { AppLogItem, AppLogCategory, AppLogLevel, SecureDeletionEvidenceItem, PathRepairAuditEvidenceItem } from '../types';
 
 const STORAGE_KEY = 'kcert_activity_logs';
 const MAX_LOGS = 250;
@@ -105,6 +105,7 @@ export function logActivity(entry: {
   target?: string;
   count?: number;
   deletionEvidence?: SecureDeletionEvidenceItem[];
+  repairEvidence?: PathRepairAuditEvidenceItem[];
 }): AppLogItem {
   const newLog: AppLogItem = {
     id: `log-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
@@ -116,7 +117,8 @@ export function logActivity(entry: {
     source: entry.source,
     target: entry.target,
     count: entry.count,
-    deletionEvidence: entry.deletionEvidence
+    deletionEvidence: entry.deletionEvidence,
+    repairEvidence: entry.repairEvidence
   };
 
   try {
@@ -142,11 +144,9 @@ export function clearAllActivityLogs(): void {
 }
 
 /**
- * Export logs as a readable .log text file
+ * Format activity logs including repairEvidence and deletionEvidence into a readable audit log text report
  */
-export function exportActivityLogsAsFile(logs: AppLogItem[]): void {
-  const now = new Date();
-  const dateStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+export function formatActivityLogsText(logs: AppLogItem[], now: Date = new Date()): string {
   const header = [
     '================================================================================',
     ' K-인증서 매니저 (K-Certificate Manager) - 앱 작업 및 보안 감사 로그 (Audit Log)',
@@ -169,6 +169,25 @@ export function exportActivityLogsAsFile(logs: AppLogItem[]): void {
     if (log.target) parts.push(`    대상(Target): ${log.target}`);
     if (log.count !== undefined) parts.push(`    처리 건수: ${log.count}건`);
 
+    if (Array.isArray(log.repairEvidence) && log.repairEvidence.length > 0) {
+      parts.push(`    [🛠️ OID 판별 및 비표준 경로 복구 증적 (${log.repairEvidence.length}건)]`);
+      log.repairEvidence.forEach((ev, idx) => {
+        if (!ev) return;
+        const filesText = Array.isArray(ev.plannedFiles) ? ev.plannedFiles.join(', ') : '';
+        const oidsText = Array.isArray(ev.detectedOids) && ev.detectedOids.length > 0 ? ev.detectedOids.join(', ') : '없음';
+        parts.push(`      (${idx + 1}) [${ev.traceId}] 인증서명: ${ev.certName || ''} [체계: ${ev.category || ''} | 이슈: ${ev.issueType || ''}]`);
+        parts.push(`          - OID 판별 단계: ${ev.oidDetectionStage || ''}${ev.matchedPolicyOid ? ` (정책OID: ${ev.matchedPolicyOid})` : ''} | 추출OID: [${oidsText}]`);
+        parts.push(`          - 판별 검증 요약: ${ev.oidVerificationLog || ''}`);
+        parts.push(`          - 경로 변경: ${ev.sourcePath || ''} ➔ ${ev.canonicalPath || ''}`);
+        parts.push(`          - 처리 파일: ${filesText} | 충돌 처리: ${ev.conflictStatus || 'NONE'} | 원본 격리: ${ev.quarantinedSource ? '휴지통 이동' : '원본 보존'}`);
+        if (ev.appliedSystemOverride || ev.appliedTierOverride) {
+          parts.push(`          - 사용자 수동 지정: 체계=${ev.appliedSystemOverride || '자동'}, 등급=${ev.appliedTierOverride || '자동'}`);
+        }
+        if (ev.sha256) parts.push(`          - SHA-256 해시값: ${ev.sha256}`);
+        if (ev.subjectDn) parts.push(`          - SubjectDN: ${ev.subjectDn}`);
+      });
+    }
+
     if (Array.isArray(log.deletionEvidence) && log.deletionEvidence.length > 0) {
       parts.push(`    [🛡️ 보안 영구 삭제 증적 기록 (${log.deletionEvidence.length}건)]`);
       log.deletionEvidence.forEach((ev, idx) => {
@@ -187,7 +206,16 @@ export function exportActivityLogsAsFile(logs: AppLogItem[]): void {
     return parts.join('\n');
   });
 
-  const content = header + lines.join('\n\n') + '\n\n--- [END OF LOG] ---\n';
+  return header + lines.join('\n\n') + '\n\n--- [END OF LOG] ---\n';
+}
+
+/**
+ * Export logs as a readable .log text file
+ */
+export function exportActivityLogsAsFile(logs: AppLogItem[]): void {
+  const now = new Date();
+  const dateStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const content = formatActivityLogsText(logs, now);
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

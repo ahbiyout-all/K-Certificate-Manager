@@ -16,7 +16,8 @@ import {
   FileKey,
   Shield,
   FileCheck,
-  FolderOpen
+  FolderOpen,
+  Calendar
 } from 'lucide-react';
 import { TrashItem, RestoredTrashItem } from '../types';
 import { 
@@ -25,6 +26,83 @@ import {
   VaultSecurityDiagnostics 
 } from '../utils/protectedVaultStorage';
 import { APP_VERSION } from '../version';
+
+type TrashDatePreset = 'ALL' | 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'CUSTOM';
+
+function toLocalYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getPresetDateRange(preset: TrashDatePreset): { start: string; end: string } {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayStr = toLocalYmd(today);
+
+  if (preset === 'TODAY') {
+    return { start: todayStr, end: todayStr };
+  }
+  if (preset === 'LAST_7_DAYS') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 6);
+    return { start: toLocalYmd(start), end: todayStr };
+  }
+  if (preset === 'LAST_30_DAYS') {
+    const start = new Date(today);
+    start.setDate(start.getDate() - 29);
+    return { start: toLocalYmd(start), end: todayStr };
+  }
+  if (preset === 'THIS_MONTH') {
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    return { start: toLocalYmd(start), end: todayStr };
+  }
+  return { start: '', end: '' };
+}
+
+function parseFlexibleDateToYmd(raw?: string): string | null {
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const isoDate = new Date(s);
+    if (!Number.isNaN(isoDate.getTime())) {
+      return toLocalYmd(isoDate);
+    }
+  }
+
+  const ymdMatch = s.match(/^(\d{4})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})/);
+  if (ymdMatch) {
+    const y = ymdMatch[1];
+    const m = ymdMatch[2].padStart(2, '0');
+    const d = ymdMatch[3].padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  const fallback = new Date(s);
+  if (!Number.isNaN(fallback.getTime())) {
+    return toLocalYmd(fallback);
+  }
+  return null;
+}
+
+function matchesDateRange(rawDate: string | undefined, startDate: string, endDate: string): boolean {
+  if (!startDate && !endDate) return true;
+  const itemYmd = parseFlexibleDateToYmd(rawDate);
+  if (!itemYmd) return false;
+
+  let minDate = startDate;
+  let maxDate = endDate;
+  if (minDate && maxDate && minDate > maxDate) {
+    [minDate, maxDate] = [maxDate, minDate];
+  }
+
+  if (minDate && itemYmd < minDate) return false;
+  if (maxDate && itemYmd > maxDate) return false;
+  return true;
+}
 
 interface TrashModalProps {
   isOpen: boolean;
@@ -57,24 +135,64 @@ export const TrashModal: React.FC<TrashModalProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'NPKI' | 'GPKI' | 'EPKI'>('ALL');
+  const [datePreset, setDatePreset] = useState<TrashDatePreset>('ALL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
   const [selectedProofItem, setSelectedProofItem] = useState<RestoredTrashItem | null>(null);
   const [showSelfTestModal, setShowSelfTestModal] = useState(false);
   const [diagnostics, setDiagnostics] = useState<VaultSecurityDiagnostics | null>(null);
   const [isLoadingDiagnostics, setIsLoadingDiagnostics] = useState(false);
 
+  const hasDateFilter = Boolean(datePreset !== 'ALL' || startDate || endDate);
+
+  const handleDatePresetChange = (preset: TrashDatePreset) => {
+    setDatePreset(preset);
+    if (preset === 'CUSTOM') {
+      if (!startDate && !endDate) {
+        const today = toLocalYmd(new Date());
+        setStartDate(today);
+        setEndDate(today);
+      }
+      return;
+    }
+    const range = getPresetDateRange(preset);
+    setStartDate(range.start);
+    setEndDate(range.end);
+  };
+
+  const handleStartDateChange = (val: string) => {
+    setStartDate(val);
+    setDatePreset(val || endDate ? 'CUSTOM' : 'ALL');
+  };
+
+  const handleEndDateChange = (val: string) => {
+    setEndDate(val);
+    setDatePreset(startDate || val ? 'CUSTOM' : 'ALL');
+  };
+
+  const handleResetDateFilter = () => {
+    setDatePreset('ALL');
+    setStartDate('');
+    setEndDate('');
+  };
+
   // Sync selectedIds when trashItems change
   useEffect(() => {
     setSelectedIds(prev => prev.filter(id => trashItems.some(item => item.id === id)));
   }, [trashItems]);
 
-  // Reset transient sub-dialogs and search query when modal closes
+  // Reset transient sub-dialogs and search/date filters when modal closes
   useEffect(() => {
     if (!isOpen) {
       setShowEmptyConfirm(false);
       setSelectedProofItem(null);
       setShowSelfTestModal(false);
       setSearchQuery('');
+      setCategoryFilter('ALL');
+      setDatePreset('ALL');
+      setStartDate('');
+      setEndDate('');
     }
   }, [isOpen]);
 
@@ -94,19 +212,38 @@ export const TrashModal: React.FC<TrashModalProps> = ({
   };
 
   const filteredTrashItems = useMemo(() => {
-    if (!searchQuery.trim()) return trashItems;
-    const q = searchQuery.toLowerCase();
-    return trashItems.filter(item => {
-      const nameMatch = (item.cert?.name || (item as any).certCommonName || '').toLowerCase().includes(q);
-      const issuerMatch = (item.cert?.issuer || (item as any).issuer || '').toLowerCase().includes(q);
-      const reasonMatch = (item.deleteReason || '').toLowerCase().includes(q);
-      const orgMatch = ((item.cert?.departmentOrOrg) || '').toLowerCase().includes(q);
-      return nameMatch || issuerMatch || reasonMatch || orgMatch;
-    });
-  }, [trashItems, searchQuery]);
+    let result = trashItems;
+
+    if (startDate || endDate) {
+      result = result.filter(item => matchesDateRange(item.deletedAt, startDate, endDate));
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(item => {
+        const nameMatch = (item.cert?.name || (item as any).certCommonName || '').toLowerCase().includes(q);
+        const issuerMatch = (item.cert?.issuer || (item as any).issuer || '').toLowerCase().includes(q);
+        const reasonMatch = (item.deleteReason || '').toLowerCase().includes(q);
+        const orgMatch = ((item.cert?.departmentOrOrg) || '').toLowerCase().includes(q);
+        const locMatch = (item.cert?.sourceLocation || (item as any).originalDirectoryPath || '').toLowerCase().includes(q);
+        return nameMatch || issuerMatch || reasonMatch || orgMatch || locMatch;
+      });
+    }
+
+    return result;
+  }, [trashItems, searchQuery, startDate, endDate]);
+
+  useEffect(() => {
+    const visibleSet = new Set(filteredTrashItems.map(item => item.id));
+    setSelectedIds(prev => prev.filter(id => visibleSet.has(id)));
+  }, [filteredTrashItems]);
 
   const filteredRestoredItems = useMemo(() => {
     let result = restoredTrashItems;
+
+    if (startDate || endDate) {
+      result = result.filter(item => matchesDateRange(item.restoredAt, startDate, endDate));
+    }
 
     // Filter by Category
     if (categoryFilter !== 'ALL') {
@@ -129,7 +266,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
     }
 
     return result;
-  }, [restoredTrashItems, categoryFilter, searchQuery]);
+  }, [restoredTrashItems, categoryFilter, searchQuery, startDate, endDate]);
 
   if (!isOpen) return null;
 
@@ -326,6 +463,77 @@ export const TrashModal: React.FC<TrashModalProps> = ({
             </div>
           </div>
 
+          {/* Date Filter Bar (Applies to both Deleted & Restored tabs) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 font-bold text-slate-700 mr-0.5">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <span>{activeTab === 'deleted' ? '삭제 날짜:' : '복원 날짜:'}</span>
+              </span>
+              {(
+                [
+                  { key: 'ALL', label: '전체' },
+                  { key: 'TODAY', label: '오늘' },
+                  { key: 'LAST_7_DAYS', label: '최근 7일' },
+                  { key: 'LAST_30_DAYS', label: '최근 30일' },
+                  { key: 'THIS_MONTH', label: '이번 달' },
+                ] as { key: TrashDatePreset; label: string }[]
+              ).map(opt => {
+                const isActive = datePreset === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleDatePresetChange(opt.key)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold border cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+
+              <div className="flex items-center gap-1 ml-1">
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={e => handleStartDateChange(e.target.value)}
+                  aria-label="시작 날짜"
+                  className="px-2 py-1 text-[11px] font-mono bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                <span className="text-slate-400 font-bold">~</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={e => handleEndDateChange(e.target.value)}
+                  aria-label="종료 날짜"
+                  className="px-2 py-1 text-[11px] font-mono bg-white border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+
+              {hasDateFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetDateFilter}
+                  className="px-2 py-1 rounded-md text-[11px] font-bold bg-slate-200/80 hover:bg-slate-300 text-slate-700 cursor-pointer transition-colors"
+                >
+                  날짜 초기화
+                </button>
+              )}
+            </div>
+
+            {(hasDateFilter || searchQuery.trim() || (activeTab === 'restored' && categoryFilter !== 'ALL')) && (
+              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                {activeTab === 'deleted'
+                  ? `필터 결과: ${filteredTrashItems.length} / ${trashItems.length}건`
+                  : `필터 결과: ${filteredRestoredItems.length} / ${restoredTrashItems.length}건`}
+              </span>
+            )}
+          </div>
+
           {/* Real-time Vault Security & Integrity Inspector Banner (Active on Restored Tab) */}
           {activeTab === 'restored' && (
             <div className="p-2.5 bg-slate-900 text-slate-200 rounded-xl border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -364,13 +572,16 @@ export const TrashModal: React.FC<TrashModalProps> = ({
             ) : filteredTrashItems.length === 0 ? (
               <div className="py-16 text-center text-slate-400 text-xs space-y-2">
                 <Archive className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p>검색 조건과 일치하는 휴지통 항목이 없습니다.</p>
+                <p>검색 또는 날짜 조건과 일치하는 휴지통 항목이 없습니다.</p>
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    handleResetDateFilter();
+                  }}
                   className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold cursor-pointer"
                 >
-                  검색어 초기화
+                  필터/검색 초기화
                 </button>
               </div>
             ) : (
@@ -392,6 +603,12 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                         <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-700 font-semibold rounded border border-slate-200">
                           {item.cert?.category || (item as any).category || 'NPKI'}
                         </span>
+                        {item.deletedAt && (
+                          <span className="text-[10px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 font-mono inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-slate-400" />
+                            <span>{item.deletedAt}</span>
+                          </span>
+                        )}
                         <span className="text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                           사유: {item.deleteReason}
                         </span>
@@ -419,12 +636,13 @@ export const TrashModal: React.FC<TrashModalProps> = ({
             ) : filteredRestoredItems.length === 0 ? (
               <div className="py-16 text-center text-slate-400 text-xs space-y-2">
                 <Shield className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p>검색 또는 분류 필터와 일치하는 복원 기록이 없습니다.</p>
+                <p>검색, 분류 또는 날짜 필터와 일치하는 복원 기록이 없습니다.</p>
                 <button
                   type="button"
                   onClick={() => {
                     setSearchQuery('');
                     setCategoryFilter('ALL');
+                    handleResetDateFilter();
                   }}
                   className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold cursor-pointer"
                 >

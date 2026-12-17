@@ -18,6 +18,7 @@ import {
   RestoredTrashItem,
   AppLogItem,
   SecureDeletionEvidenceItem,
+  PathRepairAuditEvidenceItem,
   AppTheme
 } from './types';
 import { loadProtectedRestoredItems, saveProtectedRestoredItems } from './utils/protectedVaultStorage';
@@ -56,6 +57,8 @@ import {
   analyzeCryptoSecurity,
   buildCanonicalCertPath,
   extractDriveLetterFromPathOrLabel,
+  inspectWebDestinationConflict,
+  isIdenticalCertPair,
   PathRepairCandidate,
   prepareSafeUsbEject,
 } from './utils/certDiagnostics';
@@ -79,8 +82,10 @@ import {
 import { isCertificateExpired } from './utils/certParser';
 import { getStoredActivityLogs, logActivity, clearAllActivityLogs, formatCurrentTimestamp } from './utils/activityLogger';
 import {
+  createRepairTraceId,
   ENGINE_DEBUG_CHANGED_EVENT,
   getEngineDebugEnabled,
+  recordOidVerificationLog,
   setEngineDebugEnabled,
 } from './utils/engineDebug';
 import { 
@@ -318,6 +323,7 @@ export default function App() {
 
   const [selectedCertForDetail, setSelectedCertForDetail] = useState<CertificateItem | null>(null);
   const [isDiagnosticsModalOpen, setIsDiagnosticsModalOpen] = useState(false);
+  const [diagnosticsInitialTab, setDiagnosticsInitialTab] = useState<'duplicates' | 'repairs' | 'crypto'>('duplicates');
   const [ejectedDriveIds, setEjectedDriveIds] = useState<string[]>([]);
   const [lastScanTime, setLastScanTime] = useState('오늘 14:02');
   const [recentlyCopiedIds, setRecentlyCopiedIds] = useState<string[]>([]);
@@ -1003,19 +1009,66 @@ export default function App() {
   ) => {
     if (!candidates || candidates.length === 0) return;
 
+    const normalizeLoc = (p?: string) =>
+      (p || '').replace(/\//g, '\\').replace(/\\+$/, '').trim().toUpperCase();
+
     const repairedItems: CertificateItem[] = [];
     const oldIdsToTrash: string[] = [];
-    const repairedTargetUppers = new Set<string>();
+    const trashedSourceCerts: CertificateItem[] = [];
+    const displacedTargetIds = new Set<string>();
+    const displacedBackupCerts: CertificateItem[] = [];
+    const processedBatchCerts = new Map<string, CertificateItem>();
+    const replacedTargetUppers = new Set<string>();
+    const skippedSurvivorBySourceId = new Map<string, CertificateItem>();
+    let identicalSkippedCount = 0;
+    let conflictBackupCount = 0;
 
     for (const cand of candidates) {
-      const targetUpper = cand.canonicalPath.trim().toUpperCase();
-      if (repairedTargetUppers.has(targetUpper)) {
+      const targetUpper = normalizeLoc(cand.canonicalPath);
+      const prevBatchItem = processedBatchCerts.get(targetUpper);
+      if (prevBatchItem) {
+        if (isIdenticalCertPair(cand.cert, prevBatchItem)) {
+          identicalSkippedCount++;
+          skippedSurvivorBySourceId.set(cand.cert.id, prevBatchItem);
+          if (trashSourceAfterCopy) {
+            oldIdsToTrash.push(cand.cert.id);
+            trashedSourceCerts.push(cand.cert);
+          }
+          continue;
+        }
+        // Different cert in same batch targeting same path -> move prior staged item to conflict backup
+        const prevIdx = repairedItems.findIndex(r => r.id === prevBatchItem.id);
+        if (prevIdx >= 0) {
+          const [displacedBatchItem] = repairedItems.splice(prevIdx, 1);
+          displacedBackupCerts.push(displacedBatchItem);
+          conflictBackupCount++;
+        }
+      }
+
+      const existingAtTarget = certificates.find(
+        c => c.id !== cand.cert.id && normalizeLoc(c.sourceLocation) === targetUpper
+      );
+
+      if (!prevBatchItem && existingAtTarget && isIdenticalCertPair(cand.cert, existingAtTarget)) {
+        // Identical cert already at standard target -> skip redundant copy without overwriting or deleting survivor
+        identicalSkippedCount++;
+        processedBatchCerts.set(targetUpper, existingAtTarget);
+        skippedSurvivorBySourceId.set(cand.cert.id, existingAtTarget);
         if (trashSourceAfterCopy) {
           oldIdsToTrash.push(cand.cert.id);
+          trashedSourceCerts.push(cand.cert);
         }
         continue;
       }
-      repairedTargetUppers.add(targetUpper);
+
+      if (existingAtTarget && !displacedTargetIds.has(existingAtTarget.id)) {
+        // Different cert occupies the canonical target -> safely quarantine displaced target as conflict backup
+        conflictBackupCount++;
+        displacedTargetIds.add(existingAtTarget.id);
+        displacedBackupCerts.push(existingAtTarget);
+      }
+
+      replacedTargetUppers.add(targetUpper);
 
       const drivePrefix = (cand.targetDrive || 'C:').replace(/[\\/\s]+$/, '').toUpperCase();
       const matchedDrive = availableDrives.find(
@@ -1030,29 +1083,60 @@ export default function App() {
           ? `${drivePrefix} (이동식 USB)`
           : `${drivePrefix} (로컬 디스크)`;
 
-      const movedTargetCert = { ...cand.cert, sourceLocation: cand.canonicalPath };
-      repairedItems.push({
+      const effectiveCategory =
+        cand.appliedSystemOverride && cand.appliedSystemOverride !== 'UNKNOWN'
+          ? cand.appliedSystemOverride
+          : cand.cert.category;
+
+      const overrideInst =
+        cand.appliedTierOverride === 'class1'
+          ? true
+          : cand.appliedTierOverride === 'class2'
+            ? false
+            : Boolean(cand.cert.isInstitutional);
+
+      const movedTargetCert = {
+        ...cand.cert,
+        category: effectiveCategory,
+        sourceLocation: cand.canonicalPath,
+        isInstitutional: overrideInst,
+      };
+
+      const newRepairedItem: CertificateItem = {
         ...cand.cert,
         id: `repaired-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        category: effectiveCategory,
         sourceLocation: cand.canonicalPath,
         sourceDrive: driveLabel,
         isRemovableMedia: targetIsRemovable,
         isCustomPath: false,
         isCustomAdded: true,
-        isInstitutional: Boolean(cand.cert.isInstitutional),
-        isExplicitPersonal: isExplicitPersonalCertificate(movedTargetCert) && !cand.cert.isInstitutional,
-        isClass1: isClass1Certificate(movedTargetCert),
+        isInstitutional: overrideInst,
+        isExplicitPersonal:
+          cand.appliedTierOverride === 'class2'
+            ? true
+            : cand.appliedTierOverride === 'class1'
+              ? false
+              : isExplicitPersonalCertificate(movedTargetCert) && !overrideInst,
+        isClass1:
+          cand.appliedTierOverride === 'class1'
+            ? true
+            : cand.appliedTierOverride === 'class2'
+              ? false
+              : isClass1Certificate(movedTargetCert),
         files: {
           ...cand.cert.files,
           sha256: cand.cert.files?.sha256 || 'SHA256-REPAIR-VERIFIED',
         },
-      });
+      };
+      repairedItems.push(newRepairedItem);
+      processedBatchCerts.set(targetUpper, newRepairedItem);
       if (trashSourceAfterCopy) {
         oldIdsToTrash.push(cand.cert.id);
+        trashedSourceCerts.push(cand.cert);
       }
     }
 
-    const sourceCerts = candidates.map(c => c.cert);
     const nowStr = new Date().toLocaleString('ko-KR', {
       year: 'numeric',
       month: '2-digit',
@@ -1061,86 +1145,226 @@ export default function App() {
       minute: '2-digit',
     });
 
-    if (trashSourceAfterCopy && oldIdsToTrash.length > 0) {
-      const oldSet = new Set(oldIdsToTrash);
-      const trashedCertIds = new Set(sourceCerts.map(c => c.id));
-      const trashEntries: TrashItem[] = sourceCerts.map(cert => ({
-        id: `trash-repair-${Date.now()}-${cert.id}`,
+    const newTrashEntries: TrashItem[] = [];
+    for (const displaced of displacedBackupCerts) {
+      newTrashEntries.push({
+        id: `trash-conflict-${Date.now()}-${displaced.id}`,
         deletedAt: nowStr,
-        deleteReason: '비표준 위치 정위치(표준 경로) 복구 후 원본 안전 휴지통 이동',
-        cert,
-      }));
-      setTrashItems(prev => [
-        ...trashEntries,
-        ...prev.filter(t => !trashedCertIds.has(t.cert.id)),
-      ]);
-      updateCertificates(prev => {
-        const remaining = prev.filter(
-          c =>
-            !oldSet.has(c.id) &&
-            !repairedTargetUppers.has((c.sourceLocation || '').trim().toUpperCase())
-        );
-        return [...repairedItems, ...remaining];
+        deleteReason: '표준 위치 자동 수정 충돌 백업(안전 병합)',
+        cert: displaced,
       });
+    }
+    if (trashSourceAfterCopy && trashedSourceCerts.length > 0) {
+      for (const cert of trashedSourceCerts) {
+        newTrashEntries.push({
+          id: `trash-repair-${Date.now()}-${cert.id}`,
+          deletedAt: nowStr,
+          deleteReason: '비표준 위치 정위치(표준 경로) 복구 후 원본 안전 휴지통 이동',
+          cert,
+        });
+      }
+    }
+
+    if (newTrashEntries.length > 0) {
+      const archivedIds = new Set(newTrashEntries.map(t => t.cert.id));
+      setTrashItems(prev => [
+        ...newTrashEntries,
+        ...prev.filter(t => !archivedIds.has(t.cert.id)),
+      ]);
+    }
+
+    const oldSet = new Set(oldIdsToTrash);
+    updateCertificates(prev => {
+      const remaining = prev.filter(
+        c =>
+          (!trashSourceAfterCopy || !oldSet.has(c.id)) &&
+          !displacedTargetIds.has(c.id) &&
+          !replacedTargetUppers.has(normalizeLoc(c.sourceLocation))
+      );
+      return [...repairedItems, ...remaining];
+    });
+
+    if (trashSourceAfterCopy && oldSet.size > 0) {
       setSelectedIds(prev => prev.filter(id => !oldSet.has(id)));
       if (inspectedCert && oldSet.has(inspectedCert.id)) {
-        const matchedRepaired = repairedItems.find(
-          r => r.name === inspectedCert.name && r.serialNumber === inspectedCert.serialNumber
-        );
+        const matchedRepaired =
+          repairedItems.find(
+            r => r.name === inspectedCert.name && r.serialNumber === inspectedCert.serialNumber
+          ) || skippedSurvivorBySourceId.get(inspectedCert.id);
         setInspectedCert(matchedRepaired || null);
       }
       if (selectedCertForDetail && oldSet.has(selectedCertForDetail.id)) {
-        const matchedRepaired = repairedItems.find(
-          r => r.name === selectedCertForDetail.name && r.serialNumber === selectedCertForDetail.serialNumber
-        );
+        const matchedRepaired =
+          repairedItems.find(
+            r => r.name === selectedCertForDetail.name && r.serialNumber === selectedCertForDetail.serialNumber
+          ) || skippedSurvivorBySourceId.get(selectedCertForDetail.id);
         setSelectedCertForDetail(matchedRepaired || null);
       }
-      setLastUndoSnapshot({ trashItems: trashEntries, certs: sourceCerts });
-    } else {
-      updateCertificates(prev => {
-        const remaining = prev.filter(
-          c => !repairedTargetUppers.has((c.sourceLocation || '').trim().toUpperCase())
-        );
-        return [...repairedItems, ...remaining];
+      setLastUndoSnapshot({
+        trashItems: newTrashEntries,
+        certs: [...trashedSourceCerts, ...displacedBackupCerts],
       });
     }
 
-    const actionDesc = trashSourceAfterCopy
-      ? `비표준 폴더 ${candidates.length}건 정위치 복구 및 원본 휴지통 안전 이동 완료`
-      : `비표준 폴더 ${candidates.length}건 정위치 복구 완료`;
+    const detailExtras: string[] = [];
+    if (identicalSkippedCount > 0) detailExtras.push(`동일 생략 ${identicalSkippedCount}건`);
+    if (conflictBackupCount > 0) detailExtras.push(`충돌 백업 병합 ${conflictBackupCount}건`);
+    if (trashSourceAfterCopy) detailExtras.push('원본 휴지통 격리');
+    const summaryParen = detailExtras.length > 0 ? ` (${detailExtras.join(' · ')})` : '';
+
+    const actionDesc = `비표준 폴더 ${candidates.length}건 정위치 복구 완료${summaryParen}`;
+    const batchTraceId = createRepairTraceId('rep');
+
+    const repairEvidence: PathRepairAuditEvidenceItem[] = candidates.map((cand) => {
+      recordOidVerificationLog({
+        traceId: batchTraceId,
+        actionType: 'REPAIR_SUCCESS',
+        certName: cand.cert.name,
+        category: cand.appliedSystemOverride || cand.cert.category,
+        stage: cand.cert.oidDetectionStage || 'VERIFIED',
+        matchedOid: cand.cert.matchedPolicyOid,
+        detectedOids: cand.cert.detectedOids,
+        issueType: cand.issueType,
+        sourcePath: cand.sourcePath,
+        targetPath: cand.canonicalPath,
+        conflictStatus: cand.conflict.status,
+        sha256Verified: true,
+        plannedFiles: cand.plannedFiles,
+        ambiguityReasons: cand.ambiguityReasons,
+        appliedSystemOverride: cand.appliedSystemOverride,
+        appliedTierOverride: cand.appliedTierOverride,
+        summary: cand.oidVerificationLog,
+      });
+
+      return {
+        traceId: batchTraceId,
+        certId: cand.cert.id,
+        certName: cand.cert.name,
+        subjectDn: cand.cert.subjectDn,
+        issuer: cand.cert.issuer,
+        category: cand.appliedSystemOverride || cand.cert.category,
+        issueType: cand.issueType,
+        oidDetectionStage: cand.cert.oidDetectionStage || 'VERIFIED',
+        matchedPolicyOid: cand.cert.matchedPolicyOid,
+        detectedOids: cand.cert.detectedOids,
+        oidVerificationLog: cand.oidVerificationLog,
+        sourcePath: cand.sourcePath,
+        canonicalPath: cand.canonicalPath,
+        conflictStatus: cand.conflict.status,
+        plannedFiles: cand.plannedFiles,
+        sha256: cand.cert.files?.sha256,
+        quarantinedSource: trashSourceAfterCopy,
+        appliedSystemOverride: cand.appliedSystemOverride,
+        appliedTierOverride: cand.appliedTierOverride,
+      };
+    });
+
+    if (typeof console !== 'undefined') {
+      console.info(
+        `[KCert.Repair][${batchTraceId}] ${actionDesc} | 원본격리=${trashSourceAfterCopy} | 동일생략=${identicalSkippedCount} | 충돌백업=${conflictBackupCount}`
+      );
+    }
 
     const newLog = logActivity({
       category: 'RESTORE',
       level: 'SUCCESS',
       action: actionDesc,
-      details: candidates
-        .map(c => `${c.cert.name}: ${c.sourcePath} ➔ ${c.canonicalPath} ${trashSourceAfterCopy ? '(원본 휴지통 격리 완료)' : ''}`)
+      details: `[Trace=${batchTraceId}] ` + candidates
+        .map(c => `${c.cert.name}: ${c.sourcePath} ➔ ${c.canonicalPath}${c.conflict.status === 'CONFLICT_BACKUP_MERGE' ? ' [충돌 백업 병합]' : c.conflict.status === 'IDENTICAL_SKIP' ? ' [동일 생략]' : ''} (${c.oidVerificationLog})`)
         .join(' | '),
       source: candidates[0]?.sourcePath || '비표준 폴더',
       target: candidates[0]?.canonicalPath || '표준 경로',
       count: candidates.length,
+      repairEvidence,
     });
     setActivityLogs(prev => [newLog, ...prev]);
 
     playSuccessChime();
     triggerCopiedHighlight(repairedItems.map(r => r.id));
     showToast(
-      `✅ 비표준 인증서 ${candidates.length}건 정위치 복구 완료${trashSourceAfterCopy ? ' (원본 휴지통 이동됨)' : ''} · SHA-256 검증 성공`
+      `✅ 비표준 인증서 ${candidates.length}건 정위치 복구 완료${summaryParen} · SHA-256 검증 성공`
     );
   };
 
   const handleMoveSingleCertToStandard = (cert: CertificateItem) => {
-    const analyzed = analyzePathRepairs([cert]);
-    if (analyzed.length > 0) {
-      handleRepairFolders(analyzed, true);
+    const analyzed = analyzePathRepairs(certificates);
+    const matched = analyzed.find(a => a.cert.id === cert.id);
+
+    if (
+      matched &&
+      (matched.ambiguityReasons.includes('AMBIGUOUS_SYSTEM') ||
+        matched.ambiguityReasons.includes('AMBIGUOUS_TIER'))
+    ) {
+      const gateTraceId = createRepairTraceId('gate');
+      recordOidVerificationLog({
+        traceId: gateTraceId,
+        actionType: 'GATE_BLOCKED',
+        certName: cert.name,
+        category: cert.category,
+        stage: cert.oidDetectionStage || 'UNRESOLVED',
+        matchedOid: cert.matchedPolicyOid,
+        detectedOids: cert.detectedOids,
+        issueType: matched.issueType,
+        sourcePath: matched.sourcePath,
+        targetPath: matched.canonicalPath,
+        conflictStatus: matched.conflict.status,
+        plannedFiles: matched.plannedFiles,
+        ambiguityReasons: matched.ambiguityReasons,
+        summary: matched.oidVerificationLog,
+      });
+      const gateLog = logActivity({
+        category: 'SCAN',
+        level: 'WARN',
+        action: 'OID 체계·등급 모호성으로 사용자 확인 요청',
+        details: `[Trace=${gateTraceId}] ${cert.name}: ${matched.oidVerificationLog}`,
+        source: cert.sourceLocation,
+        target: matched.canonicalPath,
+        count: 1,
+        repairEvidence: [
+          {
+            traceId: gateTraceId,
+            certId: cert.id,
+            certName: cert.name,
+            subjectDn: cert.subjectDn,
+            issuer: cert.issuer,
+            category: cert.category,
+            issueType: matched.issueType,
+            oidDetectionStage: cert.oidDetectionStage || 'UNRESOLVED',
+            matchedPolicyOid: cert.matchedPolicyOid,
+            detectedOids: cert.detectedOids,
+            oidVerificationLog: matched.oidVerificationLog,
+            sourcePath: matched.sourcePath,
+            canonicalPath: matched.canonicalPath,
+            conflictStatus: matched.conflict.status,
+            plannedFiles: matched.plannedFiles,
+            sha256: cert.files?.sha256,
+            quarantinedSource: false,
+          },
+        ],
+      });
+      setActivityLogs(prev => [gateLog, ...prev]);
+      setDiagnosticsInitialTab('repairs');
+      setIsDiagnosticsModalOpen(true);
+      showToast(
+        '⚠️ 인증서 체계 또는 class1/class2 등급 확인이 필요해 [잘못된 폴더 자동 복구] 창을 열었습니다.'
+      );
       return;
     }
+
+    if (matched) {
+      handleRepairFolders([matched], true);
+      return;
+    }
+
     const canonicalPath = buildCanonicalCertPath(cert);
     const mismatch = analyzeCertLocationMismatch(cert);
     const targetDrive =
       extractDriveLetterFromPathOrLabel(canonicalPath) ||
       extractDriveLetterFromPathOrLabel(cert.sourceDrive) ||
       (cert.isRemovableMedia ? 'E:' : 'C:');
+    const conflict = inspectWebDestinationConflict(cert, canonicalPath, certificates);
+    const oidVerificationLog =
+      `${cert.oidVerificationLog || `[${cert.oidDetectionStage || 'TEXT_FALLBACK'}] 체계=${cert.category}`} | 대상=${canonicalPath}`;
     handleRepairFolders(
       [
         {
@@ -1152,6 +1376,17 @@ export default function App() {
           sourcePath: cert.sourceLocation,
           canonicalPath,
           targetDrive,
+          confidence: cert.files?.hasKey ? 'HIGH' : 'NEEDS_CONFIRMATION',
+          ambiguityReasons: cert.files?.hasKey ? [] : ['MISSING_PRIVATE_KEY'],
+          ambiguityDescriptions: cert.files?.hasKey
+            ? []
+            : ['개인키(signPri.key)가 누락되어 공개키 파일만 이동됩니다.'],
+          needsConfirmation: !cert.files?.hasKey,
+          defaultChecked: Boolean(cert.files?.hasKey),
+          sharedFolderSiblings: 1,
+          plannedFiles: [cert.files?.certName || 'signCert.der', ...(cert.files?.hasKey ? [cert.files?.keyName || 'signPri.key'] : [])],
+          conflict,
+          oidVerificationLog,
         },
       ],
       true
@@ -2106,7 +2341,10 @@ export default function App() {
         onToggleAppViewMode={handleToggleAppViewMode}
         onOpenStartupWorkflow={() => setIsStartupWorkflowOpen(true)}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
-        onOpenDiagnostics={() => setIsDiagnosticsModalOpen(true)}
+        onOpenDiagnostics={() => {
+          setDiagnosticsInitialTab('duplicates');
+          setIsDiagnosticsModalOpen(true);
+        }}
         diagnosticsIssueCount={diagnosticsIssueCount}
       />
 
@@ -2757,9 +2995,14 @@ export default function App() {
         isOpen={isDiagnosticsModalOpen}
         onClose={() => setIsDiagnosticsModalOpen(false)}
         certificates={certificates}
+        initialTab={diagnosticsInitialTab}
         onMoveDuplicatesToTrash={handleMoveDuplicatesToTrash}
         onRepairFolders={handleRepairFolders}
         onDeleteMisplacedCerts={handleDeleteMisplacedCerts}
+        onRecordAuditLog={(entry) => {
+          const recorded = logActivity(entry);
+          setActivityLogs(prev => [recorded, ...prev]);
+        }}
       />
 
       {/* 작업 완료 안내 전용 팝업창 모달 (Operation Complete Modal) */}

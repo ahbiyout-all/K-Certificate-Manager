@@ -15,8 +15,10 @@ namespace KCertManager.Wpf.Views
     public partial class TrashDialog : Window
     {
         private bool _isInitializing = true;
+        private bool _isUpdatingDateControls = false;
         private readonly CertificateBackupService _backupService = new();
         private ObservableCollection<TrashItem> _items = new();
+        private List<TrashItem> _rawTrashList = new();
         private ObservableCollection<RestoredTrashItem> _restoredItems = new();
         private List<RestoredTrashItem> _rawRestoredList = new();
 
@@ -42,29 +44,122 @@ namespace KCertManager.Wpf.Views
 
         private void LoadTrashItems()
         {
-            _items.Clear();
-            var items = _backupService.GetTrashItems();
-            if (items != null)
+            _rawTrashList = _backupService.GetTrashItems() ?? new List<TrashItem>();
+            ApplyDeletedFilter();
+        }
+
+        private static bool MatchesDateRange(DateTime localDateTime, DateTime? start, DateTime? end)
+        {
+            if (!start.HasValue && !end.HasValue) return true;
+            DateTime itemDate = localDateTime.Date;
+            DateTime? minDate = start?.Date;
+            DateTime? maxDate = end?.Date;
+            if (minDate.HasValue && maxDate.HasValue && minDate.Value > maxDate.Value)
             {
-                foreach (var item in items)
+                (minDate, maxDate) = (maxDate, minDate);
+            }
+            if (minDate.HasValue && itemDate < minDate.Value) return false;
+            if (maxDate.HasValue && itemDate > maxDate.Value) return false;
+            return true;
+        }
+
+        private void ApplyDatePresetToPickers(int presetIndex, DatePicker? startPicker, DatePicker? endPicker)
+        {
+            if (startPicker == null || endPicker == null) return;
+            _isUpdatingDateControls = true;
+            try
+            {
+                DateTime today = DateTime.Today;
+                switch (presetIndex)
                 {
-                    if (item != null)
-                    {
-                        _items.Add(item);
-                    }
+                    case 0: // 전체 기간
+                        startPicker.SelectedDate = null;
+                        endPicker.SelectedDate = null;
+                        break;
+                    case 1: // 오늘
+                        startPicker.SelectedDate = today;
+                        endPicker.SelectedDate = today;
+                        break;
+                    case 2: // 최근 7일
+                        startPicker.SelectedDate = today.AddDays(-6);
+                        endPicker.SelectedDate = today;
+                        break;
+                    case 3: // 최근 30일
+                        startPicker.SelectedDate = today.AddDays(-29);
+                        endPicker.SelectedDate = today;
+                        break;
+                    case 4: // 이번 달
+                        startPicker.SelectedDate = new DateTime(today.Year, today.Month, 1);
+                        endPicker.SelectedDate = today;
+                        break;
+                    case 5: // 직접 지정
+                        if (!startPicker.SelectedDate.HasValue && !endPicker.SelectedDate.HasValue)
+                        {
+                            startPicker.SelectedDate = today;
+                            endPicker.SelectedDate = today;
+                        }
+                        break;
+                }
+            }
+            finally
+            {
+                _isUpdatingDateControls = false;
+            }
+        }
+
+        private void ApplyDeletedFilter()
+        {
+            _items.Clear();
+            if (_rawTrashList == null) _rawTrashList = new List<TrashItem>();
+
+            string search = TxtSearchDeleted?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
+            DateTime? startDate = DpDeletedStart?.SelectedDate;
+            DateTime? endDate = DpDeletedEnd?.SelectedDate;
+            bool hasDateFilter = startDate.HasValue || endDate.HasValue || (CmbDeletedDatePreset?.SelectedIndex ?? 0) != 0;
+            bool isFiltered = hasDateFilter || !string.IsNullOrEmpty(search);
+
+            var filtered = _rawTrashList.Where(x => x != null).AsEnumerable();
+
+            if (!string.IsNullOrEmpty(search))
+            {
+                filtered = filtered.Where(x =>
+                    (x.CertCommonName ?? "").ToLowerInvariant().Contains(search) ||
+                    (x.IssuerName ?? "").ToLowerInvariant().Contains(search) ||
+                    (x.OriginalDirectoryPath ?? "").ToLowerInvariant().Contains(search) ||
+                    (x.DeleteReason ?? "").ToLowerInvariant().Contains(search));
+            }
+
+            if (startDate.HasValue || endDate.HasValue)
+            {
+                filtered = filtered.Where(x => MatchesDateRange(x.DeletedAt, startDate, endDate));
+            }
+
+            var list = filtered.ToList();
+            var visibleSet = new HashSet<TrashItem>(list);
+            foreach (var raw in _rawTrashList)
+            {
+                if (raw != null && !visibleSet.Contains(raw))
+                {
+                    raw.IsSelected = false;
                 }
             }
 
-            for (int i = 0; i < _items.Count; i++)
+            for (int i = 0; i < list.Count; i++)
             {
-                if (_items[i] != null)
+                if (list[i] != null)
                 {
-                    _items[i].IndexNumber = i + 1;
+                    list[i].IndexNumber = i + 1;
+                    _items.Add(list[i]);
                 }
             }
 
             if (GridTrash != null) GridTrash.ItemsSource = _items;
-            if (BtnTabDeleted != null) BtnTabDeleted.Content = $"🗑️ 삭제된 항목 ({_items.Count}건)";
+            if (BtnTabDeleted != null) BtnTabDeleted.Content = $"🗑️ 삭제된 항목 ({_rawTrashList.Count}건)";
+            if (BtnClearDeletedFilter != null) BtnClearDeletedFilter.Visibility = isFiltered ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtDeletedFilterSummary != null)
+            {
+                TxtDeletedFilterSummary.Text = isFiltered ? $"필터 결과: {_items.Count} / {_rawTrashList.Count}건" : string.Empty;
+            }
             UpdateFooterCount();
             UpdateSelectedState();
         }
@@ -83,6 +178,10 @@ namespace KCertManager.Wpf.Views
 
             string search = TxtSearchRestored?.Text?.Trim().ToLowerInvariant() ?? string.Empty;
             int catIdx = CmbRestoredCategory?.SelectedIndex ?? 0;
+            DateTime? startDate = DpRestoredStart?.SelectedDate;
+            DateTime? endDate = DpRestoredEnd?.SelectedDate;
+            bool hasDateFilter = startDate.HasValue || endDate.HasValue || (CmbRestoredDatePreset?.SelectedIndex ?? 0) != 0;
+            bool isFiltered = hasDateFilter || !string.IsNullOrEmpty(search) || catIdx != 0;
 
             var filtered = _rawRestoredList.Where(x => x != null).AsEnumerable();
 
@@ -108,6 +207,11 @@ namespace KCertManager.Wpf.Views
                 filtered = filtered.Where(x => x.Category.ToString().StartsWith("EPKI", StringComparison.OrdinalIgnoreCase));
             }
 
+            if (startDate.HasValue || endDate.HasValue)
+            {
+                filtered = filtered.Where(x => MatchesDateRange(x.RestoredAt, startDate, endDate));
+            }
+
             var list = filtered.ToList();
             for (int i = 0; i < list.Count; i++)
             {
@@ -120,6 +224,11 @@ namespace KCertManager.Wpf.Views
 
             if (ListRestoredCards != null) ListRestoredCards.ItemsSource = _restoredItems;
             if (BtnTabRestored != null) BtnTabRestored.Content = $"🔄 복원된 항목 ({_rawRestoredList.Count}건)";
+            if (BtnClearRestoredDateFilter != null) BtnClearRestoredDateFilter.Visibility = hasDateFilter ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtRestoredFilterSummary != null)
+            {
+                TxtRestoredFilterSummary.Text = isFiltered ? $"필터 결과: {_restoredItems.Count} / {_rawRestoredList.Count}건" : string.Empty;
+            }
             UpdateFooterCount();
         }
 
@@ -143,6 +252,55 @@ namespace KCertManager.Wpf.Views
             catch { }
         }
 
+        private void TxtSearchDeleted_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_isInitializing) return;
+            ApplyDeletedFilter();
+        }
+
+        private void CmbDeletedDatePreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _isUpdatingDateControls) return;
+            ApplyDatePresetToPickers(CmbDeletedDatePreset?.SelectedIndex ?? 0, DpDeletedStart, DpDeletedEnd);
+            ApplyDeletedFilter();
+        }
+
+        private void DpDeletedDate_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _isUpdatingDateControls) return;
+            _isUpdatingDateControls = true;
+            try
+            {
+                if (CmbDeletedDatePreset != null)
+                {
+                    bool hasAny = DpDeletedStart?.SelectedDate.HasValue == true || DpDeletedEnd?.SelectedDate.HasValue == true;
+                    CmbDeletedDatePreset.SelectedIndex = hasAny ? 5 : 0;
+                }
+            }
+            finally
+            {
+                _isUpdatingDateControls = false;
+            }
+            ApplyDeletedFilter();
+        }
+
+        private void BtnClearDeletedFilter_Click(object sender, RoutedEventArgs e)
+        {
+            _isUpdatingDateControls = true;
+            try
+            {
+                if (TxtSearchDeleted != null) TxtSearchDeleted.Text = string.Empty;
+                if (CmbDeletedDatePreset != null) CmbDeletedDatePreset.SelectedIndex = 0;
+                if (DpDeletedStart != null) DpDeletedStart.SelectedDate = null;
+                if (DpDeletedEnd != null) DpDeletedEnd.SelectedDate = null;
+            }
+            finally
+            {
+                _isUpdatingDateControls = false;
+            }
+            ApplyDeletedFilter();
+        }
+
         private void TxtSearchRestored_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (_isInitializing) return;
@@ -152,6 +310,48 @@ namespace KCertManager.Wpf.Views
         private void CmbRestoredCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
+            ApplyRestoredFilter();
+        }
+
+        private void CmbRestoredDatePreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _isUpdatingDateControls) return;
+            ApplyDatePresetToPickers(CmbRestoredDatePreset?.SelectedIndex ?? 0, DpRestoredStart, DpRestoredEnd);
+            ApplyRestoredFilter();
+        }
+
+        private void DpRestoredDate_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _isUpdatingDateControls) return;
+            _isUpdatingDateControls = true;
+            try
+            {
+                if (CmbRestoredDatePreset != null)
+                {
+                    bool hasAny = DpRestoredStart?.SelectedDate.HasValue == true || DpRestoredEnd?.SelectedDate.HasValue == true;
+                    CmbRestoredDatePreset.SelectedIndex = hasAny ? 5 : 0;
+                }
+            }
+            finally
+            {
+                _isUpdatingDateControls = false;
+            }
+            ApplyRestoredFilter();
+        }
+
+        private void BtnClearRestoredDateFilter_Click(object sender, RoutedEventArgs e)
+        {
+            _isUpdatingDateControls = true;
+            try
+            {
+                if (CmbRestoredDatePreset != null) CmbRestoredDatePreset.SelectedIndex = 0;
+                if (DpRestoredStart != null) DpRestoredStart.SelectedDate = null;
+                if (DpRestoredEnd != null) DpRestoredEnd.SelectedDate = null;
+            }
+            finally
+            {
+                _isUpdatingDateControls = false;
+            }
             ApplyRestoredFilter();
         }
 
@@ -363,7 +563,7 @@ namespace KCertManager.Wpf.Views
         {
             if (TxtTrashCount != null)
             {
-                TxtTrashCount.Text = $"휴지통: {_items.Count}개 | 복원 보관함: {_rawRestoredList.Count}개";
+                TxtTrashCount.Text = $"휴지통: {_rawTrashList.Count}개 | 복원 보관함: {_rawRestoredList.Count}개";
             }
         }
 
@@ -703,7 +903,7 @@ namespace KCertManager.Wpf.Views
 
         private async void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
         {
-            if (_items.Count == 0)
+            if (_rawTrashList.Count == 0)
             {
                 UserFriendlyMessageHelper.ShowInfo("휴지통에 복원할 인증서가 없습니다.", "안내", this);
                 return;
@@ -711,7 +911,7 @@ namespace KCertManager.Wpf.Views
 
             var confirm = MessageBox.Show(
                 this,
-                $"휴지통에 보관된 {_items.Count}개의 모든 인증서를 원래 위치로 일괄 복원하시겠습니까?",
+                $"휴지통에 보관된 {_rawTrashList.Count}개의 모든 인증서를 원래 위치로 일괄 복원하시겠습니까?",
                 "전체 일괄 복원 확인",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
@@ -721,7 +921,7 @@ namespace KCertManager.Wpf.Views
             Mouse.OverrideCursor = Cursors.Wait;
             IsEnabled = false;
 
-            var itemsToRestore = _items.Where(x => x != null).ToList();
+            var itemsToRestore = _rawTrashList.Where(x => x != null).ToList();
 
             try
             {
@@ -897,7 +1097,7 @@ namespace KCertManager.Wpf.Views
 
         private void BtnEmptyTrash_Click(object sender, RoutedEventArgs e)
         {
-            if (_items.Count == 0)
+            if (_rawTrashList.Count == 0)
             {
                 UserFriendlyMessageHelper.ShowInfo("휴지통이 이미 비어 있습니다.", "안내", this);
                 return;
@@ -905,14 +1105,14 @@ namespace KCertManager.Wpf.Views
 
             var confirm = MessageBox.Show(
                 this,
-                $"휴지통에 있는 {_items.Count}개의 인증서를 완전히 삭제하시겠습니까?\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.",
+                $"휴지통에 있는 {_rawTrashList.Count}개의 인증서를 완전히 삭제하시겠습니까?\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.",
                 "휴지통 영구 비우기 확인",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
 
             if (confirm == MessageBoxResult.Yes)
             {
-                var evidenceSummary = string.Join("; ", _items.Where(x => x != null).Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
+                var evidenceSummary = string.Join("; ", _rawTrashList.Where(x => x != null).Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
                 var emptyRes = _backupService.EmptyTrashWithResult();
 
                 ActivityLogService.Instance.Log(

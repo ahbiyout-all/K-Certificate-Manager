@@ -218,7 +218,51 @@
                                                 <TextBlock Text="{Binding CommonName}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <TextBlock Text="{Binding IssueTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding IssueDescription}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,8" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding IssueDescription}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,6" TextWrapping="Wrap"/>
+
+                                            <!-- Shared folder file-level isolation notice -->
+                                            <TextBlock Text="{Binding SharedFolderNotice}"
+                                                       Visibility="{Binding HasSharedFolderNotice, Converter={StaticResource BoolToVis}}"
+                                                       FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,0,5" TextWrapping="Wrap"/>
+
+                                            <!-- Ambiguity / missing-key confirmation notice -->
+                                            <Border Visibility="{Binding HasAmbiguityNotice, Converter={StaticResource BoolToVis}}"
+                                                    Background="#2A1D0B" BorderBrush="#D97706" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding AmbiguitySummary}" FontSize="11" FontWeight="SemiBold" Foreground="#FCD34D" TextWrapping="Wrap"/>
+                                            </Border>
+
+                                            <!-- Destination SHA-256 conflict / identical-skip notice -->
+                                            <Border Visibility="{Binding HasConflictNotice, Converter={StaticResource BoolToVis}}"
+                                                    Background="#13263A" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding ConflictSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#93C5FD" TextWrapping="Wrap"/>
+                                            </Border>
+
+                                            <!-- OID verification trace log -->
+                                            <Border Background="{DynamicResource BgDarkBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding OidVerificationSummary}" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                            </Border>
+
+                                            <!-- Inline System & Tier Disambiguation Selectors -->
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding ShowOverrideRow, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowSystemSelector, Converter={StaticResource BoolToVis}}" Margin="0,0,14,0">
+                                                    <TextBlock Text="대상 체계:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <ComboBox Width="170" SelectedValuePath="Tag" SelectedValue="{Binding SelectedSystemOverride, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                        <ComboBoxItem Content="자동 판별 (선택 필요)" Tag="AUTO"/>
+                                                        <ComboBoxItem Content="NPKI (금융·공동)" Tag="NPKI"/>
+                                                        <ComboBoxItem Content="GPKI (행정전자서명)" Tag="GPKI"/>
+                                                        <ComboBoxItem Content="EPKI (교육전자서명)" Tag="EPKI"/>
+                                                    </ComboBox>
+                                                </StackPanel>
+
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTierSelector, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock Text="용도 등급:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <ComboBox Width="180" SelectedValuePath="Tag" SelectedValue="{Binding SelectedTierOverride, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                        <ComboBoxItem Content="자동 판별" Tag="AUTO"/>
+                                                        <ComboBoxItem Content="class1 (기관·서버용)" Tag="class1"/>
+                                                        <ComboBoxItem Content="class2 (공무원·교원 개인)" Tag="class2"/>
+                                                    </ComboBox>
+                                                </StackPanel>
+                                            </StackPanel>
 
                                             <Border Background="{DynamicResource BgDarkBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <Grid>

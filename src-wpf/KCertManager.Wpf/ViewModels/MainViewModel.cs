@@ -2678,53 +2678,125 @@ namespace KCertManager.Wpf.ViewModels
             var cert = SelectedCertificate;
             if (cert == null || string.IsNullOrWhiteSpace(cert.DirectoryPath)) return;
 
-            string recommendedPath = !string.IsNullOrWhiteSpace(cert.RecommendedStandardPath)
-                ? cert.RecommendedStandardPath
-                : cert.DirectoryPath;
-
-            var confirm = MessageBox.Show(
-                $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
-                $"• 진단 사유: {cert.LocationIssueTitle}\n" +
-                $"• 현재 위치: {cert.DirectoryPath}\n" +
-                $"• 이동 위치: {recommendedPath}\n\n" +
-                $"(표준 폴더에 SHA-256 검증 복사 후 기존 위치 파일은 휴지통으로 격리됩니다.)",
-                "표준 폴더로 이동 확인",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (confirm != MessageBoxResult.Yes) return;
-
             try
             {
-                string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-                string sysDriveTrimmed = sysRoot.TrimEnd('\\', '/').ToUpperInvariant();
-                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string localLow = Path.Combine(userProfile, "AppData", "LocalLow");
-                string certDrive = (cert.DriveLetter ?? Path.GetPathRoot(cert.DirectoryPath) ?? string.Empty)
-                    .TrimEnd('\\', '/')
-                    .ToUpperInvariant();
-                if (!string.IsNullOrWhiteSpace(certDrive) && !certDrive.EndsWith(":")) certDrive += ":";
-                bool isNonSystemDrive = !string.IsNullOrWhiteSpace(certDrive) &&
-                                        !string.Equals(certDrive, sysDriveTrimmed, StringComparison.OrdinalIgnoreCase);
-
-                string destRoot = (cert.IsRemovableMedia || isNonSystemDrive) && !string.IsNullOrWhiteSpace(certDrive)
-                    ? certDrive + "\\"
-                    : (cert.Category == CertCategory.GPKI ? sysRoot : localLow);
-
-                var repairRes = CertIntegrityDoctor.RepairToStandardHierarchy(cert.DirectoryPath, destRoot, cert.DerFilePath);
-                if (!repairRes.IsSuccess)
+                var diag = CertIntegrityDoctor.Diagnose(cert.DirectoryPath, cert.DerFilePath);
+                if (diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousSystemType) ||
+                    diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousTier))
                 {
-                    UserFriendlyMessageHelper.ShowErrorText(repairRes.Message, "표준 폴더 이동 실패");
+                    System.Diagnostics.Trace.WriteLine($"[KCert.UI.SingleGateBlocked][{diag.TraceId}] {cert.CommonName} | {diag.OidVerificationLog}");
+                    ActivityLogService.Instance.LogRepairAudit(
+                        LogLevel.WARN,
+                        "OID 체계·등급 모호성으로 단건 자동 이동 보류",
+                        cert.CommonName,
+                        diag.TraceId,
+                        diag.OidVerificationLog,
+                        cert.DirectoryPath,
+                        diag.CanonicalSubPath,
+                        string.Join(" / ", diag.AmbiguityReasons));
+                    var openDlg = MessageBox.Show(
+                        $"[{cert.CommonName}] 인증서의 체계(NPKI/GPKI/EPKI) 또는 등급(class1/class2)이 자동 확정되지 않아 단건 자동 이동을 보류했습니다.\n\n" +
+                        $"• 안내: {string.Join(" ", diag.AmbiguityReasons)}\n\n" +
+                        $"[잘못된 폴더 자동 복구] 창을 열어 체계·등급을 직접 선택한 뒤 복구하시겠습니까?",
+                        "분류 확인 필요 (자동 이동 보류)",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+
+                    if (openDlg == MessageBoxResult.Yes)
+                    {
+                        DiagnosticsRepairDialog? dialog = null;
+                        await DispatchSafeAsync(() =>
+                        {
+                            dialog = new DiagnosticsRepairDialog(
+                                _allCertificates,
+                                _backupService,
+                                () => RefreshAllCertificatesCompleteAsync(),
+                                initialTabIndex: 1)
+                            {
+                                Owner = Application.Current?.MainWindow
+                            };
+                            dialog.ShowDialog();
+                        });
+                        if (dialog?.HasMadeChanges == true)
+                        {
+                            RefreshTrash();
+                            UpdateDriveCertificateCounts();
+                        }
+                    }
                     return;
                 }
 
-                ActivityLogService.Instance.Log(
-                    LogCategory.RESTORE,
+                string destRoot = CertIntegrityDoctor.ResolveCanonicalDestinationRoot(
+                    diag.SystemType,
+                    cert.DirectoryPath,
+                    cert.DriveLetter,
+                    cert.IsRemovableMedia);
+
+                string recommendedPath = !string.IsNullOrWhiteSpace(diag.CanonicalSubPath)
+                    ? Path.Combine(destRoot, diag.CanonicalSubPath)
+                    : (!string.IsNullOrWhiteSpace(cert.RecommendedStandardPath)
+                        ? cert.RecommendedStandardPath
+                        : cert.DirectoryPath);
+
+                var conflict = CertIntegrityDoctor.InspectDestinationConflicts(cert.DirectoryPath, recommendedPath, cert.DerFilePath);
+                string extraWarnings = string.Empty;
+                if (diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.MissingOrAmbiguousKey))
+                {
+                    extraWarnings += "\n• 주의: 개인키(.key) 누락 또는 매칭 불명확 상태입니다 (공개키 파일 중심 이동).";
+                }
+                if (conflict.HasConflict || conflict.HasIdenticalFiles)
+                {
+                    extraWarnings += $"\n• 충돌 안내: {conflict.SummaryText}";
+                }
+
+                var confirm = MessageBox.Show(
+                    $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
+                    $"• 진단 사유: {cert.LocationIssueTitle}\n" +
+                    $"• 현재 위치: {cert.DirectoryPath}\n" +
+                    $"• 이동 위치: {recommendedPath}{extraWarnings}\n\n" +
+                    $"(표준 폴더에 SHA-256 검증 복사 후 기존 위치 파일은 휴지통으로 격리됩니다.)",
+                    "표준 폴더로 이동 확인",
+                    MessageBoxButton.YesNo,
+                    diag.NeedsUserConfirmation || conflict.HasConflict ? MessageBoxImage.Warning : MessageBoxImage.Question);
+
+                if (confirm != MessageBoxResult.Yes) return;
+
+                var repairRes = CertIntegrityDoctor.RepairToStandardHierarchy(
+                    cert.DirectoryPath,
+                    destRoot,
+                    cert.DerFilePath,
+                    new RepairOptions
+                    {
+                        AllowMissingPrivateKey = true
+                    });
+
+                if (!repairRes.IsSuccess)
+                {
+                    ActivityLogService.Instance.LogRepairAudit(
+                        LogLevel.WARN,
+                        "위치 오류 인증서 표준 폴더 이동 보류/실패",
+                        cert.CommonName,
+                        repairRes.TraceId,
+                        repairRes.OidVerificationLog,
+                        cert.DirectoryPath,
+                        recommendedPath,
+                        repairRes.Message);
+                    UserFriendlyMessageHelper.ShowErrorText(
+                        repairRes.Message,
+                        "표준 폴더 이동 실패",
+                        repairRes.ActionTip);
+                    return;
+                }
+
+                ActivityLogService.Instance.LogRepairAudit(
                     LogLevel.SUCCESS,
                     "위치 오류 인증서 표준 폴더 이동",
-                    $"{cert.CommonName}: {cert.DirectoryPath} ➔ {repairRes.RepairedPath}",
+                    cert.CommonName,
+                    repairRes.TraceId,
+                    repairRes.OidVerificationLog,
                     cert.DirectoryPath,
-                    repairRes.RepairedPath);
+                    repairRes.RepairedPath,
+                    repairRes.Message + (!string.IsNullOrWhiteSpace(repairRes.ConflictBackupDirectory) ? $" | 충돌백업={repairRes.ConflictBackupDirectory}" : string.Empty));
 
                 string normSrc = Path.GetFullPath(cert.DirectoryPath).TrimEnd('\\');
                 string normDst = string.IsNullOrWhiteSpace(repairRes.RepairedPath)
@@ -2736,6 +2808,16 @@ namespace KCertManager.Wpf.ViewModels
                     var trashRes = _backupService.MoveBatchToTrash(new[] { cert }, "표준 폴더 이동 후 기존 비표준 위치 정리");
                     if (trashRes.IsSuccess)
                     {
+                        System.Diagnostics.Trace.WriteLine($"[KCert.UI.SingleQuarantine][{repairRes.TraceId}] 원본격리={cert.CommonName} | {cert.DirectoryPath} -> SafetyTrash");
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.INFO,
+                            "단건 표준 폴더 이동 후 원본 비표준 위치 휴지통 격리",
+                            cert.CommonName,
+                            repairRes.TraceId,
+                            repairRes.OidVerificationLog,
+                            cert.DirectoryPath,
+                            "SafetyTrash",
+                            $"격리항목={trashRes.Items.Count}건");
                         _lastDeletedBatch.Clear();
                         foreach (var qItem in trashRes.Items)
                         {
@@ -2749,7 +2831,10 @@ namespace KCertManager.Wpf.ViewModels
                 RefreshTrash();
                 UpdateDriveCertificateCounts();
                 StatusMessage = $"[{cert.CommonName}] 표준 폴더로 안전 이동 완료 ({repairRes.RepairedPath}).";
-                ShowToast($"📁 [{cert.CommonName}] 표준 폴더로 이동 완료 (SHA-256 검증됨)");
+                string toastExtra = repairRes.ArchivedConflictCount > 0
+                    ? $" · 충돌 백업 {repairRes.ArchivedConflictCount}건"
+                    : (repairRes.IdenticalSkippedCount > 0 ? $" · 동일 파일 생략 {repairRes.IdenticalSkippedCount}건" : string.Empty);
+                ShowToast($"📁 [{cert.CommonName}] 표준 폴더 이동 완료 (SHA-256 검증됨{toastExtra})");
             }
             catch (Exception ex)
             {

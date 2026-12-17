@@ -24,12 +24,12 @@
 * **`feature/*` / `bugfix/*`**: 신규 기능 구현 및 결함 수정을 위한 작업 브랜치.
 
 ### 2) 시맨틱 버저닝 (SemVer 2.0.0) 태깅
-* 태그 형식: `v{MAJOR}.{MINOR}.{PATCH}` (예: `v2.4.0`)
+* 태그 형식: `v{MAJOR}.{MINOR}.{PATCH}` (예: `v2.6.0`)
 * 태그 생성 시 GitHub Actions가 버전 문자열을 추출하여 Inno Setup 인스톨러 컴파일 및 GitHub Release 본문을 자동 생성합니다.
 * 동적 버전 판별 3단계 파이프라인:
-  1. **1차 기준**: Git Tag 문자열 (예: `v2.4.0` ➔ `2.4.0`)
+  1. **1차 기준**: Git Tag 문자열 (예: `v2.6.0` ➔ `2.6.0`)
   2. **2차 기준**: `package.json`의 `"version"` 필드
-  3. **3차 기준**: `docs/PATCHNOTES.md` 상단 최신 릴리스 헤더 (`### 🚀 [v2.4.0]`)
+  3. **3차 기준**: `docs/PATCHNOTES.md` 상단 최신 릴리스 헤더 (`### 🚀 [v2.6.0]`)
 
 ---
 
@@ -59,34 +59,34 @@
 * **트리거**: `v*` 태그 푸시, `main` 브랜치 푸시 또는 수동 실행(`workflow_dispatch`)
 * **러너 환경**: `windows-latest`
 * **주요 단계**:
-  1. **버전 자동 감지**: `package.json` 및 Git 참조에서 릴리스 버전(`2.4.0`) 추출
+  1. **버전 자동 감지**: `package.json` 및 Git 참조에서 릴리스 버전(`2.6.0`) 추출
   2. **런타임 환경 구성**: Node.js 24 런타임 및 .NET 10.0 / 8.0 SDK 설치
   3. **Web 콘솔 빌드**: `npm run build`를 통해 `dist/` 정적 번들 생성
   4. **C# WPF 데스크톱 컴파일**:
      * 순수 코어 라이브러리 `KCert.Core.dll` 및 암호화 라이브러리 `KCert.Crypto.dll` 빌드
-      * 정식 독립 실행형 데스크톱 앱 `KCertManager_v2.4.0.exe` (Self-Contained) 빌드
-      * 초경량 에디션 `KCertManager-Lite_v2.4.0.exe` (Framework-Dependent) 빌드
+      * 정식 독립 실행형 데스크톱 앱 `KCertManager_v2.6.0.exe` (Self-Contained) 빌드
+      * 초경량 에디션 `KCertManager-Lite_v2.6.0.exe` (Framework-Dependent) 빌드
   5. **Inno Setup 인스톨러 패키징**:
       * Inno Setup 6 자동 다운로드 및 ISCC 컴파일
-      * 폴더 풀림(Unpacked Multi-File) 레이아웃 설치 프로그램 `kcert-manager-v2.4.0-setup.exe` 생성
+      * 폴더 풀림(Unpacked Multi-File) 레이아웃 설치 프로그램 `kcert-manager-v2.6.0-setup.exe` 생성
       * Windows 방화벽 인바운드 규칙 사전 등록 및 무인 설치 스위치 검증
   6. **GitHub Release 자동 발행 (`softprops/action-gh-release@v2`)**:
       * 태그 기반 Release 생성 및 릴리스 노트 자동 등록
-      * 공식 설치 파일(`dist/v2.4.0/installer/kcert-manager-v2.4.0-setup.exe`) 단독 첨부 배포
+      * 공식 설치 파일(`dist/v2.6.0/installer/kcert-manager-v2.6.0-setup.exe`) 단독 첨부 배포
 
 ---
 
-## 📦 4. 최신 v2.4.0 GitHub Release 배포 명세
+## 📦 4. 최신 v2.6.0 GitHub Release 배포 명세
 
-* **릴리스 태그**: `v2.4.0`
-* **릴리스 타이틀**: `K-Certificate Manager v2.4.0 (MINOR Release)`
+* **릴리스 태그**: `v2.6.0`
+* **릴리스 타이틀**: `K-Certificate Manager v2.6.0 (MINOR Release)`
 * **공식 첨부 자산 (Assets)**:
-  * `kcert-manager-v2.4.0-setup.exe` (~40MB, Inno Setup 윈도우 정식 설치 프로그램)
+  * `kcert-manager-v2.6.0-setup.exe` (~40MB, Inno Setup 윈도우 정식 설치 프로그램)
 * **핵심 기능 요약**:
-  1. **단일 트랜잭션 안전 휴지통 격리 & 병합/롤백 복구 엔진 (`SafetyTrashManager` v2.4.0)**: `MoveBatchToTrash` 2단계 스테이징·원자적 커밋·전체 롤백, 공유 폴더(`class1|class2`) 파일 단위(`IsolatedFileSet`) 분리 격리, `RestoreBatch`/`RestoreDetailed` `ConflictBackups` 안전 아카이빙 병합 복원·자동 롤백 및 심층 감사 5대 보강 적용
-  2. **PC↔USB 양방향 통합 단일 전송 엔진 · `Engine Debug` 텔레메트리**: `PC_TO_USB`/`USB_TO_PC`/`DISK_TO_DISK`/`USB_TO_USB` 2단계 Plan➔Execute 파이프라인, `Engine Debug` JSON 내보내기, `D:`(`#6D28D9`)/`E:`(`#047857`) 고대비 배색 분리
-  3. **3단계 비차단 스캔, RSA 3072-bit 보안강도 진단 & 2026 인증 동향**: `resolveSelectedBackupCerts` 교집합 격리, 저눈부심 회색·베이지 테마, `Class1` 기관 필터, 인앱 무인 셀프 업데이트 완전 계승
-  4. **빌드 파이프라인 `/dist/v2.4.0/` 분리 배포**: `/dist/v2.4.0/web`, `/win-x64`, `/core-dll`, `/unpacked`, `/installer`
+  1. **비표준 인증서 폴더 4단계 원자적 자동 수정 엔진 & 심층 감사 (`v2.6.0`)**: OID·키쌍 정밀 판별 및 `Unknown`/모호 `GPKI·EPKI` 등급 수동 지정 확인(`IsTierAmbiguousForSystem`), SHA-256 비교·충돌 백업 후 안전 병합(`.kcert_repair_staging` / `ConflictBackups`), 검증 완료 후 기존 비표준 폴더 원본을 안전 휴지통(`SafetyTrashManager`) 격리 이동·롤백 및 Web/WPF 6대 감사 수정 완료
+  2. **휴지통 날짜별 필터 & 단일 트랜잭션 격리·병합/롤백 복구 엔진 (`v2.5.0 ~ v2.6.0`)**: 전체/오늘/최근 7일/최근 30일 빠른 프리셋 + 시작·종료일 범위 필터, `MoveBatchToTrash` 2단계 스테이징·원자적 커밋·전체 롤백, 공유 폴더 `IsolatedFileSet` 격리, 비표준 사용자 폴더 복원 허용 및 위치 불일치 경고·만료 정리 중복 오탐 완화
+  3. **PC↔USB 양방향 통합 전송 · 3단계 비차단 스캔 · RSA 3072-bit 점검**: `UnifiedTransferEngine` Plan➔Execute 파이프라인, `Engine Debug` JSON 내보내기, 저눈부심 회색·베이지 테마, `Class1` 기관 필터, 인앱 무인 셀프 업데이트 완전 계승
+  4. **빌드 파이프라인 `/dist/v2.6.0/` 분리 배포**: `/dist/v2.6.0/web`, `/win-x64`, `/core-dll`, `/unpacked`, `/installer`
 
 ---
 
@@ -104,7 +104,7 @@ K-인증서 매니저는 사용자가 최신 버전을 놓치지 않도록 GitHu
 [ 3단계: /repos/:owner/:repo/tags (Git 태그 직결 엔드포인트) ]
        │
        ▼
-[ 최신 v2.4.0 버전 즉각 감지 & 확인 시 앱 내 자동 다운로드·무인 셀프 설치 실행 ]
+[ 최신 v2.6.0 버전 즉각 감지 & 확인 시 앱 내 자동 다운로드·무인 셀프 설치 실행 ]
 ```
 
 * **타임스탬프 캐시 버스팅**: `?_t=Date.now()` 파라미터 및 `Cache-Control: no-cache` 헤더를 적용하여 GitHub API의 로컬 브라우저/프록시 캐시 문제를 완전 해결
@@ -134,7 +134,7 @@ GitHub 공개 저장소 운영 시 민감한 개인 인증서 정보가 원격�
 
 1. **버그 제보 (Bug Report)**:
    * [GitHub Issues](https://github.com/AhBiYout-all/K-Certificate-Manager/issues)에서 새로운 이슈를 생성합니다.
-   * 운영체제 버전(Windows 10 / 11), 사용 중인 K-인증서 매니저 버전(예: `v2.4.0`), 오류 발생 경로 및 스크린샷을 첨부해 주시면 신속히 반영됩니다.
+   * 운영체제 버전(Windows 10 / 11), 사용 중인 K-인증서 매니저 버전(예: `v2.6.0`), 오류 발생 경로 및 스크린샷을 첨부해 주시면 신속히 반영됩니다.
 2. **기능 제안 (Feature Request)**:
    * 새로운 공인인증서 경로 지원, UI 편의 기능 등 다양한 아이디어를 Issue로 남겨주세요.
 3. **Pull Request (PR) 가이드**:

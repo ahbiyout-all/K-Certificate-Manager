@@ -175,7 +175,15 @@ export const AppActivityLogModal: React.FC<AppActivityLogModalProps> = ({
           (ev?.sourceLocation || '').toLowerCase().includes(query) ||
           (ev?.serialNumber || '').toLowerCase().includes(query)
         );
-        return matchesAction || matchesDetails || matchesSource || matchesTarget || matchesEvidence;
+        const matchesRepairEvidence = Array.isArray(log.repairEvidence) && log.repairEvidence.some(ev =>
+          (ev?.traceId || '').toLowerCase().includes(query) ||
+          (ev?.certName || '').toLowerCase().includes(query) ||
+          (ev?.matchedPolicyOid || '').toLowerCase().includes(query) ||
+          (ev?.oidVerificationLog || '').toLowerCase().includes(query) ||
+          (ev?.sourcePath || '').toLowerCase().includes(query) ||
+          (ev?.canonicalPath || '').toLowerCase().includes(query)
+        );
+        return matchesAction || matchesDetails || matchesSource || matchesTarget || matchesEvidence || matchesRepairEvidence;
       }
       return true;
     });
@@ -546,6 +554,46 @@ export const AppActivityLogModal: React.FC<AppActivityLogModalProps> = ({
                     </table>
                   )}
                 </div>
+
+                {/* OID Verification & Path Repair Trace Log */}
+                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-800 bg-slate-900/60">
+                  <div className="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-cyan-300 font-bold">OID Verification &amp; Path Repair Trace</span>
+                    <span className="text-slate-400">
+                      {(engineSession.oidVerificationLogs || []).length} records
+                    </span>
+                  </div>
+                  {(engineSession.oidVerificationLogs || []).length === 0 ? (
+                    <div className="px-3 py-2 text-[11px] text-slate-400 font-mono">
+                      아직 기록된 OID 판별/경로 복구 추적 로그가 없습니다.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-800/70 font-mono text-[10px]">
+                      {(engineSession.oidVerificationLogs || []).map(rec => (
+                        <div key={rec.id} className="px-3 py-1.5 hover:bg-slate-800/40 space-y-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {rec.traceId && (
+                                <span className="px-1.5 py-0.2 rounded bg-slate-800 text-cyan-300 border border-slate-700">
+                                  {rec.traceId}
+                                </span>
+                              )}
+                              {rec.actionType && (
+                                <span className="px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-500/30">
+                                  {rec.actionType}
+                                </span>
+                              )}
+                              <span className="text-white font-semibold">{rec.certName}</span>
+                              <span className="text-slate-400">({rec.stage} · {rec.category})</span>
+                            </div>
+                            <span className="text-slate-500">{rec.timestampIso.slice(11, 23)}</span>
+                          </div>
+                          <div className="text-slate-300 break-all leading-relaxed">{rec.summary}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -564,13 +612,19 @@ export const AppActivityLogModal: React.FC<AppActivityLogModalProps> = ({
           ) : (
             filteredLogs.map(log => {
               const hasEvidence = Boolean(log.deletionEvidence && log.deletionEvidence.length > 0);
+              const hasRepairEvidence = Boolean(log.repairEvidence && log.repairEvidence.length > 0);
               const isExpanded = Boolean(expandedEvidenceIds[log.id]);
+              const isRepairExpanded = Boolean(expandedEvidenceIds[`repair-${log.id}`]);
 
               return (
                 <div
                   key={log.id}
                   className={`bg-white p-3.5 rounded-xl border shadow-xs transition-all text-xs ${
-                    hasEvidence ? 'border-rose-200 hover:border-rose-300' : 'border-slate-200/80 hover:border-slate-300'
+                    hasEvidence
+                      ? 'border-rose-200 hover:border-rose-300'
+                      : hasRepairEvidence
+                        ? 'border-indigo-200 hover:border-indigo-300'
+                        : 'border-slate-200/80 hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -612,6 +666,99 @@ export const AppActivityLogModal: React.FC<AppActivityLogModalProps> = ({
                         <span className="bg-slate-50 px-2 py-0.5 rounded border border-slate-200/60 truncate max-w-xs text-slate-700 font-medium">
                           대상: {log.target}
                         </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* OID Verification & Path Repair Audit Evidence */}
+                  {hasRepairEvidence && log.repairEvidence && (
+                    <div className="mt-3 pt-2.5 border-t border-indigo-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleEvidence(`repair-${log.id}`)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+                        >
+                          <Terminal className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>
+                            {isRepairExpanded
+                              ? 'OID 판별·경로 복구 증적 접기'
+                              : `OID 판별 및 경로 복구 증적 상세 보기 (${log.repairEvidence.length}건)`}
+                          </span>
+                          {isRepairExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </button>
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          TraceID: {log.repairEvidence[0]?.traceId}
+                        </span>
+                      </div>
+
+                      {isRepairExpanded && (
+                        <div className="mt-3 p-3.5 bg-slate-900 text-slate-100 rounded-xl border border-slate-700 space-y-2.5 animate-in fade-in duration-150">
+                          {log.repairEvidence.map((ev, idx) => {
+                            const traceCopyKey = `rep-trace-${log.id}-${idx}`;
+                            return (
+                              <div key={`${ev.certId}-${idx}`} className="p-3 bg-slate-950/80 rounded-lg border border-slate-800 space-y-2">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono text-[10px]">
+                                      {ev.traceId}
+                                    </span>
+                                    <strong className="text-white text-xs">{ev.certName}</strong>
+                                    <span className="text-[11px] text-slate-400">
+                                      ({ev.category} · {ev.issueType})
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyText(traceCopyKey, `[${ev.traceId}] ${ev.oidVerificationLog}`)}
+                                    className="inline-flex items-center gap-1 text-[10px] text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                                  >
+                                    {copiedKeyId === traceCopyKey ? (
+                                      <>
+                                        <Check className="w-2.5 h-2.5 text-emerald-400" />
+                                        <span className="text-emerald-400 font-bold">복사됨</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-2.5 h-2.5" />
+                                        <span>로그 복사</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+
+                                <div className="p-2 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-cyan-200 break-all">
+                                  {ev.oidVerificationLog}
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10px] font-mono text-slate-300">
+                                  <div className="truncate" title={ev.sourcePath}>
+                                    <span className="text-slate-500">원본: </span>{ev.sourcePath}
+                                  </div>
+                                  <div className="truncate text-emerald-300" title={ev.canonicalPath}>
+                                    <span className="text-slate-500">대상: </span>{ev.canonicalPath}
+                                  </div>
+                                  <div>
+                                    <span className="text-slate-500">추출OID: </span>
+                                    {Array.isArray(ev.detectedOids) && ev.detectedOids.length > 0 ? ev.detectedOids.join(', ') : '없음'}
+                                  </div>
+                                  <div>
+                                    <span className="text-slate-500">처리파일: </span>
+                                    {Array.isArray(ev.plannedFiles) ? ev.plannedFiles.join(', ') : ''}
+                                  </div>
+                                  <div>
+                                    <span className="text-slate-500">충돌처리: </span>{ev.conflictStatus} · <span className="text-slate-500">원본격리: </span>{ev.quarantinedSource ? '휴지통 이동' : '보존'}
+                                  </div>
+                                  {ev.sha256 && (
+                                    <div className="truncate">
+                                      <span className="text-slate-500">SHA-256: </span>{ev.sha256}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                   )}

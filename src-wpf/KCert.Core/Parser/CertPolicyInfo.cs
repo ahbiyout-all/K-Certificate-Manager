@@ -57,5 +57,14 @@ namespace KCert.Core.Parser
 
         /// <summary>금융거래(은행/보험/신용카드) 전용 여부</summary>
         public bool IsBankingSpecific { get; init; }
+
+        /// <summary>Certificate Policies(2.5.29.32) 확장 등에서 추출된 원시 OID 목록</summary>
+        public System.Collections.Generic.List<string> ExtractedOids { get; init; } = new();
+
+        /// <summary>OID/체계 판별 단계 (ExactOidMap, OidPrefixMatch, FormatTextFallback, DnKeywordInference, PathFallback, Unresolved)</summary>
+        public string DetectionStage { get; init; } = "Unverified";
+
+        /// <summary>OID 및 발급기관 판별 검증 로그 요약</summary>
+        public string VerificationLog { get; init; } = string.Empty;
     }
 }

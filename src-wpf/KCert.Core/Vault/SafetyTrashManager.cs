@@ -912,7 +912,11 @@ namespace KCert.Core.Vault
                     }
 
                     fullOriginal = Path.GetFullPath(item.OriginalDirectoryPath);
-                    if (!IsSafeCertificateDirectoryPath(fullOriginal))
+                    bool isAllowedRestoreTarget =
+                        IsSafeCertificateDirectoryPath(fullOriginal) ||
+                        (!string.IsNullOrWhiteSpace(item.OriginalDerFilePath) &&
+                         IsSafeCustomCertificateFile(fullOriginal, item.OriginalDerFilePath));
+                    if (!isAllowedRestoreTarget)
                     {
                         return new RestoreItemResult
                         {

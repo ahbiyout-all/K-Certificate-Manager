@@ -1,4 +1,4 @@
-import { CertificateItem, CertCategory, CertStatus, CryptoPosture } from '../types';
+import { CertificateItem, CertCategory, CertStatus, CryptoPosture, OidDetectionStage } from '../types';
 
 /**
  * ArrayBuffer를 16진수 문자열로 변환
@@ -185,6 +185,437 @@ function decodeDerOid(bytes: Uint8Array, start: number, end: number): string {
     }
   }
   return parts.join('.');
+}
+
+export function encodeDerOid(oidString: string): Uint8Array {
+  if (!oidString) return new Uint8Array(0);
+  const parts = oidString.trim().split('.');
+  if (parts.length < 2) return new Uint8Array(0);
+  const nums = parts.map(p => Number(p));
+  if (nums.some(n => !Number.isInteger(n) || n < 0)) return new Uint8Array(0);
+  const out: number[] = [nums[0] * 40 + nums[1]];
+  for (let i = 2; i < nums.length; i++) {
+    let val = nums[i];
+    const stack: number[] = [val & 0x7f];
+    val = Math.floor(val / 128);
+    while (val > 0) {
+      stack.push((val & 0x7f) | 0x80);
+      val = Math.floor(val / 128);
+    }
+    while (stack.length > 0) {
+      out.push(stack.pop()!);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+export function extractAllDerOids(derBytes: Uint8Array): string[] {
+  const oids: string[] = [];
+  if (!derBytes || derBytes.length < 3) return oids;
+
+  let i = 0;
+  while (i < derBytes.length - 2) {
+    if (derBytes[i] === 0x06) {
+      let len = derBytes[i + 1];
+      let contentStart = i + 2;
+      if ((len & 0x80) !== 0) {
+        const numOctets = len & 0x7f;
+        if (numOctets > 0 && numOctets <= 3 && contentStart + numOctets <= derBytes.length) {
+          len = 0;
+          for (let k = 0; k < numOctets; k++) {
+            len = len * 256 + derBytes[contentStart++];
+          }
+        } else {
+          i++;
+          continue;
+        }
+      }
+      if (len > 0 && len <= 32 && contentStart + len <= derBytes.length) {
+        const oid = decodeDerOid(derBytes, contentStart, contentStart + len);
+        if (oid && oid.includes('.') && !oids.includes(oid)) {
+          oids.push(oid);
+        }
+        i = contentStart + len;
+        continue;
+      }
+    }
+    i++;
+  }
+  return oids;
+}
+
+export interface KoreanPolicyOidEntry {
+  oid: string;
+  category: CertCategory;
+  issuer: string;
+  caSignatureName: string;
+  policy: string;
+  isInstitutionalHint?: boolean;
+  isPersonalHint?: boolean;
+}
+
+export const KOREAN_POLICY_OID_MAP: Record<string, KoreanPolicyOidEntry> = {
+  // 1. 금융결제원 (yessign)
+  '1.2.410.200005.1.1.1': {
+    oid: '1.2.410.200005.1.1.1',
+    category: 'NPKI_BANK',
+    issuer: '금융결제원 (yessign)',
+    caSignatureName: '금융결제원 전자인증센터 (yessignCA)',
+    policy: '은행/신용카드/보험용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200005.1.1.2': {
+    oid: '1.2.410.200005.1.1.2',
+    category: 'NPKI_CORP',
+    issuer: '금융결제원 (yessign)',
+    caSignatureName: '금융결제원 전자인증센터 (yessignCA)',
+    policy: '은행/신용카드/보험용 (법인)',
+  },
+  '1.2.410.200005.1.1.4': {
+    oid: '1.2.410.200005.1.1.4',
+    category: 'NPKI_BANK',
+    issuer: '금융결제원 (yessign)',
+    caSignatureName: '금융결제원 전자인증센터 (yessignCA)',
+    policy: '공동인증서 범용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200005.1.1.5': {
+    oid: '1.2.410.200005.1.1.5',
+    category: 'NPKI_CORP',
+    issuer: '금융결제원 (yessign)',
+    caSignatureName: '금융결제원 전자인증센터 (yessignCA)',
+    policy: '공동인증서 범용 (법인)',
+  },
+  '1.2.410.200005.1.1.6.1': {
+    oid: '1.2.410.200005.1.1.6.1',
+    category: 'NPKI_CORP',
+    issuer: '금융결제원 (yessign)',
+    caSignatureName: '금융결제원 전자인증센터 (yessignCA)',
+    policy: '기업인터넷뱅킹용 (법인)',
+  },
+  // 2. 코스콤 (SignKorea)
+  '1.2.410.200004.5.2.1.1': {
+    oid: '1.2.410.200004.5.2.1.1',
+    category: 'NPKI_BANK',
+    issuer: '코스콤 (SignKorea)',
+    caSignatureName: '코스콤 공인인증센터 (SignKorea CA)',
+    policy: '증권/보험용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200004.5.2.1.2': {
+    oid: '1.2.410.200004.5.2.1.2',
+    category: 'NPKI_CORP',
+    issuer: '코스콤 (SignKorea)',
+    caSignatureName: '코스콤 공인인증센터 (SignKorea CA)',
+    policy: '증권/보험용 (법인)',
+  },
+  '1.2.410.200004.5.1.1.5': {
+    oid: '1.2.410.200004.5.1.1.5',
+    category: 'NPKI_BANK',
+    issuer: '코스콤 (SignKorea)',
+    caSignatureName: '코스콤 공인인증센터 (SignKorea CA)',
+    policy: '공동인증서 범용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200004.5.1.1.7': {
+    oid: '1.2.410.200004.5.1.1.7',
+    category: 'NPKI_CORP',
+    issuer: '코스콤 (SignKorea)',
+    caSignatureName: '코스콤 공인인증센터 (SignKorea CA)',
+    policy: '공동인증서 범용 (법인)',
+  },
+  // 3. 한국정보인증 (KICA)
+  '1.2.410.200004.5.4.1.1': {
+    oid: '1.2.410.200004.5.4.1.1',
+    category: 'NPKI_BANK',
+    issuer: '한국정보인증 (KICA)',
+    caSignatureName: '한국정보인증 공인인증센터 (KICA CA)',
+    policy: '공동인증서 범용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200004.5.4.1.2': {
+    oid: '1.2.410.200004.5.4.1.2',
+    category: 'NPKI_CORP',
+    issuer: '한국정보인증 (KICA)',
+    caSignatureName: '한국정보인증 공인인증센터 (KICA CA)',
+    policy: '공동인증서 범용 (법인)',
+  },
+  '1.2.410.200004.5.4.1.101': {
+    oid: '1.2.410.200004.5.4.1.101',
+    category: 'NPKI_BANK',
+    issuer: '한국정보인증 (KICA)',
+    caSignatureName: '한국정보인증 공인인증센터 (KICA CA)',
+    policy: '은행/신용카드용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200004.5.4.1.102': {
+    oid: '1.2.410.200004.5.4.1.102',
+    category: 'NPKI_CORP',
+    issuer: '한국정보인증 (KICA)',
+    caSignatureName: '한국정보인증 공인인증센터 (KICA CA)',
+    policy: '은행/신용카드용 (법인)',
+  },
+  '1.2.410.200004.5.4.1.200': {
+    oid: '1.2.410.200004.5.4.1.200',
+    category: 'NPKI_CORP',
+    issuer: '한국정보인증 (KICA)',
+    caSignatureName: '한국정보인증 공인인증센터 (KICA CA)',
+    policy: '전자세금계산서용 (법인)',
+  },
+  // 4. 한국전자인증 (CrossCert)
+  '1.2.410.200004.5.3.1.1': {
+    oid: '1.2.410.200004.5.3.1.1',
+    category: 'NPKI_BANK',
+    issuer: '한국전자인증 (CrossCert)',
+    caSignatureName: '한국전자인증 전자인증센터 (CrossCert CA)',
+    policy: '공동인증서 범용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200004.5.3.1.2': {
+    oid: '1.2.410.200004.5.3.1.2',
+    category: 'NPKI_CORP',
+    issuer: '한국전자인증 (CrossCert)',
+    caSignatureName: '한국전자인증 전자인증센터 (CrossCert CA)',
+    policy: '공동인증서 범용 (법인)',
+  },
+  // 5. 한국무역정보통신 (TradeSign)
+  '1.2.410.200012.1.1.1': {
+    oid: '1.2.410.200012.1.1.1',
+    category: 'NPKI_BANK',
+    issuer: '한국무역정보통신 (TradeSign)',
+    caSignatureName: '한국무역정보통신 무역인증센터 (TradeSign CA)',
+    policy: '공동인증서 범용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200012.1.1.3': {
+    oid: '1.2.410.200012.1.1.3',
+    category: 'NPKI_CORP',
+    issuer: '한국무역정보통신 (TradeSign)',
+    caSignatureName: '한국무역정보통신 무역인증센터 (TradeSign CA)',
+    policy: '공동인증서 범용 (법인)',
+  },
+  // 6. 행정전자서명 (GPKI)
+  '1.2.410.100001.2.2.1': {
+    oid: '1.2.410.100001.2.2.1',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '국가/지방공무원 결재용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.100001.2.2.2': {
+    oid: '1.2.410.100001.2.2.2',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '행정기관용 (기관서명)',
+    isInstitutionalHint: true,
+  },
+  '1.2.410.100001.2.2.3': {
+    oid: '1.2.410.100001.2.2.3',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '지방자치단체 공무원용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.100001.2.2.4': {
+    oid: '1.2.410.100001.2.2.4',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '지방자치단체용 (기관서명)',
+    isInstitutionalHint: true,
+  },
+  '1.2.410.100001.2.2.9': {
+    oid: '1.2.410.100001.2.2.9',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '공공기관용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.100001.2.2.10': {
+    oid: '1.2.410.100001.2.2.10',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '공공기관용 (기관서명)',
+    isInstitutionalHint: true,
+  },
+  '1.2.410.100001.5.1.1': {
+    oid: '1.2.410.100001.5.1.1',
+    category: 'GPKI_GOV',
+    issuer: '행정전자서명인증센터 (GPKI)',
+    caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+    policy: '행정전자서명 범용 (공무원)',
+    isPersonalHint: true,
+  },
+  // 7. 교육부 전자서명 (EPKI)
+  '1.2.410.200005.2.1.1': {
+    oid: '1.2.410.200005.2.1.1',
+    category: 'EPKI_EDU',
+    issuer: '교육부전자서명인증센터 (EPKI)',
+    caSignatureName: '교육부전자서명인증센터 (EPKI Sub CA)',
+    policy: '초·중·고 교원 및 교육공무원용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.200005.2.1.2': {
+    oid: '1.2.410.200005.2.1.2',
+    category: 'EPKI_EDU',
+    issuer: '교육부전자서명인증센터 (EPKI)',
+    caSignatureName: '교육부전자서명인증센터 (EPKI Sub CA)',
+    policy: '교육행정기관용 (기관서명)',
+    isInstitutionalHint: true,
+  },
+  '1.2.410.200005.2.1.3': {
+    oid: '1.2.410.200005.2.1.3',
+    category: 'EPKI_EDU',
+    issuer: '교육부전자서명인증센터 (EPKI)',
+    caSignatureName: '교육부전자서명인증센터 (EPKI Sub CA)',
+    policy: '사립학교 교원용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.100005.1.1.1': {
+    oid: '1.2.410.100005.1.1.1',
+    category: 'EPKI_EDU',
+    issuer: '교육부전자서명인증센터 (EPKI)',
+    caSignatureName: '교육부전자서명인증센터 (EPKI Sub CA)',
+    policy: '교육행정전자서명용',
+  },
+  // 8. 국방전자서명 (MPKI -> GPKI 체계 호환)
+  '1.2.410.100003.1.1.1': {
+    oid: '1.2.410.100003.1.1.1',
+    category: 'GPKI_GOV',
+    issuer: '국방전자서명인증센터 (MPKI)',
+    caSignatureName: '국방전자서명인증센터 (MPKI Sub CA)',
+    policy: '국방부/군인/군무원용 (개인)',
+    isPersonalHint: true,
+  },
+  '1.2.410.100003.1.1.2': {
+    oid: '1.2.410.100003.1.1.2',
+    category: 'GPKI_GOV',
+    issuer: '국방전자서명인증센터 (MPKI)',
+    caSignatureName: '국방전자서명인증센터 (MPKI Sub CA)',
+    policy: '군부대/군기관용 (기관서명)',
+    isInstitutionalHint: true,
+  },
+};
+
+export function lookupKoreanPolicyOid(
+  oid: string
+): { stage: 'OID_EXACT' | 'OID_PREFIX'; entry: KoreanPolicyOidEntry } | null {
+  const trimmed = (oid || '').trim();
+  if (!trimmed) return null;
+
+  const exact = KOREAN_POLICY_OID_MAP[trimmed];
+  if (exact) {
+    return { stage: 'OID_EXACT', entry: exact };
+  }
+
+  if (trimmed.startsWith('1.2.410.100001.')) {
+    return {
+      stage: 'OID_PREFIX',
+      entry: {
+        oid: trimmed,
+        category: 'GPKI_GOV',
+        issuer: '행정전자서명인증센터 (GPKI)',
+        caSignatureName: '행정전자서명인증센터 (GPKI Sub CA)',
+        policy: '행정전자서명 공무원/기관용',
+      },
+    };
+  }
+  if (trimmed.startsWith('1.2.410.200005.2.') || trimmed.startsWith('1.2.410.100005.')) {
+    return {
+      stage: 'OID_PREFIX',
+      entry: {
+        oid: trimmed,
+        category: 'EPKI_EDU',
+        issuer: '교육부전자서명인증센터 (EPKI)',
+        caSignatureName: '교육부전자서명인증센터 (EPKI Sub CA)',
+        policy: '교육행정전자서명 교원/기관용',
+      },
+    };
+  }
+  if (trimmed.startsWith('1.2.410.100003.')) {
+    return {
+      stage: 'OID_PREFIX',
+      entry: {
+        oid: trimmed,
+        category: 'GPKI_GOV',
+        issuer: '국방전자서명인증센터 (MPKI)',
+        caSignatureName: '국방전자서명인증센터 (MPKI Sub CA)',
+        policy: '국방전자서명 군인/군기관용',
+      },
+    };
+  }
+  if (
+    trimmed.startsWith('1.2.410.200005.1.') ||
+    trimmed.startsWith('1.2.410.200004.5.') ||
+    trimmed.startsWith('1.2.410.200012.')
+  ) {
+    return {
+      stage: 'OID_PREFIX',
+      entry: {
+        oid: trimmed,
+        category: 'NPKI_BANK',
+        issuer: '공동인증기관 (NPKI)',
+        caSignatureName: '공동인증센터 CA',
+        policy: '공동인증서 (금융·전자상거래)',
+      },
+    };
+  }
+
+  return null;
+}
+
+export interface CertOidVerificationResult {
+  detectedOids: string[];
+  matchedPolicyOid?: string;
+  stage: OidDetectionStage;
+  matchedEntry?: KoreanPolicyOidEntry;
+  verificationLog: string;
+}
+
+export function verifyCertOidsFromBytes(derBytes: Uint8Array): CertOidVerificationResult {
+  const detectedOids = extractAllDerOids(derBytes);
+  const oidListText = detectedOids.length > 0 ? detectedOids.join(', ') : '없음';
+  const oidCount = detectedOids.length;
+
+  // Prefer exact policy OID matches over prefix matches
+  let prefixFallback: { oid: string; entry: KoreanPolicyOidEntry } | null = null;
+  for (const oid of detectedOids) {
+    const matched = lookupKoreanPolicyOid(oid);
+    if (!matched) continue;
+    if (matched.stage === 'OID_EXACT') {
+      return {
+        detectedOids,
+        matchedPolicyOid: oid,
+        stage: 'OID_EXACT',
+        matchedEntry: matched.entry,
+        verificationLog: `[OID_EXACT] 정책OID=${oid} -> 체계=${matched.entry.category}, 기관=${matched.entry.issuer}, 추출수=${oidCount}, 추출OID=[${oidListText}]`,
+      };
+    }
+    if (!prefixFallback) {
+      prefixFallback = { oid, entry: matched.entry };
+    }
+  }
+
+  if (prefixFallback) {
+    return {
+      detectedOids,
+      matchedPolicyOid: prefixFallback.oid,
+      stage: 'OID_PREFIX',
+      matchedEntry: prefixFallback.entry,
+      verificationLog: `[OID_PREFIX] 접두OID=${prefixFallback.oid} -> 체계=${prefixFallback.entry.category}, 기관=${prefixFallback.entry.issuer}, 추출수=${oidCount}, 추출OID=[${oidListText}]`,
+    };
+  }
+
+  return {
+    detectedOids,
+    stage: 'UNRESOLVED',
+    verificationLog: `[UNRESOLVED] 한국 정책OID 미매칭(추출수=${oidCount}, 추출OID=[${oidListText}])`,
+  };
 }
 
 const SIGNATURE_OID_NAMES: Record<string, string> = {
@@ -418,24 +849,60 @@ export function parseDerBasic(derBytes: Uint8Array): {
   isSystemCa?: boolean;
   isInstitutional?: boolean;
   isExplicitPersonal?: boolean;
+  detectedOids: string[];
+  matchedPolicyOid?: string;
+  oidDetectionStage: OidDetectionStage;
+  oidVerificationLog: string;
 } {
-  // DER 바이트 스트림에서 텍스트(UTF-8, PrintableString) 시퀀스 추출
+  // 1차: ASN.1 DER 바이너리 OID(0x06 TLV) 정밀 판별
+  const oidVerify = verifyCertOidsFromBytes(derBytes);
+
+  // 2차: DER 바이트 스트림에서 텍스트(UTF-8, PrintableString) 시퀀스 추출
   const textDecoder = new TextDecoder('utf-8', { fatal: false });
   const rawText = textDecoder.decode(derBytes);
 
-  let category: CertCategory = 'NPKI_BANK';
-  let issuer = '공동인증기관';
-  let caSignatureName: string | undefined = '공동인증센터 CA';
-  let policy = '은행/신용카드/보험용 (개인)';
+  let category: CertCategory = 'UNKNOWN';
+  let issuer = '미식별 발급기관';
+  let caSignatureName: string | undefined = undefined;
+  let policy = '미확인 전자서명용';
   let subjectDn = '';
   let name = '인증서 소유자';
   let departmentOrOrg = '';
   let isSystemCa = false;
-  let isInstitutional = false;
+  let isInstitutional = Boolean(oidVerify.matchedEntry?.isInstitutionalHint);
+  let oidDetectionStage: OidDetectionStage = oidVerify.stage;
+  let oidVerificationLog = oidVerify.verificationLog;
 
-  // GPKI/EPKI 여부 감지 (OID, 키워드, 한글/영문 기관명)
   const upperRaw = rawText.toUpperCase();
-  if (
+
+  if (oidVerify.matchedEntry) {
+    category = oidVerify.matchedEntry.category;
+    issuer = oidVerify.matchedEntry.issuer;
+    caSignatureName = oidVerify.matchedEntry.caSignatureName;
+    policy = oidVerify.matchedEntry.policy;
+
+    if (category === 'GPKI_GOV') {
+      if (upperRaw.includes('CA134040001')) {
+        caSignatureName = '행정전자서명 행정기관용 인증센터 (CA134040001)';
+      } else if (upperRaw.includes('CA134040002')) {
+        caSignatureName = '행정전자서명 공공기관용 인증센터 (CA134040002)';
+      } else if (upperRaw.includes('CA134040003')) {
+        caSignatureName = '행정전자서명 특수목적용 인증센터 (CA134040003)';
+      } else if (upperRaw.includes('CA134')) {
+        caSignatureName = '행정전자서명 중계인증센터 (CA134)';
+      } else if (upperRaw.includes('GPKIROOT')) {
+        caSignatureName = '행정전자서명 최상위인증센터 (GPKIRootCA)';
+      }
+    } else if (category === 'EPKI_EDU') {
+      if (upperRaw.includes('CA974')) {
+        caSignatureName = '교육부전자서명인증센터 (EPKI CA974)';
+      } else if (upperRaw.includes('CA973')) {
+        caSignatureName = '한국교육학술정보원 전자서명인증센터 (KERIS CA973)';
+      } else if (upperRaw.includes('EPKIROOT')) {
+        caSignatureName = '교육부전자서명 최상위인증센터 (EPKIRootCA)';
+      }
+    }
+  } else if (
     upperRaw.includes('GPKI') ||
     upperRaw.includes('GOVERNMENT OF KOREA') ||
     upperRaw.includes('대한민국정부') ||
@@ -464,6 +931,8 @@ export function parseDerBasic(derBytes: Uint8Array): {
       caSignatureName = '행정전자서명인증센터 (GPKI Sub CA)';
     }
     policy = '행정업무용 (공무원/기관 전자서명)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 텍스트/DN 키워드 판별=GPKI_GOV`;
   } else if (
     upperRaw.includes('EPKI') ||
     upperRaw.includes('KOREA EDUCATION') ||
@@ -489,45 +958,66 @@ export function parseDerBasic(derBytes: Uint8Array): {
       caSignatureName = '교육부전자서명인증센터 (EPKI Sub CA)';
     }
     policy = '교육행정용 (나이스 NEIS / K-에듀파인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 텍스트/DN 키워드 판별=EPKI_EDU`;
   } else if (upperRaw.includes('MPKI') || upperRaw.includes('국방전자서명') || upperRaw.includes('국방부') || upperRaw.includes('1.2.410.100003')) {
     category = 'GPKI_GOV';
     issuer = '국방전자서명인증센터 (MPKI)';
     caSignatureName = '국방전자서명인증센터 (MPKI Sub CA)';
     policy = '국방전자서명용 (군인/군기관)';
-  } else if (upperRaw.includes('YESSIGN') || upperRaw.includes('FINANCIAL TELECOMMUNICATIONS')) {
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 텍스트/DN 키워드 판별=GPKI_GOV(MPKI)`;
+  } else if (upperRaw.includes('YESSIGN') || upperRaw.includes('FINANCIAL TELECOMMUNICATIONS') || rawText.includes('금융결제원')) {
     category = 'NPKI_BANK';
     issuer = '금융결제원 (yessign)';
     caSignatureName = '금융결제원 전자인증센터 (yessignCA Class 1)';
     policy = '은행/신용카드/보험용 (개인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 발급기관(yessign) 판별=NPKI_BANK`;
   } else if (upperRaw.includes('SIGNKOREA') || upperRaw.includes('KOSCOM') || rawText.includes('코스콤')) {
     category = 'NPKI_BANK';
     issuer = '코스콤 (SignKorea)';
     caSignatureName = '코스콤 공인인증센터 (SignKorea CA)';
     policy = '증권거래용 (개인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 발급기관(SignKorea) 판별=NPKI_BANK`;
   } else if (upperRaw.includes('KICA') || rawText.includes('한국정보인증')) {
     category = rawText.includes('법인') || upperRaw.includes('CORP') ? 'NPKI_CORP' : 'NPKI_BANK';
     issuer = '한국정보인증 (KICA)';
     caSignatureName = '한국정보인증 공인인증센터 (KICA CA)';
     policy = category === 'NPKI_CORP' ? '전자세금용 (법인)' : '범용/은행용 (개인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 발급기관(KICA) 판별=${category}`;
   } else if (upperRaw.includes('CROSSCERT') || rawText.includes('한국전자인증')) {
     category = 'NPKI_BANK';
     issuer = '한국전자인증 (CrossCert)';
     caSignatureName = '한국전자인증 전자인증센터 (CrossCert CA)';
     policy = '범용공동인증서 (개인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 발급기관(CrossCert) 판별=NPKI_BANK`;
   } else if (upperRaw.includes('TRADESIGN') || rawText.includes('한국무역정보통신')) {
     category = rawText.includes('법인') || upperRaw.includes('CORP') ? 'NPKI_CORP' : 'NPKI_BANK';
     issuer = '한국무역정보통신 (TradeSign)';
     caSignatureName = '한국무역정보통신 무역인증센터 (TradeSign CA)';
     policy = category === 'NPKI_CORP' ? '무역 및 전자상거래용 (법인·TradeSign)' : '무역 및 전자상거래용 (TradeSign)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치(추출OID=[${oidVerify.detectedOids.join(', ') || '없음'}]) -> 발급기관(TradeSign) 판별=${category}`;
+  } else if (upperRaw.includes('NPKI') || rawText.includes('공동인증')) {
+    category = rawText.includes('법인') || upperRaw.includes('CORP') ? 'NPKI_CORP' : 'NPKI_BANK';
+    issuer = '공동인증기관 (NPKI)';
+    caSignatureName = '공동인증센터 CA';
+    policy = category === 'NPKI_CORP' ? '공동인증서 (법인)' : '은행/신용카드/보험용 (개인)';
+    oidDetectionStage = 'TEXT_FALLBACK';
+    oidVerificationLog = `[TEXT_FALLBACK] 정책OID 미일치 -> 키워드 판별=${category}`;
   }
 
   // CN= 추출
   const cnMatch = rawText.match(/cn=([^,\x00-\x1F]+)/i);
-  let rawCn = cnMatch && cnMatch[1] ? cnMatch[1].trim() : '';
-  
+  const rawCn = cnMatch && cnMatch[1] ? cnMatch[1].trim() : '';
+
   // OU= 추출
   const ouMatches = [...rawText.matchAll(/ou=([^,\x00-\x1F]+)/gi)].map(m => m[1].trim());
-  const validOus = ouMatches.filter(u => 
+  const validOus = ouMatches.filter(u =>
     !u.toLowerCase().includes('government') &&
     !u.toLowerCase().includes('korea') &&
     !u.toLowerCase().includes('personal4ib') &&
@@ -540,6 +1030,8 @@ export function parseDerBasic(derBytes: Uint8Array): {
   if (validOus.length > 0) {
     departmentOrOrg = validOus.join(' / ');
   }
+
+  let explicitPersonalResolved = Boolean(oidVerify.matchedEntry?.isPersonalHint);
 
   if (rawCn) {
     subjectDn = `cn=${rawCn}`;
@@ -583,21 +1075,23 @@ export function parseDerBasic(derBytes: Uint8Array): {
       policy = '대한민국 교육행정전자서명 최상위 Root CA';
       isSystemCa = true;
     } else {
-      // 2. 기관용 공용 인증서 (GPKI / EPKI) 패턴 분석 (예: 001행정안전부001, 경상북도교육감001, 001대법원(특수목적용)001)
-      // 주의: 김지원, 이정원, 김진실, 최부영, 우청하 등 일반 개인 성명에 포함된 단일 음절('원','실','부','청','처') 오탐 방지
+      // 2. 기관용 공용 인증서 (GPKI / EPKI) 패턴 분석
       const agencyMatch = rawCn.match(/^(?:[0-9]{3})?([가-힣A-Za-z0-9\(\)\s_\-]+?)(?:[0-9]{3,})?$/);
       const stripped = agencyMatch ? agencyMatch[1].trim() : rawCn;
 
       const isClass1Like =
+        Boolean(oidVerify.matchedEntry?.isInstitutionalHint) ||
         ouMatches.some(u => /^class1$/i.test(u) || /^server$/i.test(u)) ||
         upperRaw.includes('CA134040003');
       const hasPersonalOu = ouMatches.some(u => /^personal(?:4ib)?$/i.test(u) || u === '개인');
       const hasParenthesizedPersonalCn = /^[가-힣]{2,6}\([A-Za-z\s\-]*\)(?:\d{4,})?$/.test(rawCn);
       const isExplicitPersonal =
         !isClass1Like &&
-        (hasParenthesizedPersonalCn ||
+        (Boolean(oidVerify.matchedEntry?.isPersonalHint) ||
+          hasParenthesizedPersonalCn ||
           hasPersonalOu ||
           (category === 'NPKI_BANK' && !policy.includes('법인') && !policy.includes('기관')));
+      explicitPersonalResolved = isExplicitPersonal;
 
       const multiCharAgencyTerms = [
         '교육청', '국세청', '관세청', '경찰청', '소방청', '병무청', '조달청', '통계청', '기상청', '산림청', '특허청',
@@ -623,6 +1117,7 @@ export function parseDerBasic(derBytes: Uint8Array): {
 
       if (isAgencyKeywords) {
         isInstitutional = true;
+        explicitPersonalResolved = false;
         name = stripped;
         if (!name.includes('기관') && !name.includes('관인') && !name.includes('용') && !name.includes('(') &&
             (name.endsWith('감') || name.endsWith('장') || name.endsWith('사'))) {
@@ -630,12 +1125,14 @@ export function parseDerBasic(derBytes: Uint8Array): {
         } else if (!name.includes('(') && !name.includes('용') && !name.includes('관인')) {
           name = `${name} (기관용)`;
         }
-        policy = '행정기관/공공기관 공용 전자서명용';
+        if (!oidVerify.matchedEntry) {
+          policy = '행정기관/공공기관 공용 전자서명용';
+        }
       } else {
         // 3. 일반 사용자 / 공무원 실명 정제
         const personMatch = rawCn.match(/^([가-힣A-Za-z0-9_\-\(\)]+?)(?:\(([^\)]*)\))?(?:[0-9]{4,})?$/);
         if (personMatch) {
-          let baseName = personMatch[1].trim().replace(/\d{4,}$/, '');
+          const baseName = personMatch[1].trim().replace(/\d{4,}$/, '');
           const engName = personMatch[2] ? personMatch[2].trim() : '';
           name = engName ? `${baseName} (${engName})` : baseName;
         } else {
@@ -651,13 +1148,8 @@ export function parseDerBasic(derBytes: Uint8Array): {
       name = '미식별 인증서 (명칭 미지정)';
     }
     subjectDn = subjectDn || `ou=${departmentOrOrg || 'Unknown'},o=${issuer},c=kr`;
-    
-    // 명칭이 없고 특정 발급기관도 감지되지 않은 경우 UNKNOWN 카테고리 지정
-    if (category === 'NPKI_BANK' && !upperRaw.includes('YESSIGN') && !upperRaw.includes('FINANCIAL TELECOMMUNICATIONS') && !upperRaw.includes('SIGNKOREA') && !upperRaw.includes('KOSCOM') && !rawText.includes('코스콤') && !upperRaw.includes('KICA') && !rawText.includes('한국정보인증') && !upperRaw.includes('CROSSCERT') && !rawText.includes('한국전자인증') && !upperRaw.includes('TRADESIGN') && !rawText.includes('한국무역정보통신')) {
-      category = 'UNKNOWN';
+    if (category === 'UNKNOWN') {
       policy = '미분류 / 명칭 미지정 인증서';
-      issuer = '미식별 발급기관';
-      caSignatureName = undefined;
     } else {
       policy = `${policy} (명칭 미지정)`;
     }
@@ -682,7 +1174,11 @@ export function parseDerBasic(derBytes: Uint8Array): {
     departmentOrOrg: departmentOrOrg || undefined,
     isSystemCa,
     isInstitutional,
-    isExplicitPersonal: !isSystemCa && !isInstitutional,
+    isExplicitPersonal: !isSystemCa && !isInstitutional && explicitPersonalResolved,
+    detectedOids: oidVerify.detectedOids,
+    matchedPolicyOid: oidVerify.matchedPolicyOid,
+    oidDetectionStage,
+    oidVerificationLog,
   };
 }
 
@@ -1058,6 +1554,10 @@ export async function scanDirectoryHandle(
           isInstitutional,
           isExplicitPersonal: !isInstitutional && isExplicitPersonal,
           isClass1,
+          detectedOids: parsed.detectedOids,
+          matchedPolicyOid: parsed.matchedPolicyOid,
+          oidDetectionStage: parsed.oidDetectionStage,
+          oidVerificationLog: parsed.oidVerificationLog,
           keyAlgorithm: cryptoInfo.keyAlgorithm,
           keyBitLength: cryptoInfo.keyBitLength,
           signatureAlgorithm: cryptoInfo.signatureAlgorithm,
@@ -1194,6 +1694,10 @@ export async function groupUploadedCertFiles(fileList: FileList): Promise<Certif
           isInstitutional,
           isExplicitPersonal: !isInstitutional && isExplicitPersonal,
           isClass1,
+          detectedOids: parsed.detectedOids,
+          matchedPolicyOid: parsed.matchedPolicyOid,
+          oidDetectionStage: parsed.oidDetectionStage,
+          oidVerificationLog: parsed.oidVerificationLog,
           keyAlgorithm: cryptoInfo.keyAlgorithm,
           keyBitLength: cryptoInfo.keyBitLength,
           signatureAlgorithm: cryptoInfo.signatureAlgorithm,

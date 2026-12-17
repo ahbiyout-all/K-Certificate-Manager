@@ -1,7 +1,7 @@
 # KCert.Core.dll 주요 설계 사양서 (Core Design Specification)
 
 > **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)  
-> **핵심 컴포넌트**: `KCert.Core.dll` (v2.4.0 / Pure C# Managed Engine)  
+> **핵심 컴포넌트**: `KCert.Core.dll` (v2.6.0 / Pure C# Managed Engine)  
 > **개발자**: AhBiYout (CISNet: [http://www.cisnet.co.kr/](http://www.cisnet.co.kr/), 블로그: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/))  
 > **대상 프레임워크**: `.NET 8.0` (`net8.0-windows`) & `.NET 10.0` (`net10.0-windows`) 멀티 타깃  
 > **의존성 규격**: 외부 서드파티 라이브러리 참조 0개 (**Zero Third-Party Dependency**, Pure C# Managed Implementation)  
@@ -113,7 +113,7 @@
 
 | 클래스/타입 | 주요 메서드 및 인터페이스 | 기능 설명 |
 | :--- | :--- | :--- |
-| **`CertIntegrityDoctor`** | `Diagnose(string folderPath, string? specificDerPath = null)`<br/>`RepairToStandardHierarchy(string source, string destRoot)` | - **진단**: 중첩 폴더(`.../NPKI/NPKI/...`), 개인키 누락, 0바이트 손상, ASN.1 헤더 깨짐, 만료, 비표준 경로 등 9대 이상 징후(`CertAnomalyFlags`) 판별 및 `specificDerPath` 기반 다중 `class1` 폴더 정밀 진단.<br/>- **치료**: 비표준/중첩 폴더를 표준 계층 구조(`NPKI/{Issuer}/USER/cn=...`, `GPKI/Certificate/class1|class2/...`)로 재배치하고 읽기 전용 속성 자동 해제 (원본과 대상 폴더·파일 경로 동일 시 자기덮어쓰기 `IOException` 방지 가드 적용). |
+| **`CertIntegrityDoctor`** | `Diagnose(string folderPath, string? specificDerPath = null)`<br/>`InspectDestinationConflicts(...)` / `IsTierAmbiguousForSystem(...)`<br/>`RepairToStandardHierarchy(string source, string destRoot, ...)` | - **진단**: 중첩 폴더, 개인키 누락, 0바이트 손상, ASN.1 깨짐, 만료, 비표준 경로, 시스템 CA 여부(`IsSystemCa`), 등급 모호성(`IsTierAmbiguousForSystem`) 판별 및 공통 `FindPrimaryDerFile` 기반 정밀 진단.<br/>- **4단계 원자적 치료**: SHA-256 비교·`ConflictBackups` 백업 후 `.kcert_repair_staging` 안전 병합 ➔ 무결성 검증·실패 롤백(`TryRollbackRepairTransaction`) ➔ 검증 완료 후 `SafetyTrashManager` 원본 안전 격리(자기덮어쓰기 가드 포함). |
 | **`KCertAntiDuplicationEngine`**| `AnalyzeDuplicates(IEnumerable<KCertMetadata> certs)` | 전체 드라이브에 걸쳐 산재된 동일 인증서(SHA-256 지문 및 일련번호·발급기관·CN 폴백 일치)를 그룹화하고, PC 로컬 표준 경로를 USB 사본보다 우선(`PrimaryInstance` 점수화) 보존하여 잉여 정리 용량 계산. |
 | **`CertExpirationAlarmEngine`** | `EvaluateRisk(DateTime validTo)` | 만료일까지 남은 일수를 기준으로 위험 등급(만료, 7일 이내 임박, 30일 이내 주의, 정상) 판정 및 사용자 경고 플래그 생성. |
 
@@ -125,7 +125,7 @@
 | **`CertBundleSecurityEngine`**| `ExportToPfx(string der, string key, string pfx, string pass)`<br/>`ExtractDerFromPfx(string pfx, string pass, string outDir)` | - 분리형 한국 인증서(`signCert.der` + `signPri.key`)를 국제 표준 PKCS#12 (`.pfx` / `.p12`) 포맷으로 결합 내보내기 (`KCert.Crypto` 복호화 연동).<br/>- PFX 번들에서 공개키 및 개인키를 무손실 분리 추출. |
 | **`CertVaultPacker`** | `Pack(IEnumerable<string> certDirs, string vaultPath, string pass)`<br/>`Unpack(string vaultPath, string pass, string targetRoot)` | PBKDF2(100,000회 스트레칭) 및 AES-256-GCM 인증 암호화 기반 보안 금고(`.kcertpack`) 패키징 및 복원. |
 | **`UnifiedTransferEngine`** | `UnifiedTransferPlanner.BuildPlan(...)`<br/>`UnifiedTransferExecutor.ExecutePlan(...)` | PC↔USB 4대 전송 방향을 Plan(사전 검증/미리보기) ➔ Execute(원자적 실행) 2단계 파이프라인으로 통합하고 공유 폴더 `class1|class2` 선별 전송 및 `_backup_` 아카이빙 제공. |
-| **`SafetyTrashManager`** | `MoveBatchToTrash(IEnumerable<TrashMoveRequest>)`<br/>`MoveToTrash(...)` / `RestoreBatch(...)`<br/>`RestoreDetailed(string trashId)`<br/>`DeletePermanently(...)` / `EmptyTrashWithResult()` | 단일 트랜잭션 스테이징·SHA-256 기록·원자적 매니페스트 커밋(실패 시 전체 롤백), 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원·자동 롤백, `ReadOnly|Hidden` 속성 해제 및 `.corrupt_*.bak` 매니페스트 보존 지원. |
+| **`SafetyTrashManager`** | `MoveBatchToTrash(IEnumerable<TrashMoveRequest>)`<br/>`MoveToTrash(...)` / `RestoreBatch(...)`<br/>`RestoreDetailed(string trashId)`<br/>`DeletePermanently(...)` / `EmptyTrashWithResult()` | 단일 트랜잭션 스테이징·SHA-256 기록·원자적 매니페스트 커밋(실패 시 전체 롤백), 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원·자동 롤백, 비표준 사용자 정의 폴더 복원 허용(`IsSafeCustomCertificateFile`), `ReadOnly|Hidden` 속성 해제 및 `.corrupt_*.bak` 보존. |
 
 ### 2.5 HardwareGuard 서브시스템 (`KCert.Core.HardwareGuard`)
 
@@ -256,17 +256,15 @@ EncryptedPrivateKeyInfo ::= SEQUENCE {
   불일치 발생 시: 대상 디렉터리의 복사 파일 일괄 삭제(Rollback) 후 실패 반환
 ```
 
-### 3.7 비표준·중첩 폴더 정규화(Canonical Auto-Repair) 치료 원리
+### 3.7 비표준·중첩 폴더 4단계 원자적 정규화(Canonical Auto-Repair) 치료 원리
 
 사용자가 수동으로 폴더를 복사하다가 발생하는 `NPKI\NPKI\yessign\...` 또는 `바탕화면\인증서\홍길동\`과 같은 비표준 폴더는 금융사 전자서명 플러그인(VeraPort, AnySign 등)에서 전혀 인식되지 않습니다.  
-`CertIntegrityDoctor`는 다음 절차로 이를 자동 치료합니다:
+`CertIntegrityDoctor`는 다음 4단계 원자적 절차로 이를 안전하게 치료합니다:
 
-1. `signCert.der`를 읽어 발급기관(Issuer)과 소유자 주체명(Subject DN, `cn=홍길동()0004...`)을 추출.
-2. 발급기관 정책 OID를 매핑하여 최적의 표준 디렉터리 경로를 자동 생성:
-   - 금융결제원: `NPKI\yessign\USER\cn=...`
-   - 코스콤(SignKorea): `NPKI\SignKorea\USER\cn=...`
-   - 행정전자서명: `GPKI\Certificate\class1\cn=...`
-3. 대상 위치에 폴더를 생성하고, 파일명 대소문자를 표준 규격(`signCert.der`, `signPri.key`, `kmCert.der`, `kmPri.key`)으로 정규화하여 안전하게 복원 이동.
+1. **OID·키쌍 정밀 판별 및 모호성 확인**: `signCert.der`의 발급기관·주체명(`cn=...`)·정책 OID를 분석하고 `Unknown` 또는 모호한 `GPKI`/`EPKI` 등급(`IsTierAmbiguousForSystem`)인 경우 사용자 확인을 거쳐 표준 경로(`NPKI\{Issuer}\USER\cn=...`, `GPKI\Certificate\class1|class2\...`)를 결정합니다.
+2. **SHA-256 비교·충돌 백업 및 안전 병합**: 대상 경로에 동명 파일이 있으면 SHA-256 바이트 비교로 동일 본을 건너뛰거나 기존 파일을 `ConflictBackups`에 백업하고 `.kcert_repair_staging`을 통해 병합 교체합니다.
+3. **표준 위치 검증 및 자동 롤백**: 생성된 표준 경로의 인증서·개인키 파일 무결성을 검증하며 실패 시 `TryRollbackRepairTransaction`으로 즉시 원상 복구합니다.
+4. **원본 안전 휴지통 격리 이동**: 검증 완료 후 기존 비표준 폴더의 원본 인증서 파일 세트(`IsolatedFileSet`)를 `SafetyTrashManager` 안전 휴지통으로 격리 이동하여 언제든 복원할 수 있도록 보장합니다.
 
 ---
 

@@ -16,6 +16,38 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.6.0] - 2026-12-16
+**변경 구분**: `MINOR` (비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 고도화, 휴지통 삭제/복원 날짜별 프리셋·범위 필터 신설, 자아성찰 심층 감사 결함 수정 및 `v2.6.0` 전역 동기화)
+
+#### 🛠️ 비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 고도화 (`CertIntegrityDoctor`, `DiagnosticsRepairDialog`, `MainViewModel`, `certDiagnostics.ts`, `DiagnosticsRepairModal.tsx`, `App.tsx`)
+- **4단계 트랜잭션 안전 복구 아키텍처 (`RepairToStandardHierarchy`)**:
+  - **Phase 1 사전 경로·드라이브 검증**: Windows 경로 한도(255자), 대상 드라이브 준비 상태(`DriveInfo.IsReady`), 읽기 전용/광학 드라이브 차단 및 여유 공간 확인.
+  - **Phase 2 SHA-256 해시 대조·충돌 백업(`RepairConflictBackups`) 병합**: 대상 표준 경로에 동일 이름 파일이 존재하면 SHA-256 비교 후 완전 동일 파일은 덮어쓰기를 생략(`IdenticalSkippedCount`)하고, 다른 내용의 파일은 `%LocalAppData%\KCertManager\RepairConflictBackups\{timestamp}\` (`conflict_manifest.json` 포함)로 검증 백업 후 안전 병합.
+  - **Phase 3 `.tmp` 스테이징 ➔ 원자적 교체 ➔ 사후 SHA-256 재검증**: 임시 확장자(`.kcert_repair.tmp`) 복사 후 `ReadOnly` 해제·원자적 스왑 및 사후 해시 검증 통과 시에만 성공 확정.
+  - **Phase 4 자동 롤백(`TryRollbackRepairTransaction`)**: 중간 실패 시 임시 파일·신규 생성 파일 제거 및 충돌 백업 원상 복구.
+- **OID·키쌍 정밀 판별 및 모호성 보류 게이트(`RepairAmbiguityFlags`) + 수동 오버라이드**:
+  - 체계 판별 불가(`AmbiguousSystemType`), `GPKI`/`EPKI` 기관(`class1`)·개인(`class2`) 등급 미확정(`AmbiguousTier`), 개인키 누락/공유 폴더 키 매칭 미확정(`MissingOrAmbiguousKey`)을 자동 판별하여 블라인드 이동을 보류하고, 복구 카드 내 체계·등급 선택 드롭다운으로 확정 및 실시간 대상 경로/충돌 재계산 후 실행 가능.
+- **공유 폴더 파일 단위 격리 & 검증 후 원본 안전 휴지통 격리**:
+  - `ResolveRepairFileSet` / `PlannedRepairFileNames` 및 Web `findSiblingCertsInSameDir` 기반으로 다중 인증서 공존 폴더에서도 선택 인증서의 `.der/.cer`/개인키/동반 `_env`/`_km` 파일만 선별 이동하며, 복구 검증 완료 후에만 기존 비표준 원본(미복구 형제 인증서가 남아 있는 공유 폴더 보호 포함)을 안전 휴지통으로 격리.
+- **단건 정위치 이동 흐름 통합 (`MainViewModel.MoveNonStandardToStandardAsync`, `App.tsx handleMoveSingleCertToStandard`)**:
+  - 상세 사이드바에서 `[표준 폴더로 이동]` 실행 시에도 4단계 트랜잭션·충돌 사전 안내·모호성 게이트(필요 시 복구 창 자동 연동)를 동일하게 적용.
+
+#### 📅 휴지통 삭제일·복원일 날짜별 프리셋 및 범위 필터 (`TrashDialog.xaml(.cs)`, `TrashModal.tsx`)
+- **직관적인 기간 필터링**: 삭제된 항목·복원된 항목 탭 모두에 **전체 기간 / 오늘 / 최근 7일 / 최근 30일 / 이번 달 / 직접 지정** 프리셋과 시작일·종료일(`DatePicker` / 달력) 범위 선택기를 탑재했습니다.
+- **연동 상태 정합성**: 검색어·카테고리 필터와의 복합 필터링, 시작/종료일 역전 자동 보정, 한국어(`YYYY년 M월 D일`) 및 ISO 날짜 유연 파싱, 화면에서 숨겨진 행의 체크박스 선택 자동 해제 및 실시간 `필터 결과: N / M건` 요약을 제공합니다.
+
+#### 🔍 자아성찰 심층 감사(Self-Reflection & Deep Audit) 6대 결함 교정
+- **Web 동일 파일 생략 시 기존 표준 인증서 증발 결함 수정 (`App.tsx`)**: `handleRepairFolders`에서 `IDENTICAL_SKIP` 판정 시 `repairedTargetUppers`에 추가되던 로직을 `processedBatchCerts`와 `replacedTargetUppers`로 분리해 표준 경로에 보존되어야 할 기존 인증서가 삭제되지 않도록 수정하고, 동일 배치 내 비동일 경로 충돌 시 선행 항목을 충돌 백업으로 안전 병합 처리.
+- **WPF 비표준 커스텀 폴더 휴지통 복원 차단 결함 해소 (`SafetyTrashManager.cs`)**: `MoveBatchToTrash`가 `IsSafeCustomCertificateFile`로 허용한 바탕화면·사용자 백업 폴더 항목이 `RestoreDetailed`에서 `IsSafeCertificateDirectoryPath` 단일 검사로 차단되던 문제를 교정해 커스텀 경로도 안전 복원되도록 허용(Windows/Program Files 시스템 폴더는 계속 차단).
+- **`Unknown ➔ GPKI/EPKI` 오버라이드 시 동적 등급 모호성 검증 누락 수정 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml.cs`)**: 초기 체계가 `Unknown`이던 인증서를 복구 창에서 `GPKI`/`EPKI`로 수동 선택했을 때 `HasUnresolvedTierAmbiguity` 및 `RepairToStandardHierarchy`가 `class1`/`class2` 등급 선택 여부를 재검증하도록 `IsTierAmbiguousForSystem` 및 `IsSystemCa` 필드를 추가.
+- **표준 경로 미리보기 DER 탐색 일치화 & 동일 경로 다중 항목 해시 기반 보호 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml.cs`, `CertificateItem.cs`, `TrashModal.tsx`)**:
+  - `PreviewCanonicalSubPath`가 `Diagnose`와 동일한 `FindPrimaryDerFile` 폴백 로직을 공유하도록 통합하고, `BtnExecuteRepairs_Click`에서 동일 `CanonicalPreviewPath`로 수렴하는 비동일 인증서를 해시 대조로 구분해 충돌 백업 없이 건너뛰지 않도록 보강.
+  - `CertificateItem.RecommendedStandardPath`가 `UNKNOWN` 체계일 때 임의 `NPKI\yessign` 대신 안내 문구를 표시하고, `TrashModal.tsx` 날짜 파서에 `년/월/일` 형식을 추가 지원.
+- **8대 영역 `v2.6.0` 시맨틱 버전 & 문서 전면 동기화**:
+  - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `AboutDialog`, `UpdateNotificationDialog`, `MainWindow`, `installer.iss`, `build.ps1/.bat/.cmd`, `.github/workflows/build.yml`, `README.md`, `docs/*` 전 문서를 `v2.6.0` (`2026-12-16`) 기준으로 일괄 동기화.
+
+---
+
 ### 🚀 [v2.5.0] - 2026-12-16
 **변경 구분**: `MINOR` (만료 인증서 일괄 휴지통 중복 오판 해소, 기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`)·은행(`NPKI`) 인증서 폴더 위치 오류 진단 및 이동·삭제 권고 기능 신설 및 `v2.5.0` 전역 동기화)
 

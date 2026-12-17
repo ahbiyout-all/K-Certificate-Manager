@@ -40,6 +40,42 @@ export interface EngineBufferConfigSnapshot {
   totalBufferAllocatedBytes: number;
 }
 
+export type OidRepairTraceAction =
+  | 'OID_PARSE'
+  | 'DIAGNOSE'
+  | 'REPAIR_SUCCESS'
+  | 'REPAIR_BLOCKED'
+  | 'GATE_BLOCKED'
+  | 'RISK_PENDING'
+  | 'OVERRIDE_APPLIED'
+  | 'QUARANTINE';
+
+export interface EngineOidVerificationRecord {
+  id: string;
+  traceId?: string;
+  actionType?: OidRepairTraceAction;
+  timestampIso: string;
+  certName: string;
+  category: string;
+  stage: string;
+  matchedOid?: string;
+  detectedOids?: string[];
+  issueType?: string;
+  sourcePath?: string;
+  targetPath?: string;
+  conflictStatus?: string;
+  sha256Verified?: boolean;
+  plannedFiles?: string[];
+  ambiguityReasons?: string[];
+  appliedSystemOverride?: string;
+  appliedTierOverride?: string;
+  summary: string;
+}
+
+export function createRepairTraceId(prefix = 'tr'): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export interface EngineDebugSessionSnapshot {
   sessionId: string;
   planId: string | null;
@@ -58,11 +94,13 @@ export interface EngineDebugSessionSnapshot {
   peakThroughputBytesPerSec: number;
   activeStreamFile: string | null;
   streams: EngineFileStreamMetric[];
+  oidVerificationLogs: EngineOidVerificationRecord[];
   rawEngineLine: string;
   lastError?: string;
 }
 
 const MAX_STREAM_RECORDS = 60;
+const MAX_OID_VERIFY_RECORDS = 40;
 
 export function getEngineDebugEnabled(): boolean {
   try {
@@ -115,6 +153,7 @@ function createIdleSnapshot(): EngineDebugSessionSnapshot {
     peakThroughputBytesPerSec: 0,
     activeStreamFile: null,
     streams: [],
+    oidVerificationLogs: [],
     rawEngineLine: 'ENGINE_IDLE :: awaiting transfer plan execution',
   };
 }
@@ -128,6 +167,7 @@ function cloneSnapshot(snap: EngineDebugSessionSnapshot): EngineDebugSessionSnap
     ...snap,
     bufferConfig: { ...snap.bufferConfig },
     streams: snap.streams.map(s => ({ ...s })),
+    oidVerificationLogs: (snap.oidVerificationLogs || []).map(o => ({ ...o })),
   };
 }
 
@@ -204,9 +244,83 @@ export function beginEngineSession(
     peakThroughputBytesPerSec: 0,
     activeStreamFile: null,
     streams: [],
+    oidVerificationLogs: currentSnapshot.oidVerificationLogs || [],
     rawEngineLine: `PLAN_COMMIT :: id=${plan.planId} dir=${plan.direction} dst=${plan.targetDriveLetter} exec=${plan.executableItems.length} skip=${plan.skippedItems.length}`,
   };
   emitSessionUpdate();
+}
+
+export function recordOidVerificationLog(input: {
+  traceId?: string;
+  actionType?: OidRepairTraceAction;
+  certName: string;
+  category: string;
+  stage?: string;
+  matchedOid?: string;
+  detectedOids?: string[];
+  issueType?: string;
+  sourcePath?: string;
+  targetPath?: string;
+  conflictStatus?: string;
+  sha256Verified?: boolean;
+  plannedFiles?: string[];
+  ambiguityReasons?: string[];
+  appliedSystemOverride?: string;
+  appliedTierOverride?: string;
+  summary: string;
+  emitConsole?: boolean;
+}): EngineOidVerificationRecord {
+  const traceId = input.traceId || createRepairTraceId();
+  const actionType: OidRepairTraceAction = input.actionType || 'DIAGNOSE';
+  const rec: EngineOidVerificationRecord = {
+    id: `oid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    traceId,
+    actionType,
+    timestampIso: new Date().toISOString(),
+    certName: input.certName,
+    category: input.category,
+    stage: input.stage || 'VERIFIED',
+    matchedOid: input.matchedOid,
+    detectedOids: input.detectedOids ? [...input.detectedOids] : undefined,
+    issueType: input.issueType,
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    conflictStatus: input.conflictStatus,
+    sha256Verified: input.sha256Verified,
+    plannedFiles: input.plannedFiles ? [...input.plannedFiles] : undefined,
+    ambiguityReasons: input.ambiguityReasons ? [...input.ambiguityReasons] : undefined,
+    appliedSystemOverride: input.appliedSystemOverride,
+    appliedTierOverride: input.appliedTierOverride,
+    summary: input.summary,
+  };
+
+  const traceLine =
+    `OID_VERIFY [${traceId}] action=${actionType} cert=${rec.certName} stage=${rec.stage} cat=${rec.category}` +
+    `${rec.matchedOid ? ` oid=${rec.matchedOid}` : ''}` +
+    `${rec.conflictStatus ? ` conflict=${rec.conflictStatus}` : ''}` +
+    `${rec.targetPath ? ` dst=${rec.targetPath}` : ''}`;
+
+  currentSnapshot = {
+    ...currentSnapshot,
+    updatedAtIso: rec.timestampIso,
+    oidVerificationLogs: [rec, ...(currentSnapshot.oidVerificationLogs || [])].slice(
+      0,
+      MAX_OID_VERIFY_RECORDS
+    ),
+    rawEngineLine: traceLine,
+  };
+
+  if (input.emitConsole !== false && typeof console !== 'undefined') {
+    const consoleMsg = `[KCert.OID][${traceId}][${actionType}] ${rec.certName} | ${rec.summary}`;
+    if (actionType === 'GATE_BLOCKED' || actionType === 'REPAIR_BLOCKED' || actionType === 'RISK_PENDING') {
+      console.warn(consoleMsg);
+    } else if (getEngineDebugEnabled() || actionType === 'REPAIR_SUCCESS' || actionType === 'OVERRIDE_APPLIED') {
+      console.info(consoleMsg);
+    }
+  }
+
+  emitSessionUpdate();
+  return rec;
 }
 
 export function updateEngineSessionStatus(
@@ -410,6 +524,7 @@ export interface EngineDebugTelemetryExportPayload {
     formattedTotalBytes: string;
   };
   streams: EngineFileStreamMetric[];
+  oidVerificationLogs: EngineOidVerificationRecord[];
 }
 
 export function buildEngineDebugTelemetryExportPayload(
@@ -452,6 +567,7 @@ export function buildEngineDebugTelemetryExportPayload(
       formattedTotalBytes: formatEngineBytes(snapshot.totalBytesProcessed),
     },
     streams: snapshot.streams.map(s => ({ ...s })),
+    oidVerificationLogs: (snapshot.oidVerificationLogs || []).map(o => ({ ...o })),
   };
 }
 

@@ -502,18 +502,11 @@ namespace KCertManager.Wpf.Models
                 if (string.IsNullOrWhiteSpace(DirectoryPath)) return string.Empty;
                 try
                 {
-                    string sysDriveRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-                    string localLowRoot = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        "AppData", "LocalLow");
-                    string driveRoot = !string.IsNullOrWhiteSpace(DriveLetter)
-                        ? DriveLetter.TrimEnd('\\') + "\\"
-                        : (Path.GetPathRoot(DirectoryPath) ?? sysDriveRoot);
-                    bool isNonSystem = !string.Equals(driveRoot.TrimEnd('\\'), sysDriveRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
-
-                    string destRoot = (Category == CertCategory.GPKI)
-                        ? ((IsRemovableMedia || isNonSystem) ? driveRoot : sysDriveRoot)
-                        : ((IsRemovableMedia || isNonSystem) ? driveRoot : localLowRoot);
+                    string destRoot = KCert.Core.Diagnostics.CertIntegrityDoctor.ResolveCanonicalDestinationRoot(
+                        ToCoreSystemType(),
+                        DirectoryPath,
+                        DriveLetter,
+                        IsRemovableMedia);
 
                     string leaf = Path.GetFileName(DirectoryPath.TrimEnd('\\', '/')) ?? string.Empty;
                     bool badContainer = string.IsNullOrWhiteSpace(leaf) ||
@@ -524,6 +517,11 @@ namespace KCertManager.Wpf.Models
                                         leaf.Equals("class2", StringComparison.OrdinalIgnoreCase) ||
                                         leaf.Equals("Certificate", StringComparison.OrdinalIgnoreCase) ||
                                         leaf.Equals("USER", StringComparison.OrdinalIgnoreCase);
+
+                    if (Category == CertCategory.UNKNOWN)
+                    {
+                        return "체계(NPKI/GPKI/EPKI) 판별 필요 — [표준 폴더로 이동] 또는 [잘못된 폴더 자동 복구]에서 확인";
+                    }
 
                     string classTier = (IsInstitutional || (IsClass1Path && !IsExplicitPersonal)) ? "class1" : "class2";
                     if (Category == CertCategory.GPKI || Category == CertCategory.EPKI)

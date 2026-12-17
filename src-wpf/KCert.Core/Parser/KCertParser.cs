@@ -110,6 +110,11 @@ namespace KCert.Core.Parser
                     ? CertPairValidator.ValidatePair(derPath, keyPath) 
                     : (false, "개인키(signPri.key) 누락");
 
+                if (!isPairValid)
+                {
+                    System.Diagnostics.Trace.WriteLine($"[KCert.Parser.PairCheck] 파일={Path.GetFileName(derPath)}, 키존재={hasKey}, 사유={pairReason}");
+                }
+
                 var policyInfo = KoreanCertPolicyOids.LookupPolicy(cert);
 
                 // 경로 기반 체계 보정: OID/발급기관으로 체계를 식별하지 못한(Unknown) 경우에만 폴더/파일명 단서를 폴백으로 사용
@@ -119,15 +124,33 @@ namespace KCert.Core.Parser
                 {
                     if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])GPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
                     {
-                        policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = policyInfo.UsageDescription.Contains("공무원") || policyInfo.UsageDescription.Contains("기관") ? policyInfo.UsageDescription : "행정전자서명 (GPKI)" };
+                        policyInfo = policyInfo with
+                        {
+                            SystemType = CertSystemType.GPKI,
+                            UsageDescription = policyInfo.UsageDescription.Contains("공무원") || policyInfo.UsageDescription.Contains("기관") ? policyInfo.UsageDescription : "행정전자서명 (GPKI)",
+                            DetectionStage = "PathFallback",
+                            VerificationLog = $"{policyInfo.VerificationLog} -> [PathFallback] 경로(GPKI) 기준 보정"
+                        };
                     }
                     else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])EPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
                     {
-                        policyInfo = policyInfo with { SystemType = CertSystemType.EPKI, UsageDescription = policyInfo.UsageDescription.Contains("교원") || policyInfo.UsageDescription.Contains("교육") ? policyInfo.UsageDescription : "교육부 전자서명용 (나이스/에듀파인)" };
+                        policyInfo = policyInfo with
+                        {
+                            SystemType = CertSystemType.EPKI,
+                            UsageDescription = policyInfo.UsageDescription.Contains("교원") || policyInfo.UsageDescription.Contains("교육") ? policyInfo.UsageDescription : "교육부 전자서명용 (나이스/에듀파인)",
+                            DetectionStage = "PathFallback",
+                            VerificationLog = $"{policyInfo.VerificationLog} -> [PathFallback] 경로(EPKI) 기준 보정"
+                        };
                     }
                     else if (Regex.IsMatch(normalizedPath, @"(?:^|[\\\s])MPKI(?:$|[\\\s])", RegexOptions.IgnoreCase))
                     {
-                        policyInfo = policyInfo with { SystemType = CertSystemType.GPKI, UsageDescription = "국방전자서명 군인/군기관용" };
+                        policyInfo = policyInfo with
+                        {
+                            SystemType = CertSystemType.GPKI,
+                            UsageDescription = "국방전자서명 군인/군기관용",
+                            DetectionStage = "PathFallback",
+                            VerificationLog = $"{policyInfo.VerificationLog} -> [PathFallback] 경로(MPKI->GPKI) 기준 보정"
+                        };
                     }
                     else
                     {
@@ -142,8 +165,16 @@ namespace KCert.Core.Parser
                             return null; // 한국 공인/행정 인증서가 아닌 일반 시스템 파일 제외
                         }
 
-                        policyInfo = policyInfo with { SystemType = CertSystemType.NPKI, UsageDescription = "기타 공동인증서" };
+                        policyInfo = policyInfo with
+                        {
+                            SystemType = CertSystemType.NPKI,
+                            UsageDescription = "기타 공동인증서",
+                            DetectionStage = "PathFallback",
+                            VerificationLog = $"{policyInfo.VerificationLog} -> [PathFallback] 한국어/인증서폴더 단서로 NPKI 보정"
+                        };
                     }
+
+                    System.Diagnostics.Trace.WriteLine($"[KCert.Parser.PathFallback] 파일={Path.GetFileName(derPath)}, 키매칭={hasKey} | {policyInfo.VerificationLog}");
                 }
 
                 string rootDrive = Path.GetPathRoot(derPath) ?? string.Empty;
@@ -275,7 +306,7 @@ namespace KCert.Core.Parser
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[KCertParser Error] {derPath}: {ex.Message}");
+                System.Diagnostics.Trace.WriteLine($"[KCert.Parser.Error] {derPath}: {ex.Message}");
                 return null;
             }
         }

@@ -13,14 +13,26 @@ import {
   Check,
   Sparkles,
   Copy,
+  Info,
+  ShieldAlert,
 } from 'lucide-react';
-import { CertificateItem, CryptoPosture } from '../types';
+import {
+  AppLogCategory,
+  AppLogLevel,
+  CertCategory,
+  CertificateItem,
+  CryptoPosture,
+  PathRepairAuditEvidenceItem,
+} from '../types';
 import {
   analyzeDuplicateCertificates,
   analyzePathRepairs,
   analyzeCryptoSecurity,
   PathRepairCandidate,
+  recomputePathRepairCandidate,
+  RepairOverrideOptions,
 } from '../utils/certDiagnostics';
+import { createRepairTraceId, recordOidVerificationLog } from '../utils/engineDebug';
 
 interface DiagnosticsRepairModalProps {
   isOpen: boolean;
@@ -33,6 +45,16 @@ interface DiagnosticsRepairModalProps {
     trashSourceAfterCopy: boolean
   ) => void;
   onDeleteMisplacedCerts?: (certsToDelete: CertificateItem[]) => void;
+  onRecordAuditLog?: (entry: {
+    category: AppLogCategory;
+    level: AppLogLevel;
+    action: string;
+    details: string;
+    source?: string;
+    target?: string;
+    count?: number;
+    repairEvidence?: PathRepairAuditEvidenceItem[];
+  }) => void;
 }
 
 export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
@@ -43,13 +65,17 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
   onMoveDuplicatesToTrash,
   onRepairFolders,
   onDeleteMisplacedCerts,
+  onRecordAuditLog,
 }) => {
   const [activeTab, setActiveTab] = useState<'duplicates' | 'repairs' | 'crypto'>(initialTab);
   const [cryptoFilter, setCryptoFilter] = useState<'ALL' | CryptoPosture>('ALL');
   const [selectedDupIds, setSelectedDupIds] = useState<string[]>([]);
   const [selectedRepairIds, setSelectedRepairIds] = useState<string[]>([]);
+  const [repairOverrides, setRepairOverrides] = useState<Record<string, RepairOverrideOptions>>({});
   const [trashSourceAfterRepair, setTrashSourceAfterRepair] = useState(true);
+  const [pendingRiskConfirm, setPendingRiskConfirm] = useState(false);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [warningBanner, setWarningBanner] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
   const dupSummary = useMemo(
@@ -57,9 +83,18 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
     [certificates]
   );
 
-  const repairCandidates = useMemo(
+  const baseRepairCandidates = useMemo(
     () => analyzePathRepairs(certificates),
     [certificates]
+  );
+
+  const repairCandidates = useMemo(
+    () =>
+      baseRepairCandidates.map((cand) => {
+        const ov = repairOverrides[cand.cert.id];
+        return ov ? recomputePathRepairCandidate(cand, certificates, ov) : cand;
+      }),
+    [baseRepairCandidates, certificates, repairOverrides]
   );
 
   const cryptoSummary = useMemo(
@@ -85,12 +120,17 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
       }
       setActiveTab(resolvedTab);
       setActionBanner(null);
+      setWarningBanner(null);
+      setPendingRiskConfirm(false);
+      setRepairOverrides({});
 
       const defaultDupIds = dupSummary.groups.flatMap((g) =>
         g.redundantEntries.filter((e) => e.defaultChecked).map((e) => e.cert.id)
       );
       setSelectedDupIds(defaultDupIds);
-      setSelectedRepairIds(repairCandidates.map((r) => r.cert.id));
+      setSelectedRepairIds(
+        baseRepairCandidates.filter((r) => r.defaultChecked).map((r) => r.cert.id)
+      );
       return;
     }
 
@@ -99,9 +139,9 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
     );
     setSelectedDupIds((prev) => prev.filter((id) => validDupIds.has(id)));
 
-    const validRepairIds = new Set(repairCandidates.map((r) => r.cert.id));
+    const validRepairIds = new Set(baseRepairCandidates.map((r) => r.cert.id));
     setSelectedRepairIds((prev) => prev.filter((id) => validRepairIds.has(id)));
-  }, [isOpen, initialTab, dupSummary, repairCandidates, cryptoSummary.legacyWeakCount]);
+  }, [isOpen, initialTab, dupSummary, baseRepairCandidates, repairCandidates.length, cryptoSummary.legacyWeakCount]);
 
   if (!isOpen) return null;
 
@@ -112,9 +152,46 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
   };
 
   const toggleRepairId = (id: string) => {
+    setPendingRiskConfirm(false);
+    setWarningBanner(null);
     setSelectedRepairIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const updateRepairOverride = (
+    certId: string,
+    patch: Partial<RepairOverrideOptions>
+  ) => {
+    setPendingRiskConfirm(false);
+    setWarningBanner(null);
+    const prevOverride = repairOverrides[certId];
+    const nextOverride = { ...prevOverride, ...patch };
+    const baseCand = baseRepairCandidates.find((c) => c.cert.id === certId);
+    if (baseCand) {
+      const updatedCand = recomputePathRepairCandidate(baseCand, certificates, nextOverride);
+      recordOidVerificationLog({
+        actionType: 'OVERRIDE_APPLIED',
+        certName: baseCand.cert.name,
+        category: updatedCand.appliedSystemOverride || baseCand.cert.category,
+        stage: baseCand.cert.oidDetectionStage || 'UNRESOLVED',
+        matchedOid: baseCand.cert.matchedPolicyOid,
+        detectedOids: baseCand.cert.detectedOids,
+        issueType: updatedCand.issueType,
+        sourcePath: updatedCand.sourcePath,
+        targetPath: updatedCand.canonicalPath,
+        conflictStatus: updatedCand.conflict.status,
+        plannedFiles: updatedCand.plannedFiles,
+        ambiguityReasons: updatedCand.ambiguityReasons,
+        appliedSystemOverride: updatedCand.appliedSystemOverride,
+        appliedTierOverride: updatedCand.appliedTierOverride,
+        summary: updatedCand.oidVerificationLog,
+      });
+    }
+    setRepairOverrides((prev) => ({
+      ...prev,
+      [certId]: nextOverride,
+    }));
   };
 
   const selectedDupCerts = dupSummary.groups.flatMap((g) =>
@@ -126,6 +203,20 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
   const selectedRepairItems = repairCandidates.filter((r) =>
     selectedRepairIds.includes(r.cert.id)
   );
+
+  const unresolvedClassificationItems = selectedRepairItems.filter(
+    (item) =>
+      item.ambiguityReasons.includes('AMBIGUOUS_SYSTEM') ||
+      item.ambiguityReasons.includes('AMBIGUOUS_TIER')
+  );
+
+  const missingKeySelectedCount = selectedRepairItems.filter((item) =>
+    item.ambiguityReasons.includes('MISSING_PRIVATE_KEY')
+  ).length;
+
+  const conflictMergeSelectedCount = selectedRepairItems.filter(
+    (item) => item.conflict.status === 'CONFLICT_BACKUP_MERGE'
+  ).length;
 
   const formatBytes = (bytes: number) => {
     if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -139,6 +230,7 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
 
   const handleConfirmMoveDuplicates = () => {
     if (selectedDupCerts.length === 0) return;
+    setWarningBanner(null);
     onMoveDuplicatesToTrash(selectedDupCerts);
     setActionBanner(
       `중복 사본 ${selectedDupCerts.length}건을 안전하게 휴지통으로 이동했습니다.`
@@ -147,6 +239,124 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
 
   const handleConfirmRepairFolders = () => {
     if (selectedRepairItems.length === 0) return;
+
+    if (unresolvedClassificationItems.length > 0) {
+      const gateTraceId = createRepairTraceId('gate');
+      const gateEvidence: PathRepairAuditEvidenceItem[] = unresolvedClassificationItems.map((item) => {
+        recordOidVerificationLog({
+          traceId: gateTraceId,
+          actionType: 'GATE_BLOCKED',
+          certName: item.cert.name,
+          category: item.appliedSystemOverride || item.cert.category,
+          stage: item.cert.oidDetectionStage || 'UNRESOLVED',
+          matchedOid: item.cert.matchedPolicyOid,
+          detectedOids: item.cert.detectedOids,
+          issueType: item.issueType,
+          sourcePath: item.sourcePath,
+          targetPath: item.canonicalPath,
+          conflictStatus: item.conflict.status,
+          plannedFiles: item.plannedFiles,
+          ambiguityReasons: item.ambiguityReasons,
+          appliedSystemOverride: item.appliedSystemOverride,
+          appliedTierOverride: item.appliedTierOverride,
+          summary: `[GATE_BLOCKED] ${item.oidVerificationLog}`,
+        });
+        return {
+          traceId: gateTraceId,
+          certId: item.cert.id,
+          certName: item.cert.name,
+          subjectDn: item.cert.subjectDn,
+          issuer: item.cert.issuer,
+          category: item.appliedSystemOverride || item.cert.category,
+          issueType: item.issueType,
+          oidDetectionStage: item.cert.oidDetectionStage || 'UNRESOLVED',
+          matchedPolicyOid: item.cert.matchedPolicyOid,
+          detectedOids: item.cert.detectedOids,
+          oidVerificationLog: `[GATE_BLOCKED] ${item.oidVerificationLog}`,
+          sourcePath: item.sourcePath,
+          canonicalPath: item.canonicalPath,
+          conflictStatus: item.conflict.status,
+          plannedFiles: item.plannedFiles,
+          sha256: item.cert.files?.sha256,
+          quarantinedSource: false,
+          appliedSystemOverride: item.appliedSystemOverride,
+          appliedTierOverride: item.appliedTierOverride,
+        };
+      });
+      onRecordAuditLog?.({
+        category: 'RESTORE',
+        level: 'WARN',
+        action: 'OID 체계·등급 모호성으로 자동 복구 보류',
+        details:
+          `[Trace=${gateTraceId}] ` +
+          unresolvedClassificationItems
+            .map((i) => `${i.cert.name}(${i.ambiguityReasons.join(',')}): ${i.oidVerificationLog}`)
+            .join(' | '),
+        source: unresolvedClassificationItems[0]?.sourcePath,
+        target: unresolvedClassificationItems[0]?.canonicalPath,
+        count: unresolvedClassificationItems.length,
+        repairEvidence: gateEvidence,
+      });
+      const names = unresolvedClassificationItems
+        .map((i) => i.cert.name)
+        .slice(0, 3)
+        .join(', ');
+      setWarningBanner(
+        `체계(NPKI/GPKI/EPKI) 또는 등급(class1/class2)이 확정되지 않은 항목(${names})이 있습니다. 카드 내 드롭다운에서 직접 선택한 뒤 실행해 주세요.`
+      );
+      return;
+    }
+
+    if ((missingKeySelectedCount > 0 || conflictMergeSelectedCount > 0) && !pendingRiskConfirm) {
+      const riskTraceId = createRepairTraceId('risk');
+      const riskItems = selectedRepairItems.filter(
+        (item) =>
+          item.ambiguityReasons.includes('MISSING_PRIVATE_KEY') ||
+          item.conflict.status === 'CONFLICT_BACKUP_MERGE'
+      );
+      riskItems.forEach((item) => {
+        recordOidVerificationLog({
+          traceId: riskTraceId,
+          actionType: 'RISK_PENDING',
+          certName: item.cert.name,
+          category: item.appliedSystemOverride || item.cert.category,
+          stage: item.cert.oidDetectionStage || 'VERIFIED',
+          matchedOid: item.cert.matchedPolicyOid,
+          detectedOids: item.cert.detectedOids,
+          issueType: item.issueType,
+          sourcePath: item.sourcePath,
+          targetPath: item.canonicalPath,
+          conflictStatus: item.conflict.status,
+          plannedFiles: item.plannedFiles,
+          ambiguityReasons: item.ambiguityReasons,
+          summary: `[RISK_CONFIRM_PENDING] ${item.oidVerificationLog}`,
+        });
+      });
+      const parts: string[] = [];
+      if (missingKeySelectedCount > 0) {
+        parts.push(`개인키(.key) 누락 항목 ${missingKeySelectedCount}건(공개키만 이동)`);
+      }
+      if (conflictMergeSelectedCount > 0) {
+        parts.push(`대상 위치 충돌 ${conflictMergeSelectedCount}건(기존 파일 휴지통 백업 후 병합)`);
+      }
+      onRecordAuditLog?.({
+        category: 'RESTORE',
+        level: 'WARN',
+        action: '복구 전 개인키 누락·충돌 백업 사전 확인 대기',
+        details: `[Trace=${riskTraceId}] ${parts.join(' · ')}`,
+        source: riskItems[0]?.sourcePath,
+        target: riskItems[0]?.canonicalPath,
+        count: riskItems.length,
+      });
+      setWarningBanner(
+        `사전 확인 필요: ${parts.join(' · ')}. 아래 [확인 후 안전 복구 실행] 버튼을 다시 누르면 진행됩니다.`
+      );
+      setPendingRiskConfirm(true);
+      return;
+    }
+
+    setPendingRiskConfirm(false);
+    setWarningBanner(null);
     onRepairFolders(selectedRepairItems, trashSourceAfterRepair);
     setActionBanner(
       `비표준·오배치 인증서 ${selectedRepairItems.length}건을 표준 위치로 이동·복구했습니다 (SHA-256 손상 검사 완료).`
@@ -155,6 +365,8 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
 
   const handleConfirmDeleteMisplaced = () => {
     if (selectedRepairItems.length === 0 || !onDeleteMisplacedCerts) return;
+    setPendingRiskConfirm(false);
+    setWarningBanner(null);
     const certs = selectedRepairItems.map((r) => r.cert);
     onDeleteMisplacedCerts(certs);
     setActionBanner(
@@ -359,7 +571,33 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
           </div>
         </div>
 
-        {/* Action Feedback Banner */}
+        {/* Action Feedback & Warning Banners */}
+        {warningBanner && (
+          <div
+            className="mx-5 mt-3 px-3.5 py-2.5 rounded-[6px] text-xs font-semibold flex items-center justify-between gap-2 shrink-0"
+            style={{
+              backgroundColor: 'rgba(217, 119, 6, 0.14)',
+              border: '1px solid rgba(217, 119, 6, 0.45)',
+              color: 'var(--wpf-badge-expiring-text)',
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              <span>{warningBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setWarningBanner(null);
+                setPendingRiskConfirm(false);
+              }}
+              className="opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {actionBanner && (
           <div
             className="mx-5 mt-3 px-3.5 py-2 rounded-[6px] text-xs font-semibold flex items-center justify-between gap-2 shrink-0"
@@ -608,10 +846,23 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
               <div className="space-y-3">
                 {repairCandidates.map((item) => {
                   const checked = selectedRepairIds.includes(item.cert.id);
+                  const ov = repairOverrides[item.cert.id] || {};
+                  const effectiveCategory: CertCategory =
+                    ov.systemOverride && ov.systemOverride !== 'UNKNOWN'
+                      ? ov.systemOverride
+                      : item.cert.category;
+                  const showSystemSelect =
+                    item.cert.category === 'UNKNOWN' ||
+                    item.ambiguityReasons.includes('AMBIGUOUS_SYSTEM');
+                  const showTierSelect =
+                    effectiveCategory === 'GPKI_GOV' ||
+                    effectiveCategory === 'EPKI_EDU' ||
+                    item.ambiguityReasons.includes('AMBIGUOUS_TIER');
+
                   return (
-                    <label
+                    <div
                       key={item.cert.id}
-                      className="block rounded-[8px] p-3.5 cursor-pointer transition-colors"
+                      className="rounded-[8px] p-3.5 transition-colors"
                       style={{
                         backgroundColor: 'var(--wpf-bg-card)',
                         border: checked
@@ -621,6 +872,7 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                     >
                       <div className="flex items-start gap-3">
                         <input
+                          id={`repair-chk-${item.cert.id}`}
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleRepairId(item.cert.id)}
@@ -628,14 +880,20 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                         />
                         <div className="min-w-0 flex-1 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                            <label
+                              htmlFor={`repair-chk-${item.cert.id}`}
+                              className="flex items-center gap-2 cursor-pointer flex-wrap"
+                            >
                               <span className="text-sm font-bold">
                                 {item.cert.name}
                               </span>
-                              <span className="text-xs font-semibold" style={{ color: 'var(--wpf-badge-expiring-text)' }}>
+                              <span
+                                className="text-xs font-semibold"
+                                style={{ color: 'var(--wpf-badge-expiring-text)' }}
+                              >
                                 · {item.issueTitle}
                               </span>
-                            </div>
+                            </label>
                             <span
                               className="text-[11px]"
                               style={{ color: 'var(--wpf-text-secondary)' }}
@@ -651,12 +909,134 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                             {item.issueDescription}
                           </p>
 
+                          {/* Shared folder file-level isolation info */}
+                          {item.sharedFolderSiblings > 1 && (
+                            <div
+                              className="flex items-start gap-1.5 text-[11px] font-medium"
+                              style={{ color: 'var(--wpf-accent-text)' }}
+                            >
+                              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="font-mono">
+                                공유 폴더 격리 모드 · 이 인증서 파일만 이동: {item.plannedFiles.join(', ')}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Ambiguity / missing-key notice */}
+                          {item.ambiguityDescriptions.length > 0 && (
+                            <div
+                              className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold"
+                              style={{
+                                backgroundColor: 'rgba(217, 119, 6, 0.12)',
+                                color: 'var(--wpf-badge-expiring-text)',
+                              }}
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{item.ambiguityDescriptions.join(' / ')}</span>
+                            </div>
+                          )}
+
+                          {/* Destination conflict / identical-skip notice */}
+                          {item.conflict.status !== 'NONE' && (
+                            <div
+                              className="flex items-start gap-1.5 px-2.5 py-1.5 rounded-[4px] text-[11px] font-semibold"
+                              style={{
+                                backgroundColor:
+                                  item.conflict.status === 'CONFLICT_BACKUP_MERGE'
+                                    ? 'rgba(37, 99, 235, 0.14)'
+                                    : 'rgba(16, 185, 129, 0.12)',
+                                color:
+                                  item.conflict.status === 'CONFLICT_BACKUP_MERGE'
+                                    ? 'var(--wpf-accent-text)'
+                                    : 'var(--wpf-accent-green)',
+                              }}
+                            >
+                              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{item.conflict.summary}</span>
+                            </div>
+                          )}
+
+                          {/* Disambiguation selectors */}
+                          {(showSystemSelect || showTierSelect) && (
+                            <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
+                              {showSystemSelect && (
+                                <div className="flex items-center gap-1.5">
+                                  <span style={{ color: 'var(--wpf-text-secondary)' }}>
+                                    대상 체계:
+                                  </span>
+                                  <select
+                                    value={ov.systemOverride || 'UNKNOWN'}
+                                    onChange={(e) =>
+                                      updateRepairOverride(item.cert.id, {
+                                        systemOverride:
+                                          e.target.value === 'UNKNOWN'
+                                            ? undefined
+                                            : (e.target.value as CertCategory),
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded-[4px] text-[11px] font-semibold cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--wpf-bg-dark)',
+                                      border: '1px solid var(--wpf-border)',
+                                      color: 'var(--wpf-text-primary)',
+                                    }}
+                                  >
+                                    <option value="UNKNOWN">자동 판별 (선택 필요)</option>
+                                    <option value="NPKI_BANK">NPKI (금융·공동)</option>
+                                    <option value="GPKI_GOV">GPKI (행정전자서명)</option>
+                                    <option value="EPKI_EDU">EPKI (교육전자서명)</option>
+                                  </select>
+                                </div>
+                              )}
+
+                              {showTierSelect && (
+                                <div className="flex items-center gap-1.5">
+                                  <span style={{ color: 'var(--wpf-text-secondary)' }}>
+                                    용도 등급:
+                                  </span>
+                                  <select
+                                    value={ov.tierOverride || 'AUTO'}
+                                    onChange={(e) =>
+                                      updateRepairOverride(item.cert.id, {
+                                        tierOverride:
+                                          e.target.value === 'AUTO'
+                                            ? undefined
+                                            : (e.target.value as 'class1' | 'class2'),
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded-[4px] text-[11px] font-semibold cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--wpf-bg-dark)',
+                                      border: '1px solid var(--wpf-border)',
+                                      color: 'var(--wpf-text-primary)',
+                                    }}
+                                  >
+                                    <option value="AUTO">자동 판별</option>
+                                    <option value="class1">class1 (기관·서버용)</option>
+                                    <option value="class2">class2 (공무원·교원 개인)</option>
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* OID verification trace log */}
+                          <div
+                            className="px-2.5 py-1 rounded-[4px] text-[10.5px] font-mono break-all"
+                            style={{
+                              backgroundColor: 'var(--wpf-bg-dark)',
+                              border: '1px solid var(--wpf-border)',
+                              color: 'var(--wpf-text-secondary)',
+                            }}
+                          >
+                            OID 판별 검증: {item.oidVerificationLog}
+                          </div>
+
                           {/* Before -> After Diff Preview */}
                           <div
                             className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-2 p-2.5 rounded-[6px] text-[11px] font-mono"
                             style={{
                               backgroundColor: 'var(--wpf-bg-dark)',
-                              border: '1px solid var(--wpf-border)',
                             }}
                           >
                             <div className="min-w-0">
@@ -685,7 +1065,7 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                           </div>
                         </div>
                       </div>
-                    </label>
+                    </div>
                   );
                 })}
               </div>
@@ -906,10 +1286,18 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
                   type="button"
                   disabled={selectedRepairItems.length === 0}
                   onClick={handleConfirmRepairFolders}
-                  className="px-4 py-2 rounded-[6px] bg-[#059669] hover:bg-[#047857] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className={`px-4 py-2 rounded-[6px] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                    pendingRiskConfirm
+                      ? 'bg-[#D97706] hover:bg-[#B45309]'
+                      : 'bg-[#059669] hover:bg-[#047857]'
+                  }`}
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>표준 위치로 이동·복구 ({selectedRepairItems.length})</span>
+                  <span>
+                    {pendingRiskConfirm
+                      ? `확인 후 안전 복구 실행 (${selectedRepairItems.length})`
+                      : `표준 위치로 이동·복구 (${selectedRepairItems.length})`}
+                  </span>
                 </button>
               </div>
             ) : null}

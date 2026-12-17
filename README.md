@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.5.0
+# K-Certificate Manager (K-인증서 매니저) v2.6.0
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.5.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.6.0-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,21 +17,20 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.5.0)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.6.0)
 
-> **버전**: `v2.5.0` (Semantic Versioning 2.0.0 MINOR Release)  
+> **버전**: `v2.6.0` (Semantic Versioning 2.0.0 MINOR Release)  
 > **출시일**: 2026-12-16  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.5.0 핵심 업데이트 및 신규 기능
-- **만료 인증서 일괄 휴지통 배치 중복 오판 해소 (`SafetyTrashManager`, `CertLocationScanner`, `CertTransferEngine`, `certParser.ts`)**:
-  - `CLASS1`/`CLASS2` 등 다중 인증서 폴더에 동일 기관 인증서나 공용 키(`signPri.key`, `kmPri.key`)가 함께 존재할 때 만료 인증서 일괄 휴지통 이동 시 `"동일 배치 내에 중복 선택된 인증서 파일이 포함되어 있습니다"` 오류가 발생하던 원인을 해결했습니다.
-  - 다중 인증서 폴더에서 비표준 파일명의 인증서가 공용 키를 공유 잡지 않도록 스템 기반 매칭을 제한하고, 배치 사전 중복 제거·다중 선택 폴더 자동 `IsolatedFileSet` 격리·후속 계획 공유 보조 파일 자동 필터링을 적용해 여러 만료 인증서를 한 번에 안전 격리할 수 있습니다.
-- **기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`)·은행(`NPKI`) 위치 오류 진단 및 이동·삭제 권고 (WPF & Web)**:
-  - 인증서 자체 정책 OID·식별명(`IsInstitutional`, `IsExplicitPersonal`)을 폴더 경로와 독립적으로 판별하고 `ValidateCertificatePath` / `analyzeCertLocationMismatch` 검증기를 도입해 **체계 불일치(예: GPKI가 NPKI 폴더에 위치)**, **등급 불일치(예: 기관 `class1` 인증서가 `class2`에 위치하거나 개인 `class2` 인증서가 `class1`에 위치)**, **중첩·백업·임시·예외(`LocalLow\GPKI`) 비표준 폴더**를 즉시 감지합니다.
-  - 목록/그리드 배지, 사이드바 **`위치 오류 · 비표준 경로`** 필터, 우측 상세 사이드바의 **위치 오류 진단 · 이동/삭제 권고 카드**, 진단·복구 창 탭에서 원클릭 **`표준 폴더로 이동`** 및 **`삭제 (휴지통)`** 액션을 바로 실행할 수 있습니다.
-- **단일 트랜잭션 안전 휴지통 격리 & 병합·롤백 복구 · 통합 전송 엔진 (`v2.4.0` ~ `v2.3.0` 핵심 기능 계승)**:
-  - `SafetyTrashManager` 2단계 스테이징·원자적 매니페스트 커밋·`ConflictBackups` 충돌 아카이빙 병합 복원·자동 롤백, `UnifiedTransferEngine` Plan➔Execute 양방향 전송, `Engine Debug` JSON 내보내기, `D:`/`E:` 고대비 배색 분리 및 RSA 3072-bit 보안강도 진단을 완전 계승·통합합니다.
+### 🌟 v2.6.0 핵심 업데이트 및 신규 기능
+- **비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 (`CertIntegrityDoctor`, `DiagnosticsRepairDialog` / `certDiagnostics.ts`)**:
+  - 중첩(`GPKI\GPKI`, `NPKI\NPKI`)·백업·임시·위치 오류 폴더를 대상으로 **① 사전 경로·드라이브 검증 ➔ ② SHA-256 해시 대조 및 `RepairConflictBackups` 충돌 백업 안전 병합 ➔ ③ `.tmp` 스테이징·원자적 스왑·SHA-256 무결성 검증 ➔ ④ 실패 시 자동 롤백** 4단계 트랜잭션 복구 파이프라인을 구축했습니다.
+  - OID·키쌍 정밀 판별 후 체계(`NPKI`/`GPKI`/`EPKI`) 또는 기관·개인 등급(`class1`/`class2`)이 모호하면 자동 이동을 보류하고 사용자 선택(오버라이드)을 요청하며, 공유 폴더 파일 단위 격리 및 복구 검증 완료 후 원본 안전 휴지통 격리를 지원합니다.
+- **휴지통 삭제일·복원일 날짜별 프리셋 및 범위 필터 (`TrashDialog`, `TrashModal`)**:
+  - 전체 기간·오늘·최근 7일·최근 30일·이번 달·직접 지정(`DatePicker` / 달력) 프리셋과 검색·카테고리 필터 연동, 숨김 행 선택 해제, 실시간 필터 결과 카운트를 WPF 및 웹 모두에 적용했습니다.
+- **자아성찰 심층 감사 기반 안정화 & `v2.5.0`~`v2.4.0` 핵심 기능 계승**:
+  - 웹 동일 파일 생략(`IDENTICAL_SKIP`) 시 표준 인증서 보존 및 배치 충돌 병합 수정, WPF `RestoreDetailed` 비표준 커스텀 폴더 복원 허용, `Unknown ➔ GPKI/EPKI` 오버라이드 동적 등급 검증 보강을 반영하고, 만료 일괄 휴지통 중복 오판 해소·위치 오류 이동/삭제 권고·단일 트랜잭션 안전 휴지통 격리 및 병합·롤백 복구 엔진을 완전 계승합니다.
 
 ---
 
@@ -123,7 +122,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.5.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.5.0-setup.exe`)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.6.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.6.0-setup.exe`)이 체계적으로 분리 생성됩니다.
 
 ---
 

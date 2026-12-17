@@ -55,6 +55,18 @@ namespace KCertManager.Wpf.Views
     public class RepairCandidateVm : INotifyPropertyChanged
     {
         private bool _isChecked = true;
+        private string _selectedSystemOverride = "AUTO";
+        private string _selectedTierOverride = "AUTO";
+        private string _destinationRoot = string.Empty;
+        private string _canonicalPreviewPath = string.Empty;
+        private string _ambiguitySummary = string.Empty;
+        private string _conflictSummary = string.Empty;
+        private string _oidVerificationSummary = string.Empty;
+        private bool _hasAmbiguityNotice;
+        private bool _hasConflictNotice;
+        private bool _needsConfirmation;
+        private bool _showTierSelector;
+
         public bool IsChecked
         {
             get => _isChecked;
@@ -63,20 +75,225 @@ namespace KCertManager.Wpf.Views
                 if (_isChecked != value)
                 {
                     _isChecked = value;
-                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked)));
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string SelectedSystemOverride
+        {
+            get => _selectedSystemOverride;
+            set
+            {
+                var next = string.IsNullOrWhiteSpace(value) ? "AUTO" : value;
+                if (_selectedSystemOverride != next)
+                {
+                    _selectedSystemOverride = next;
+                    OnPropertyChanged();
+                    RecalculatePreview();
+                }
+            }
+        }
+
+        public string SelectedTierOverride
+        {
+            get => _selectedTierOverride;
+            set
+            {
+                var next = string.IsNullOrWhiteSpace(value) ? "AUTO" : value;
+                if (_selectedTierOverride != next)
+                {
+                    _selectedTierOverride = next;
+                    OnPropertyChanged();
+                    RecalculatePreview();
                 }
             }
         }
 
         public CertificateItem Cert { get; set; } = null!;
+        public CertDiagnosisReport Diagnosis { get; set; } = null!;
         public string CommonName { get; set; } = string.Empty;
         public string IssueTitle { get; set; } = string.Empty;
         public string IssueDescription { get; set; } = string.Empty;
         public string SourcePath { get; set; } = string.Empty;
-        public string DestinationRoot { get; set; } = string.Empty;
-        public string CanonicalPreviewPath { get; set; } = string.Empty;
+        public bool ShowSystemSelector { get; set; }
+        public bool HasSharedFolderNotice { get; set; }
+        public string SharedFolderNotice { get; set; } = string.Empty;
+
+        public bool ShowTierSelector
+        {
+            get => _showTierSelector;
+            set { if (_showTierSelector != value) { _showTierSelector = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowOverrideRow)); } }
+        }
+
+        public bool ShowOverrideRow => ShowSystemSelector || ShowTierSelector;
+
+        public string DestinationRoot
+        {
+            get => _destinationRoot;
+            set { if (_destinationRoot != value) { _destinationRoot = value; OnPropertyChanged(); } }
+        }
+
+        public string CanonicalPreviewPath
+        {
+            get => _canonicalPreviewPath;
+            set { if (_canonicalPreviewPath != value) { _canonicalPreviewPath = value; OnPropertyChanged(); } }
+        }
+
+        public bool NeedsConfirmation
+        {
+            get => _needsConfirmation;
+            set { if (_needsConfirmation != value) { _needsConfirmation = value; OnPropertyChanged(); } }
+        }
+
+        public bool HasAmbiguityNotice
+        {
+            get => _hasAmbiguityNotice;
+            set { if (_hasAmbiguityNotice != value) { _hasAmbiguityNotice = value; OnPropertyChanged(); } }
+        }
+
+        public string AmbiguitySummary
+        {
+            get => _ambiguitySummary;
+            set { if (_ambiguitySummary != value) { _ambiguitySummary = value; OnPropertyChanged(); } }
+        }
+
+        public bool HasConflictNotice
+        {
+            get => _hasConflictNotice;
+            set { if (_hasConflictNotice != value) { _hasConflictNotice = value; OnPropertyChanged(); } }
+        }
+
+        public string ConflictSummary
+        {
+            get => _conflictSummary;
+            set { if (_conflictSummary != value) { _conflictSummary = value; OnPropertyChanged(); } }
+        }
+
+        public string OidVerificationSummary
+        {
+            get => _oidVerificationSummary;
+            set { if (_oidVerificationSummary != value) { _oidVerificationSummary = value; OnPropertyChanged(); } }
+        }
+
+        public CertSystemType? GetOverrideSystemType() => SelectedSystemOverride switch
+        {
+            "NPKI" => CertSystemType.NPKI,
+            "GPKI" => CertSystemType.GPKI,
+            "EPKI" => CertSystemType.EPKI,
+            _ => null
+        };
+
+        public bool? GetOverrideIsClass1() => SelectedTierOverride switch
+        {
+            "class1" => true,
+            "class2" => false,
+            _ => null
+        };
+
+        public bool HasUnresolvedSystemAmbiguity =>
+            Diagnosis != null &&
+            Diagnosis.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousSystemType) &&
+            GetOverrideSystemType() == null;
+
+        public bool HasUnresolvedTierAmbiguity
+        {
+            get
+            {
+                if (Diagnosis == null) return false;
+                var effectiveSys = GetOverrideSystemType() ?? Diagnosis.SystemType;
+                if (effectiveSys != CertSystemType.GPKI && effectiveSys != CertSystemType.EPKI) return false;
+
+                bool dynamicAmbiguous = CertIntegrityDoctor.IsTierAmbiguousForSystem(
+                    effectiveSys,
+                    SourcePath,
+                    Diagnosis.IsSystemCa,
+                    Diagnosis.IsInstitutionalCert,
+                    Diagnosis.IsExplicitPersonalCert);
+
+                return (Diagnosis.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousTier) || dynamicAmbiguous) &&
+                       GetOverrideIsClass1() == null;
+            }
+        }
+
+        public bool HasMissingPrivateKeyRisk =>
+            Diagnosis != null &&
+            Diagnosis.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.MissingOrAmbiguousKey);
+
+        public void RecalculatePreview()
+        {
+            if (Cert == null || Diagnosis == null) return;
+
+            var overrideSys = GetOverrideSystemType();
+            var overrideTier = GetOverrideIsClass1();
+            var effectiveSys = overrideSys ?? Diagnosis.SystemType;
+
+            string destRoot = CertIntegrityDoctor.ResolveCanonicalDestinationRoot(
+                effectiveSys,
+                SourcePath,
+                Cert.DriveLetter,
+                Cert.IsRemovableMedia);
+
+            string subPath = (overrideSys.HasValue || overrideTier.HasValue)
+                ? CertIntegrityDoctor.PreviewCanonicalSubPath(SourcePath, Cert.DerFilePath, overrideSys, overrideTier)
+                : Diagnosis.CanonicalSubPath;
+            if (string.IsNullOrWhiteSpace(subPath))
+            {
+                subPath = Diagnosis.CanonicalSubPath;
+            }
+
+            DestinationRoot = destRoot;
+            CanonicalPreviewPath = !string.IsNullOrWhiteSpace(subPath)
+                ? Path.Combine(destRoot, subPath)
+                : SourcePath;
+
+            var conflict = CertIntegrityDoctor.InspectDestinationConflicts(SourcePath, CanonicalPreviewPath, Cert.DerFilePath);
+            ConflictSummary = conflict.SummaryText;
+            HasConflictNotice = conflict.HasConflict || conflict.HasIdenticalFiles;
+
+            ShowTierSelector = effectiveSys == CertSystemType.GPKI ||
+                               effectiveSys == CertSystemType.EPKI ||
+                               Diagnosis.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousTier);
+
+            var activeReasons = new List<string>();
+            if (HasUnresolvedSystemAmbiguity)
+            {
+                activeReasons.Add("체계(NPKI/GPKI/EPKI) 판별 불명확 — 아래에서 대상 체계를 선택해 주세요.");
+            }
+            if (HasUnresolvedTierAmbiguity)
+            {
+                activeReasons.Add($"{effectiveSys} 등급(class1 기관 / class2 개인) 불명확 — 아래에서 용도 등급을 선택해 주세요.");
+            }
+            if (HasMissingPrivateKeyRisk)
+            {
+                activeReasons.Add(Diagnosis.HasMultipleSiblingsInFolder
+                    ? "공유 폴더 내 개인키(.key) 자동 매칭이 불명확합니다 (확인 후 이동 권장)."
+                    : "개인키(signPri.key)가 누락되어 공개키 파일만 이동됩니다.");
+            }
+
+            NeedsConfirmation = activeReasons.Count > 0;
+            HasAmbiguityNotice = activeReasons.Count > 0;
+            AmbiguitySummary = activeReasons.Count > 0
+                ? "⚠️ 확인 필요: " + string.Join(" / ", activeReasons)
+                : string.Empty;
+
+            string baseVerify = !string.IsNullOrWhiteSpace(Diagnosis.OidVerificationLog)
+                ? Diagnosis.OidVerificationLog
+                : $"[{Diagnosis.OidDetectionStage}] 체계={effectiveSys}";
+            var overrideNotes = new List<string>();
+            if (overrideSys.HasValue) overrideNotes.Add($"적용체계={overrideSys.Value}(수동)");
+            if (overrideTier.HasValue) overrideNotes.Add($"적용등급={(overrideTier.Value ? "class1" : "class2")}(수동)");
+            OidVerificationSummary = overrideNotes.Count > 0
+                ? $"OID 판별 검증: {baseVerify} | {string.Join(", ", overrideNotes)}"
+                : $"OID 판별 검증: {baseVerify}";
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
+
+        protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
     }
 
     public class CryptoAuditVm
@@ -108,7 +325,8 @@ namespace KCertManager.Wpf.Views
         public DiagnosticsRepairDialog(
             ObservableCollection<CertificateItem> allCerts,
             CertificateBackupService backupService,
-            Func<Task> refreshCallback)
+            Func<Task> refreshCallback,
+            int initialTabIndex = 0)
         {
             InitializeComponent();
             _allCerts = allCerts;
@@ -116,6 +334,10 @@ namespace KCertManager.Wpf.Views
             _refreshCallback = refreshCallback;
 
             RebuildDiagnostics();
+            if (initialTabIndex > 0 && initialTabIndex <= 2)
+            {
+                SwitchTab(initialTabIndex);
+            }
         }
 
         private void RebuildDiagnostics()
@@ -192,7 +414,14 @@ namespace KCertManager.Wpf.Views
                 if (string.IsNullOrWhiteSpace(cert.DirectoryPath)) continue;
 
                 var diag = CertIntegrityDoctor.Diagnose(cert.DirectoryPath, cert.DerFilePath);
-                var (destRoot, previewPath) = ComputeCanonicalDestination(cert, diag.CanonicalSubPath);
+                string destRoot = CertIntegrityDoctor.ResolveCanonicalDestinationRoot(
+                    diag.SystemType,
+                    cert.DirectoryPath,
+                    cert.DriveLetter,
+                    cert.IsRemovableMedia);
+                string previewPath = !string.IsNullOrWhiteSpace(diag.CanonicalSubPath)
+                    ? Path.Combine(destRoot, diag.CanonicalSubPath)
+                    : cert.DirectoryPath;
 
                 if (string.Equals(
                     previewPath.TrimEnd('\\'),
@@ -214,21 +443,45 @@ namespace KCertManager.Wpf.Views
                     ? string.Join(" ", diag.DetailedIssues)
                     : cert.LocationNoticeText;
 
-                _repairCandidates.Add(new RepairCandidateVm
+                bool hasShared = diag.HasMultipleSiblingsInFolder && diag.PlannedRepairFileNames.Count > 0;
+                string sharedNotice = hasShared
+                    ? $"공유 폴더 격리 모드 · 이 인증서 구성 파일만 선별 이동: {string.Join(", ", diag.PlannedRepairFileNames)}"
+                    : string.Empty;
+
+                var candidate = new RepairCandidateVm
                 {
-                    IsChecked = true,
+                    IsChecked = !diag.NeedsUserConfirmation,
                     Cert = cert,
+                    Diagnosis = diag,
                     CommonName = !string.IsNullOrWhiteSpace(cert.CommonName) ? cert.CommonName : "공동인증서",
                     IssueTitle = $"· {issueTitle}",
                     IssueDescription = issueDesc,
                     SourcePath = cert.DirectoryPath,
-                    DestinationRoot = destRoot,
-                    CanonicalPreviewPath = previewPath
-                });
+                    ShowSystemSelector = diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.AmbiguousSystemType),
+                    HasSharedFolderNotice = hasShared,
+                    SharedFolderNotice = sharedNotice
+                };
+                candidate.RecalculatePreview();
+                _repairCandidates.Add(candidate);
             }
 
             ListRepairCandidates.ItemsSource = null;
             ListRepairCandidates.ItemsSource = _repairCandidates;
+
+            if (_repairCandidates.Count > 0)
+            {
+                string oidSample = string.Join(" || ", _repairCandidates
+                    .Take(5)
+                    .Select(c => $"{c.CommonName}: {c.OidVerificationSummary}"));
+                ActivityLogService.Instance.Log(
+                    LogCategory.SCAN,
+                    LogLevel.INFO,
+                    "비표준 폴더 OID 판별 검증 진단",
+                    $"복구 후보 {_repairCandidates.Count}건 OID·경로 검증 완료 — {oidSample}",
+                    "Auto-Repair Scanner",
+                    "Diagnostics",
+                    _repairCandidates.Count);
+            }
 
             // 3. Crypto Strength Audit (2027.02 RSA 3072-bit readiness)
             _cryptoCount3072 = 0;
@@ -306,54 +559,6 @@ namespace KCertManager.Wpf.Views
             if (cert.Status != ExpiryStatus.Expired) score += 20;
             if (cert.HasPrivateKey) score += 10;
             return score;
-        }
-
-        private static (string DestinationRoot, string PreviewPath) ComputeCanonicalDestination(CertificateItem cert, string canonicalSubPath)
-        {
-            string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-            string sysDriveTrimmed = sysRoot.TrimEnd('\\', '/').ToUpperInvariant();
-            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string localLow = Path.Combine(userProfile, "AppData", "LocalLow");
-
-            bool isClass1 = cert.IsInstitutional
-                ? true
-                : (cert.IsExplicitPersonal
-                    ? false
-                    : (cert.IsClass1Path ||
-                       (!string.IsNullOrWhiteSpace(cert.DirectoryPath) &&
-                        Regex.IsMatch(cert.DirectoryPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase))));
-            string classTier = isClass1 ? "class1" : "class2";
-
-            string sub = !string.IsNullOrWhiteSpace(canonicalSubPath)
-                ? canonicalSubPath
-                : Path.Combine(
-                    cert.Category == CertCategory.GPKI ? $"GPKI\\Certificate\\{classTier}" :
-                    cert.Category == CertCategory.EPKI ? $"EPKI\\Certificate\\{classTier}" :
-                    "NPKI\\yessign\\USER",
-                    Path.GetFileName(cert.DirectoryPath));
-
-            string certDrive = (cert.DriveLetter ?? Path.GetPathRoot(cert.DirectoryPath) ?? string.Empty)
-                .TrimEnd('\\', '/')
-                .ToUpperInvariant();
-            if (!string.IsNullOrWhiteSpace(certDrive) && !certDrive.EndsWith(":")) certDrive += ":";
-            bool isNonSystemDrive = !string.IsNullOrWhiteSpace(certDrive) &&
-                                    !string.Equals(certDrive, sysDriveTrimmed, StringComparison.OrdinalIgnoreCase);
-
-            string destRoot;
-            if ((cert.IsRemovableMedia || isNonSystemDrive) && !string.IsNullOrWhiteSpace(certDrive))
-            {
-                destRoot = certDrive + "\\";
-            }
-            else if (cert.Category == CertCategory.GPKI)
-            {
-                destRoot = sysRoot;
-            }
-            else
-            {
-                destRoot = localLow;
-            }
-
-            return (destRoot, Path.Combine(destRoot, sub));
         }
 
         private void SwitchTab(int tabIndex)
@@ -543,31 +748,161 @@ namespace KCertManager.Wpf.Views
                     return;
                 }
 
+                // Ambiguity Gate: Block blind execution if SystemType or Tier is still unresolved
+                var unresolvedItems = targets
+                    .Where(t => t.HasUnresolvedSystemAmbiguity || t.HasUnresolvedTierAmbiguity)
+                    .ToList();
+                if (unresolvedItems.Any())
+                {
+                    string gateTrace = $"gate-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+                    var lines = unresolvedItems.Select(u =>
+                    {
+                        var missing = new List<string>();
+                        if (u.HasUnresolvedSystemAmbiguity) missing.Add("대상 체계(NPKI/GPKI/EPKI)");
+                        if (u.HasUnresolvedTierAmbiguity) missing.Add("용도 등급(class1/class2)");
+                        System.Diagnostics.Trace.WriteLine($"[KCert.UI.GateBlocked][{gateTrace}] {u.CommonName} | 누락=[{string.Join(",", missing)}] | {u.OidVerificationSummary}");
+                        return $"• {u.CommonName}: {string.Join(", ", missing)} 선택 필요";
+                    });
+                    ActivityLogService.Instance.LogRepairAudit(
+                        LogLevel.WARN,
+                        "OID 체계·등급 모호성으로 자동 이동 보류",
+                        string.Join(", ", unresolvedItems.Select(u => u.CommonName)),
+                        gateTrace,
+                        string.Join(" || ", unresolvedItems.Select(u => $"{u.CommonName}: {u.OidVerificationSummary}")),
+                        unresolvedItems.FirstOrDefault()?.SourcePath ?? "Auto-Repair Gate",
+                        "PendingUserSelection",
+                        $"보류항목={unresolvedItems.Count}건",
+                        unresolvedItems.Count);
+                    MessageBox.Show(
+                        this,
+                        "체계 또는 등급이 자동 확정되지 않은 인증서가 선택되어 있습니다.\n" +
+                        "각 항목 카드의 선택 상자에서 대상 체계/등급을 지정한 뒤 다시 실행해 주세요.\n\n" +
+                        string.Join("\n", lines),
+                        "분류 확인 필요 (자동 실행 보류)",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                // Explicit confirmation for missing private keys or destination conflicts
+                var missingKeyItems = targets.Where(t => t.HasMissingPrivateKeyRisk).ToList();
+                var conflictItems = targets.Where(t => t.HasConflictNotice).ToList();
+                if (missingKeyItems.Any() || conflictItems.Any())
+                {
+                    var warnings = new List<string>();
+                    if (missingKeyItems.Any())
+                    {
+                        warnings.Add($"• 개인키(.key) 미확정/누락 항목 {missingKeyItems.Count}건: 공개키 인증서만 표준 위치로 이동됩니다.");
+                    }
+                    if (conflictItems.Any())
+                    {
+                        warnings.Add($"• 대상 위치 파일 충돌 {conflictItems.Count}건: SHA-256이 다른 기존 파일은 백업 폴더(RepairConflictBackups)로 안전 보관 후 병합됩니다.");
+                    }
+                    var confirmProceed = MessageBox.Show(
+                        this,
+                        "선택한 항목에 사전 확인이 필요한 조건이 있습니다.\n\n" +
+                        string.Join("\n", warnings) +
+                        "\n\n그래도 안전 복구 트랜잭션을 진행하시겠습니까?",
+                        "복구 진행 확인",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (confirmProceed != MessageBoxResult.Yes)
+                    {
+                        string cancelTrace = $"risk-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+                        System.Diagnostics.Trace.WriteLine($"[KCert.UI.RiskCancelled][{cancelTrace}] 사용자 사전확인 취소 (개인키누락={missingKeyItems.Count}, 충돌={conflictItems.Count})");
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.INFO,
+                            "사전 확인 단계에서 사용자 복구 취소",
+                            string.Join(", ", targets.Select(t => t.CommonName).Take(3)),
+                            cancelTrace,
+                            $"개인키누락={missingKeyItems.Count}건, 대상충돌={conflictItems.Count}건",
+                            targets.FirstOrDefault()?.SourcePath ?? string.Empty,
+                            targets.FirstOrDefault()?.CanonicalPreviewPath ?? string.Empty,
+                            "사용자 취소",
+                            targets.Count);
+                        return;
+                    }
+                }
+
                 bool trashOld = ChkTrashSourceAfterRepair.IsChecked == true;
                 int repairedCount = 0;
+                int totalCopiedFiles = 0;
+                int totalSkippedIdentical = 0;
+                int totalConflictBackups = 0;
+                var backupDirs = new List<string>();
                 var failMessages = new List<string>();
                 var succeededRepairs = new List<(RepairCandidateVm Item, string RepairedPath)>();
+                var batchProcessedHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                // Pass 1: Copy all selected non-standard certificates to standard paths before trashing any source folder
+                // Pass 1: Copy all selected non-standard certificates to standard paths via 4-phase transaction
                 foreach (var item in targets)
                 {
-                    var res = CertIntegrityDoctor.RepairToStandardHierarchy(item.SourcePath, item.DestinationRoot, item.Cert?.DerFilePath);
-                    if (res.IsSuccess)
+                    item.RecalculatePreview();
+                    string normalizedPreview = (item.CanonicalPreviewPath ?? string.Empty).TrimEnd('\\', '/');
+                    string currentDerHash = GetFingerprintKey(item.Cert);
+
+                    if (!string.IsNullOrEmpty(normalizedPreview) &&
+                        batchProcessedHashes.TryGetValue(normalizedPreview, out var seenHash) &&
+                        string.Equals(seenHash, currentDerHash, StringComparison.OrdinalIgnoreCase))
                     {
                         repairedCount++;
+                        totalSkippedIdentical++;
+                        succeededRepairs.Add((item, item.CanonicalPreviewPath));
+                        continue;
+                    }
+
+                    var options = new RepairOptions
+                    {
+                        OverrideSystemType = item.GetOverrideSystemType(),
+                        OverrideIsClass1 = item.GetOverrideIsClass1(),
+                        AllowMissingPrivateKey = true
+                    };
+
+                    var res = CertIntegrityDoctor.RepairToStandardHierarchy(
+                        item.SourcePath,
+                        item.DestinationRoot,
+                        item.Cert?.DerFilePath,
+                        options);
+
+                    if (res.IsSuccess)
+                    {
+                        if (!string.IsNullOrEmpty(normalizedPreview))
+                        {
+                            batchProcessedHashes[normalizedPreview] = currentDerHash;
+                        }
+                        repairedCount++;
+                        totalCopiedFiles += res.RepairedFileCount;
+                        totalSkippedIdentical += res.IdenticalSkippedCount;
+                        totalConflictBackups += res.ArchivedConflictCount;
+                        if (!string.IsNullOrWhiteSpace(res.ConflictBackupDirectory))
+                        {
+                            backupDirs.Add(res.ConflictBackupDirectory);
+                        }
                         succeededRepairs.Add((item, res.RepairedPath));
 
-                        ActivityLogService.Instance.Log(
-                            LogCategory.RESTORE,
+                        ActivityLogService.Instance.LogRepairAudit(
                             LogLevel.SUCCESS,
                             "비표준 인증서 폴더 자동 복구",
-                            $"{item.CommonName}: {item.SourcePath} ➔ {res.RepairedPath}",
+                            item.CommonName,
+                            res.TraceId,
+                            res.OidVerificationLog,
                             item.SourcePath,
-                            res.RepairedPath);
+                            res.RepairedPath,
+                            res.Message + (!string.IsNullOrWhiteSpace(res.ConflictBackupDirectory) ? $" | 충돌백업={res.ConflictBackupDirectory}" : string.Empty));
                     }
                     else
                     {
-                        failMessages.Add($"{item.CommonName}: {res.Message}");
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.ERROR,
+                            "비표준 인증서 폴더 복구 실패",
+                            item.CommonName,
+                            res.TraceId,
+                            res.OidVerificationLog,
+                            item.SourcePath,
+                            item.DestinationRoot,
+                            res.Message + (res.RolledBack ? " (롤백완료)" : string.Empty));
+                        failMessages.Add($"{item.CommonName}: {res.Message}" +
+                            (!string.IsNullOrWhiteSpace(res.ActionTip) ? $" ({res.ActionTip})" : string.Empty));
                     }
                 }
 
@@ -626,17 +961,19 @@ namespace KCertManager.Wpf.Views
                         {
                             foreach (var qItem in trashResult.Items)
                             {
+                                System.Diagnostics.Trace.WriteLine($"[KCert.UI.Quarantine] 원본격리={qItem.CertCommonName} | {qItem.OriginalDirectoryPath} -> SafetyTrash");
                                 ActivityLogService.Instance.Log(
                                     LogCategory.DELETE,
                                     LogLevel.INFO,
                                     "정위치 복구 후 원본 비표준 항목 휴지통 이동",
-                                    $"{qItem.CertCommonName}: {qItem.OriginalDirectoryPath}",
+                                    $"{qItem.CertCommonName}: {qItem.OriginalDirectoryPath} (대상={qItem.QuarantinedFiles.Count}개 파일)",
                                     qItem.OriginalDirectoryPath,
                                     "SafetyTrash");
                             }
                         }
                         else
                         {
+                            System.Diagnostics.Trace.WriteLine($"[KCert.UI.QuarantineError] {trashResult.Message}");
                             failMessages.Add(trashResult.Message);
                         }
                     }
@@ -647,7 +984,10 @@ namespace KCertManager.Wpf.Views
                     HasMadeChanges = true;
                     await _refreshCallback();
                     RebuildDiagnostics();
-                    ShowFeedback($"✅ 비표준 인증서 {repairedCount}건을 표준 위치로 복구했습니다.");
+                    string summaryDetail = $"복사 {totalCopiedFiles}개";
+                    if (totalSkippedIdentical > 0) summaryDetail += $" · 동일 생략 {totalSkippedIdentical}개";
+                    if (totalConflictBackups > 0) summaryDetail += $" · 충돌 백업 병합 {totalConflictBackups}개";
+                    ShowFeedback($"✅ 비표준 인증서 {repairedCount}건 복구 완료 ({summaryDetail}, SHA-256 검증 통과).");
                 }
 
                 if (failMessages.Any())

@@ -107,10 +107,99 @@ namespace KCert.Core.Parser
         }
 
         /// <summary>
+        /// 단일 정책 OID 문자열로 등록된 한국 공인/공공 정책 정보를 조회합니다.
+        /// </summary>
+        public static CertPolicyInfo? LookupPolicyByOid(string? oid)
+        {
+            if (string.IsNullOrWhiteSpace(oid)) return null;
+            string trimmed = oid.Trim();
+            if (PolicyMap.TryGetValue(trimmed, out var exact))
+            {
+                return exact with
+                {
+                    ExtractedOids = new List<string> { trimmed },
+                    DetectionStage = "ExactOidMap",
+                    VerificationLog = $"[ExactOidMap] 정책OID={trimmed} -> 체계={exact.SystemType}, 기관={exact.IssuerOrg}"
+                };
+            }
+
+            if (trimmed.StartsWith("1.2.410.100001.", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CertPolicyInfo
+                {
+                    PolicyOid = trimmed,
+                    IssuerOrg = "행정전자서명인증센터 (GPKI)",
+                    UsageDescription = "행정전자서명 공무원용 (결재/행정)",
+                    SystemType = CertSystemType.GPKI,
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string> { trimmed },
+                    DetectionStage = "OidPrefixMatch",
+                    VerificationLog = $"[OidPrefixMatch] 접두OID={trimmed} -> 체계=GPKI"
+                };
+            }
+
+            if (trimmed.StartsWith("1.2.410.200005.2.", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("1.2.410.100005.", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CertPolicyInfo
+                {
+                    PolicyOid = trimmed,
+                    IssuerOrg = "교육부전자서명인증센터 (EPKI)",
+                    UsageDescription = "교육행정전자서명 교원용 (나이스/에듀파인)",
+                    SystemType = CertSystemType.EPKI,
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string> { trimmed },
+                    DetectionStage = "OidPrefixMatch",
+                    VerificationLog = $"[OidPrefixMatch] 접두OID={trimmed} -> 체계=EPKI"
+                };
+            }
+
+            if (trimmed.StartsWith("1.2.410.100003.", StringComparison.OrdinalIgnoreCase))
+            {
+                return new CertPolicyInfo
+                {
+                    PolicyOid = trimmed,
+                    IssuerOrg = "국방전자서명인증센터 (MPKI)",
+                    UsageDescription = "국방전자서명 군인/군무원용",
+                    SystemType = CertSystemType.GPKI,
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string> { trimmed },
+                    DetectionStage = "OidPrefixMatch",
+                    VerificationLog = $"[OidPrefixMatch] 접두OID={trimmed} -> 체계=GPKI(MPKI)"
+                };
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 정책 판별 결과에 대한 감사/진단용 한 줄 검증 요약을 반환합니다.
+        /// </summary>
+        public static string FormatOidVerificationSummary(CertPolicyInfo? policy)
+        {
+            if (policy == null) return "[Unverified] 정책 정보 없음";
+            if (!string.IsNullOrWhiteSpace(policy.VerificationLog)) return policy.VerificationLog;
+            string oidText = !string.IsNullOrWhiteSpace(policy.PolicyOid)
+                ? policy.PolicyOid
+                : (policy.ExtractedOids.Count > 0 ? string.Join(",", policy.ExtractedOids) : "없음");
+            return $"[{policy.DetectionStage}] OID={oidText} -> 체계={policy.SystemType}, 기관={policy.IssuerOrg}";
+        }
+
+        /// <summary>
         /// X.509 인증서의 Certificate Policies 확장 필드(2.5.29.32) 및 ASN.1 바이너리 RawData를 읽어 한국 정책 OID를 자동 매핑합니다.
         /// </summary>
         public static CertPolicyInfo LookupPolicy(X509Certificate2 cert)
         {
+            var extractedOids = new List<string>();
+            string rawFormatText = string.Empty;
+            string certSerial = cert.SerialNumber ?? string.Empty;
+
+            CertPolicyInfo TraceAndReturn(CertPolicyInfo info)
+            {
+                System.Diagnostics.Trace.WriteLine($"[KCert.OID] {info.VerificationLog} | Serial={certSerial}");
+                return info;
+            }
+
             try
             {
                 foreach (var extension in cert.Extensions)
@@ -119,95 +208,130 @@ namespace KCert.Core.Parser
                     if (extension.Oid?.Value == "2.5.29.32")
                     {
                         // 1차: 순수 ASN.1 DER 바이너리 OID 추출 (가장 정확하고 OS 로케일에 무관)
-                        var extractedOids = KCertAsn1Reader.ExtractAllOids(extension.RawData);
+                        foreach (var oid in KCertAsn1Reader.ExtractAllOids(extension.RawData))
+                        {
+                            if (!extractedOids.Contains(oid)) extractedOids.Add(oid);
+                        }
+
+                        string oidsSummary = extractedOids.Count > 0 ? string.Join(", ", extractedOids) : "없음";
+                        int oidCount = extractedOids.Count;
+
                         foreach (var oid in extractedOids)
                         {
                             if (PolicyMap.TryGetValue(oid, out var match))
                             {
-                                return match;
+                                return TraceAndReturn(match with
+                                {
+                                    ExtractedOids = new List<string>(extractedOids),
+                                    DetectionStage = "ExactOidMap",
+                                    VerificationLog = $"[ExactOidMap] 정책OID={oid} -> 체계={match.SystemType}, 기관={match.IssuerOrg}, 추출수={oidCount}, 추출OID=[{oidsSummary}]"
+                                });
                             }
 
                             if (oid.StartsWith("1.2.410.100001."))
                             {
-                                return new CertPolicyInfo
+                                return TraceAndReturn(new CertPolicyInfo
                                 {
                                     PolicyOid = oid,
                                     IssuerOrg = "행정전자서명인증센터 (GPKI)",
                                     UsageDescription = "행정전자서명 공무원용 (결재/행정)",
                                     SystemType = CertSystemType.GPKI,
-                                    UserType = CertUserType.PublicSector
-                                };
+                                    UserType = CertUserType.PublicSector,
+                                    ExtractedOids = new List<string>(extractedOids),
+                                    DetectionStage = "OidPrefixMatch",
+                                    VerificationLog = $"[OidPrefixMatch] 접두OID={oid} -> 체계=GPKI, 추출OID=[{oidsSummary}]"
+                                });
                             }
                             if (oid.StartsWith("1.2.410.200005.2.") || oid.StartsWith("1.2.410.100005."))
                             {
-                                return new CertPolicyInfo
+                                return TraceAndReturn(new CertPolicyInfo
                                 {
                                     PolicyOid = oid,
                                     IssuerOrg = "교육부전자서명인증센터 (EPKI)",
                                     UsageDescription = "교육행정전자서명 교원용 (나이스/에듀파인)",
                                     SystemType = CertSystemType.EPKI,
-                                    UserType = CertUserType.PublicSector
-                                };
+                                    UserType = CertUserType.PublicSector,
+                                    ExtractedOids = new List<string>(extractedOids),
+                                    DetectionStage = "OidPrefixMatch",
+                                    VerificationLog = $"[OidPrefixMatch] 접두OID={oid} -> 체계=EPKI, 추출OID=[{oidsSummary}]"
+                                });
                             }
                             if (oid.StartsWith("1.2.410.100003."))
                             {
-                                return new CertPolicyInfo
+                                return TraceAndReturn(new CertPolicyInfo
                                 {
                                     PolicyOid = oid,
                                     IssuerOrg = "국방전자서명인증센터 (MPKI)",
                                     UsageDescription = "국방전자서명 군인/군무원용",
                                     SystemType = CertSystemType.GPKI,
-                                    UserType = CertUserType.PublicSector
-                                };
+                                    UserType = CertUserType.PublicSector,
+                                    ExtractedOids = new List<string>(extractedOids),
+                                    DetectionStage = "OidPrefixMatch",
+                                    VerificationLog = $"[OidPrefixMatch] 접두OID={oid} -> 체계=GPKI(MPKI), 추출OID=[{oidsSummary}]"
+                                });
                             }
                         }
 
                         // 2차 폴백: Format(false) 문자열 기반 보조 검색
-                        var rawData = extension.Format(false);
+                        rawFormatText = extension.Format(false);
                         foreach (var kvp in PolicyMap)
                         {
-                            if (rawData.Contains(kvp.Key, StringComparison.OrdinalIgnoreCase))
+                            if (rawFormatText.Contains(kvp.Key, StringComparison.OrdinalIgnoreCase))
                             {
-                                return kvp.Value;
+                                return TraceAndReturn(kvp.Value with
+                                {
+                                    ExtractedOids = new List<string>(extractedOids),
+                                    DetectionStage = "FormatTextFallback",
+                                    VerificationLog = $"[FormatTextFallback] 확장문자열={kvp.Key} -> 체계={kvp.Value.SystemType}, 기관={kvp.Value.IssuerOrg}, 추출OID=[{oidsSummary}]"
+                                });
                             }
                         }
 
                         // Prefix based lookup if exact OID sub-index varies
-                        if (rawData.Contains("1.2.410.100001", StringComparison.OrdinalIgnoreCase))
+                        if (rawFormatText.Contains("1.2.410.100001", StringComparison.OrdinalIgnoreCase))
                         {
-                            return new CertPolicyInfo
+                            return TraceAndReturn(new CertPolicyInfo
                             {
                                 PolicyOid = "1.2.410.100001",
                                 IssuerOrg = "행정전자서명인증센터 (GPKI)",
                                 UsageDescription = "행정전자서명 공무원용 (결재/행정)",
                                 SystemType = CertSystemType.GPKI,
-                                UserType = CertUserType.PublicSector
-                            };
+                                UserType = CertUserType.PublicSector,
+                                ExtractedOids = new List<string>(extractedOids),
+                                DetectionStage = "FormatTextFallback",
+                                VerificationLog = $"[FormatTextFallback] 접두문자열=1.2.410.100001 -> 체계=GPKI, 추출OID=[{oidsSummary}]"
+                            });
                         }
 
-                        if (rawData.Contains("1.2.410.200005.2", StringComparison.OrdinalIgnoreCase) ||
-                            rawData.Contains("1.2.410.100005", StringComparison.OrdinalIgnoreCase))
+                        if (rawFormatText.Contains("1.2.410.200005.2", StringComparison.OrdinalIgnoreCase) ||
+                            rawFormatText.Contains("1.2.410.100005", StringComparison.OrdinalIgnoreCase))
                         {
-                            return new CertPolicyInfo
+                            return TraceAndReturn(new CertPolicyInfo
                             {
                                 PolicyOid = "1.2.410.200005.2",
                                 IssuerOrg = "교육부전자서명인증센터 (EPKI)",
                                 UsageDescription = "교육행정전자서명 교원용 (나이스/에듀파인)",
                                 SystemType = CertSystemType.EPKI,
-                                UserType = CertUserType.PublicSector
-                            };
+                                UserType = CertUserType.PublicSector,
+                                ExtractedOids = new List<string>(extractedOids),
+                                DetectionStage = "FormatTextFallback",
+                                VerificationLog = $"[FormatTextFallback] 접두문자열=1.2.410.200005.2/100005 -> 체계=EPKI, 추출OID=[{oidsSummary}]"
+                            });
                         }
 
-                        if (rawData.Contains("1.2.410.100003", StringComparison.OrdinalIgnoreCase))
+                        if (rawFormatText.Contains("1.2.410.100003", StringComparison.OrdinalIgnoreCase))
                         {
-                            return new CertPolicyInfo
+                            return TraceAndReturn(new CertPolicyInfo
                             {
                                 PolicyOid = "1.2.410.100003",
                                 IssuerOrg = "국방전자서명인증센터 (MPKI)",
                                 UsageDescription = "국방전자서명 군인/군무원용",
                                 SystemType = CertSystemType.GPKI,
-                                UserType = CertUserType.PublicSector
-                            };
+                                UserType = CertUserType.PublicSector,
+                                ExtractedOids = new List<string>(extractedOids),
+                                DetectionStage = "FormatTextFallback",
+                                VerificationLog = $"[FormatTextFallback] 접두문자열=1.2.410.100003 -> 체계=GPKI(MPKI), 추출OID=[{oidsSummary}]"
+                            });
                         }
                     }
                 }
@@ -218,9 +342,10 @@ namespace KCert.Core.Parser
             }
 
             // OID 확장 필드에서 매핑되지 않은 경우 Issuer/Subject 및 RawData 기반 강력한 추론
-            var issuer = cert.Issuer;
-            var subject = cert.Subject;
+            var issuer = cert.Issuer ?? string.Empty;
+            var subject = cert.Subject ?? string.Empty;
             var combined = $"{issuer} {subject}";
+            string oidsText = extractedOids.Count > 0 ? string.Join(", ", extractedOids) : "없음";
 
             // GPKI (행정전자서명)
             if (combined.Contains("GPKI", StringComparison.OrdinalIgnoreCase) ||
@@ -232,13 +357,16 @@ namespace KCert.Core.Parser
                 combined.Contains("MOIS", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Government Root", StringComparison.OrdinalIgnoreCase))
             {
-                return new CertPolicyInfo
+                return TraceAndReturn(new CertPolicyInfo
                 {
                     IssuerOrg = "행정전자서명인증센터 (GPKI)",
                     UsageDescription = "행정전자서명 공무원용",
                     SystemType = CertSystemType.GPKI,
-                    UserType = CertUserType.PublicSector
-                };
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string>(extractedOids),
+                    DetectionStage = "DnKeywordInference",
+                    VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> DN 키워드 판별=GPKI"
+                });
             }
 
             // EPKI (교육기관 전자서명)
@@ -252,13 +380,16 @@ namespace KCert.Core.Parser
                 combined.Contains("에듀파인", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Korea Education", StringComparison.OrdinalIgnoreCase))
             {
-                return new CertPolicyInfo
+                return TraceAndReturn(new CertPolicyInfo
                 {
                     IssuerOrg = "교육부전자서명인증센터 (EPKI)",
                     UsageDescription = "교육행정전자서명 교원용",
                     SystemType = CertSystemType.EPKI,
-                    UserType = CertUserType.PublicSector
-                };
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string>(extractedOids),
+                    DetectionStage = "DnKeywordInference",
+                    VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> DN 키워드 판별=EPKI"
+                });
             }
 
             // MPKI (국방전자서명)
@@ -266,28 +397,39 @@ namespace KCert.Core.Parser
                 combined.Contains("국방부", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("국방전자서명", StringComparison.OrdinalIgnoreCase))
             {
-                return new CertPolicyInfo
+                return TraceAndReturn(new CertPolicyInfo
                 {
                     IssuerOrg = "국방전자서명인증센터 (MPKI)",
                     UsageDescription = "국방전자서명 군인용",
                     SystemType = CertSystemType.GPKI,
-                    UserType = CertUserType.PublicSector
-                };
+                    UserType = CertUserType.PublicSector,
+                    ExtractedOids = new List<string>(extractedOids),
+                    DetectionStage = "DnKeywordInference",
+                    VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> DN 키워드 판별=GPKI(MPKI)"
+                });
             }
 
             // NPKI 5대 공인인증기관
             if (issuer.Contains("yessign", StringComparison.OrdinalIgnoreCase))
-                return new CertPolicyInfo { IssuerOrg = "금융결제원 (yessign)", UsageDescription = "은행/보험 공동인증서", SystemType = CertSystemType.NPKI, IsBankingSpecific = true };
+                return TraceAndReturn(new CertPolicyInfo { IssuerOrg = "금융결제원 (yessign)", UsageDescription = "은행/보험 공동인증서", SystemType = CertSystemType.NPKI, IsBankingSpecific = true, ExtractedOids = new List<string>(extractedOids), DetectionStage = "DnKeywordInference", VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> 발급기관(yessign) 판별=NPKI" });
             if (issuer.Contains("SignKorea", StringComparison.OrdinalIgnoreCase) || issuer.Contains("KOSCOM", StringComparison.OrdinalIgnoreCase) || issuer.Contains("코스콤", StringComparison.OrdinalIgnoreCase))
-                return new CertPolicyInfo { IssuerOrg = "코스콤 (SignKorea)", UsageDescription = "증권/보험 공동인증서", SystemType = CertSystemType.NPKI };
+                return TraceAndReturn(new CertPolicyInfo { IssuerOrg = "코스콤 (SignKorea)", UsageDescription = "증권/보험 공동인증서", SystemType = CertSystemType.NPKI, ExtractedOids = new List<string>(extractedOids), DetectionStage = "DnKeywordInference", VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> 발급기관(SignKorea) 판별=NPKI" });
             if (issuer.Contains("KICA", StringComparison.OrdinalIgnoreCase) || issuer.Contains("한국정보인증", StringComparison.OrdinalIgnoreCase))
-                return new CertPolicyInfo { IssuerOrg = "한국정보인증 (KICA)", UsageDescription = "공동인증서", SystemType = CertSystemType.NPKI };
+                return TraceAndReturn(new CertPolicyInfo { IssuerOrg = "한국정보인증 (KICA)", UsageDescription = "공동인증서", SystemType = CertSystemType.NPKI, ExtractedOids = new List<string>(extractedOids), DetectionStage = "DnKeywordInference", VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> 발급기관(KICA) 판별=NPKI" });
             if (issuer.Contains("CrossCert", StringComparison.OrdinalIgnoreCase) || issuer.Contains("한국전자인증", StringComparison.OrdinalIgnoreCase))
-                return new CertPolicyInfo { IssuerOrg = "한국전자인증 (CrossCert)", UsageDescription = "범용 공동인증서", SystemType = CertSystemType.NPKI };
+                return TraceAndReturn(new CertPolicyInfo { IssuerOrg = "한국전자인증 (CrossCert)", UsageDescription = "범용 공동인증서", SystemType = CertSystemType.NPKI, ExtractedOids = new List<string>(extractedOids), DetectionStage = "DnKeywordInference", VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> 발급기관(CrossCert) 판별=NPKI" });
             if (issuer.Contains("TradeSign", StringComparison.OrdinalIgnoreCase) || issuer.Contains("한국무역정보통신", StringComparison.OrdinalIgnoreCase))
-                return new CertPolicyInfo { IssuerOrg = "한국무역정보통신 (TradeSign)", UsageDescription = "무역/전자상거래용", SystemType = CertSystemType.NPKI };
+                return TraceAndReturn(new CertPolicyInfo { IssuerOrg = "한국무역정보통신 (TradeSign)", UsageDescription = "무역/전자상거래용", SystemType = CertSystemType.NPKI, ExtractedOids = new List<string>(extractedOids), DetectionStage = "DnKeywordInference", VerificationLog = $"[DnKeywordInference] 정책OID 미일치(추출=[{oidsText}]) -> 발급기관(TradeSign) 판별=NPKI" });
 
-            return new CertPolicyInfo { IssuerOrg = cert.Issuer, UsageDescription = "미확인 외부/시스템 인증서", SystemType = CertSystemType.Unknown };
+            return TraceAndReturn(new CertPolicyInfo
+            {
+                IssuerOrg = cert.Issuer ?? "미확인",
+                UsageDescription = "미확인 외부/시스템 인증서",
+                SystemType = CertSystemType.Unknown,
+                ExtractedOids = new List<string>(extractedOids),
+                DetectionStage = "Unresolved",
+                VerificationLog = $"[Unresolved] 정책OID·발급기관 미일치(추출OID=[{oidsText}]) -> Unknown(사용자 확인 필요)"
+            });
         }
     }
 }

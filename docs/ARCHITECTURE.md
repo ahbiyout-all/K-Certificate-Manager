@@ -22,7 +22,7 @@
 
 ---
 
-## 2. 안전한 삭제 및 휴지통(Recycle Bin) 트랜잭션 격리 · 병합/롤백 복구 설계 (`v2.4.0` ~ `v2.5.0`)
+## 2. 안전한 삭제 및 휴지통(Recycle Bin) 트랜잭션 격리 · 병합/롤백 복구 설계 (`v2.4.0` ~ `v2.6.0`)
 
 1. **활성 인증서 목록과 휴지통 분리 및 공유 폴더 파일 단위 격리 (`SafetyTrashManager`)**
    - 활성 목록(`certificates`): 탐색된 유효한 인증서 목록.
@@ -243,12 +243,24 @@
 
 ---
 
-## 17. 메타데이터 & 개발자
+## 17. 비표준 인증서 폴더 4단계 원자적 자동 수정 · 휴지통 날짜 필터 아키텍처 (`v2.6.0`)
+
+1. **4단계 원자적 표준 경로 복구 트랜잭션 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml.cs`, `certDiagnostics.ts`, `App.tsx`)**:
+   - **Phase 1 Pre-flight**: 경로 길이(255자), 대상 드라이브 준비 상태(`DriveInfo.IsReady`), 읽기 전용 미디어, 디스크 여유 공간을 사전 검증합니다.
+   - **Phase 2 SHA-256 충돌 비교·안전 병합**: 대상 경로에 기존 파일이 있으면 SHA-256을 비교해 완전 동일 파일은 덮어쓰기를 생략(`IdenticalSkippedCount`)하고, 상이 파일은 `RepairConflictBackups`(`conflict_manifest.json` 동반)에 백업 검증 후 병합합니다.
+   - **Phase 3 `.tmp` 스테이징·원자적 스왑·사후 검증**: `.kcert_repair.tmp` 임시 복사 후 원자적 교체 및 사후 SHA-256 일치 검증을 수행하고, 실패 시 `TryRollbackRepairTransaction`으로 원복합니다.
+   - **모호성 게이트 & 공유 폴더 격리**: `RepairAmbiguityFlags`(`AmbiguousSystemType`, `AmbiguousTier`, `MissingOrAmbiguousKey`, `SharedFolderSiblings`) 및 `IsTierAmbiguousForSystem` 동적 판별을 통해 분류가 불명확하면 자동 이동을 보류하고 사용자 선택(오버라이드)을 요청하며, 복구 완료 후에만 원본(커스텀 비표준 경로 복원 허용 `IsSafeCustomCertificateFile` 포함)을 안전 휴지통으로 격리합니다.
+2. **휴지통 삭제·복원 날짜별 프리셋 & 범위 필터 (`TrashDialog.xaml.cs`, `TrashModal.tsx`)**:
+   - 전체 기간/오늘/최근 7일/최근 30일/이번 달/직접 지정 프리셋과 한국어·ISO 날짜 파싱, 검색·카테고리 복합 필터 및 숨김 행 체크 자동 해제를 제공합니다.
+
+---
+
+## 18. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.5.0` (SemVer 2.0.0)
+- **버전**: `v2.6.0` (SemVer 2.0.0)
 
 

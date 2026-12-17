@@ -1,7 +1,8 @@
-import { CertificateItem, CryptoPosture, DiskDrive } from '../types';
+import { CertCategory, CertificateItem, CryptoPosture, DiskDrive } from '../types';
 import { classifyCryptoPosture, isCertificateExpired } from './certParser';
 import {
   analyzeCertLocationMismatch,
+  isClass1Path,
   isExplicitPersonalCertificate,
   isNonStandardCertPath,
   isRareLocalLowGpkiPath,
@@ -37,6 +38,26 @@ export interface DeduplicationSummary {
   groups: DuplicateGroup[];
 }
 
+export type RepairConfidenceLevel = 'HIGH' | 'NEEDS_CONFIRMATION';
+
+export type RepairAmbiguityReason =
+  | 'AMBIGUOUS_SYSTEM'
+  | 'AMBIGUOUS_TIER'
+  | 'MISSING_PRIVATE_KEY'
+  | 'SHARED_FOLDER_SIBLINGS';
+
+export interface RepairOverrideOptions {
+  systemOverride?: CertCategory;
+  tierOverride?: 'class1' | 'class2';
+}
+
+export interface RepairConflictInfo {
+  status: 'NONE' | 'IDENTICAL_SKIP' | 'CONFLICT_BACKUP_MERGE';
+  existingCertId?: string;
+  existingCertName?: string;
+  summary: string;
+}
+
 export interface PathRepairCandidate {
   cert: CertificateItem;
   issueType:
@@ -51,6 +72,17 @@ export interface PathRepairCandidate {
   sourcePath: string;
   canonicalPath: string;
   targetDrive: string;
+  confidence: RepairConfidenceLevel;
+  ambiguityReasons: RepairAmbiguityReason[];
+  ambiguityDescriptions: string[];
+  needsConfirmation: boolean;
+  defaultChecked: boolean;
+  sharedFolderSiblings: number;
+  plannedFiles: string[];
+  conflict: RepairConflictInfo;
+  oidVerificationLog: string;
+  appliedSystemOverride?: CertCategory;
+  appliedTierOverride?: 'class1' | 'class2';
 }
 
 export interface ExpiryAlertSummary {
@@ -126,7 +158,23 @@ function extractLeafFolderName(cert: CertificateItem): string {
   return `cn=${cert.name || '사용자'}`;
 }
 
-export function buildCanonicalCertPath(cert: CertificateItem): string {
+function clampLeafForMaxPath(rawLeaf: string, maxLen: number): string {
+  const sanitized = (rawLeaf || 'user').replace(/[<>:"/\\|?*]/g, '_').trim() || 'user';
+  if (sanitized.length <= maxLen) return sanitized;
+  let hash = 2166136261;
+  for (let i = 0; i < sanitized.length; i++) {
+    hash ^= sanitized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const suffix = `_${(hash >>> 0).toString(16).padStart(6, '0').slice(0, 6)}`;
+  const keep = Math.max(16, maxLen - suffix.length);
+  return sanitized.slice(0, keep).replace(/[.\s]+$/, '') + suffix;
+}
+
+export function buildCanonicalCertPath(
+  cert: CertificateItem,
+  overrides?: RepairOverrideOptions
+): string {
   const isUsb = isUsbCertificate(cert);
   const drive = getDriveLetterFromCert(cert);
   const username = extractUsernameFromPath(cert.sourceLocation || '');
@@ -139,42 +187,46 @@ export function buildCanonicalCertPath(cert: CertificateItem): string {
     : '';
   const hasSubjectCn = Boolean(cnMatch);
 
-  if (cert.category === 'GPKI_GOV') {
-    const classTier = cert.isInstitutional
+  const effectiveCategory =
+    overrides?.systemOverride && overrides.systemOverride !== 'UNKNOWN'
+      ? overrides.systemOverride
+      : cert.category;
+
+  const resolvedTier =
+    overrides?.tierOverride ??
+    (cert.isInstitutional
       ? 'class1'
       : isExplicitPersonalCertificate(cert)
         ? 'class2'
         : cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper)
           ? 'class1'
-          : 'class2';
-    const cleanCn = leaf.toLowerCase().startsWith('cn=')
+          : 'class2');
+
+  if (effectiveCategory === 'GPKI_GOV') {
+    const rawCn = leaf.toLowerCase().startsWith('cn=')
       ? leaf
       : (extractedCn || `cn=${cert.name || '사용자'}`);
-    return `${drive}\\GPKI\\Certificate\\${classTier}\\${cleanCn}`;
+    const cleanCn = clampLeafForMaxPath(rawCn, 96);
+    return `${drive}\\GPKI\\Certificate\\${resolvedTier}\\${cleanCn}`;
   }
 
-  if (cert.category === 'EPKI_EDU') {
-    const classTier = cert.isInstitutional
-      ? 'class1'
-      : isExplicitPersonalCertificate(cert)
-        ? 'class2'
-        : cert.isClass1 || /(?:^|[\\/])CLASS1(?:$|[\\/])/.test(pathUpper)
-          ? 'class1'
-          : 'class2';
-    const cleanCn = leaf.toLowerCase().startsWith('cn=')
+  if (effectiveCategory === 'EPKI_EDU') {
+    const rawCn = leaf.toLowerCase().startsWith('cn=')
       ? leaf
       : (extractedCn || `cn=${cert.name || '사용자'}`);
+    const cleanCn = clampLeafForMaxPath(rawCn, 96);
     if (isUsb || drive !== 'C:') {
-      return `${drive}\\EPKI\\Certificate\\${classTier}\\${cleanCn}`;
+      return `${drive}\\EPKI\\Certificate\\${resolvedTier}\\${cleanCn}`;
     }
-    return `${drive}\\Users\\${username}\\AppData\\LocalLow\\EPKI\\Certificate\\${classTier}\\${cleanCn}`;
+    return `${drive}\\Users\\${username}\\AppData\\LocalLow\\EPKI\\Certificate\\${resolvedTier}\\${cleanCn}`;
   }
 
-  // NPKI (은행/금융/법인)
+  // NPKI (은행/금융/법인) or fallback when UNKNOWN
   const caDir = extractCaFolderName(cert);
-  const cleanCn = leaf.toLowerCase().startsWith('cn=')
+  const rawCn = leaf.toLowerCase().startsWith('cn=')
     ? leaf
     : (hasSubjectCn ? subjectDn : `cn=${cert.name || '사용자'},ou=personal,o=${caDir},c=kr`);
+  const cleanCn = clampLeafForMaxPath(rawCn, 110);
   if (isUsb || drive !== 'C:') {
     return `${drive}\\NPKI\\${caDir}\\USER\\${cleanCn}`;
   }
@@ -286,6 +338,206 @@ export function analyzeDuplicateCertificates(certs: CertificateItem[]): Deduplic
   };
 }
 
+function normalizeWinPath(p?: string): string {
+  return (p || '').replace(/\//g, '\\').replace(/\\+$/, '').trim().toUpperCase();
+}
+
+export function isIdenticalCertPair(a: CertificateItem, b: CertificateItem): boolean {
+  const shaA = (a.files?.sha256 || '').trim().toLowerCase();
+  const shaB = (b.files?.sha256 || '').trim().toLowerCase();
+  const reliableA = shaA.length >= 12 && !shaA.startsWith('mock');
+  const reliableB = shaB.length >= 12 && !shaB.startsWith('mock');
+  if (reliableA && reliableB) {
+    return shaA === shaB;
+  }
+  return (
+    (a.serialNumber || '').trim().toUpperCase() === (b.serialNumber || '').trim().toUpperCase() &&
+    (a.issuer || '').trim().toUpperCase() === (b.issuer || '').trim().toUpperCase() &&
+    (a.name || '').trim().toUpperCase() === (b.name || '').trim().toUpperCase()
+  );
+}
+
+export function inspectWebDestinationConflict(
+  sourceCert: CertificateItem,
+  canonicalPath: string,
+  allCerts: CertificateItem[]
+): RepairConflictInfo {
+  const normTarget = normalizeWinPath(canonicalPath);
+  if (!normTarget) return { status: 'NONE', summary: '' };
+
+  const existing = allCerts.find(
+    (other) => other.id !== sourceCert.id && normalizeWinPath(other.sourceLocation) === normTarget
+  );
+  if (!existing) {
+    return { status: 'NONE', summary: '' };
+  }
+
+  if (isIdenticalCertPair(sourceCert, existing)) {
+    return {
+      status: 'IDENTICAL_SKIP',
+      existingCertId: existing.id,
+      existingCertName: existing.name,
+      summary: '대상 위치에 동일한 인증서(SHA-256 일치)가 이미 존재해 덮어쓰기를 생략하고 원본만 안전 정리합니다.',
+    };
+  }
+
+  return {
+    status: 'CONFLICT_BACKUP_MERGE',
+    existingCertId: existing.id,
+    existingCertName: existing.name,
+    summary: `대상 위치에 다른 인증서(${existing.name})가 있어 기존 파일을 휴지통으로 백업 격리한 뒤 안전 병합합니다.`,
+  };
+}
+
+function resolvePlannedRepairFiles(cert: CertificateItem): string[] {
+  const list: string[] = [];
+  if (cert.files?.certName) list.push(cert.files.certName);
+  else list.push('signCert.der');
+  if (cert.files?.hasKey) {
+    list.push(cert.files.keyName || 'signPri.key');
+  }
+  if (cert.files?.kmCertName) list.push(cert.files.kmCertName);
+  if (cert.files?.kmKeyName) list.push(cert.files.kmKeyName);
+  return Array.from(new Set(list));
+}
+
+export function evaluateRepairMetadata(
+  cert: CertificateItem,
+  allCerts: CertificateItem[],
+  canonicalPath: string,
+  overrides?: RepairOverrideOptions
+): Pick<
+  PathRepairCandidate,
+  | 'confidence'
+  | 'ambiguityReasons'
+  | 'ambiguityDescriptions'
+  | 'needsConfirmation'
+  | 'defaultChecked'
+  | 'sharedFolderSiblings'
+  | 'plannedFiles'
+  | 'conflict'
+  | 'oidVerificationLog'
+  | 'appliedSystemOverride'
+  | 'appliedTierOverride'
+> {
+  const ambiguityReasons: RepairAmbiguityReason[] = [];
+  const ambiguityDescriptions: string[] = [];
+
+  const effectiveCategory =
+    overrides?.systemOverride && overrides.systemOverride !== 'UNKNOWN'
+      ? overrides.systemOverride
+      : cert.category;
+
+  if (effectiveCategory === 'UNKNOWN') {
+    ambiguityReasons.push('AMBIGUOUS_SYSTEM');
+    ambiguityDescriptions.push(
+      '인증서 정책 OID·발급기관에서 체계(NPKI/GPKI/EPKI)를 자동 확정할 수 없습니다. 아래에서 대상 체계를 선택해 주세요.'
+    );
+  }
+
+  const hasPathTier = /(?:^|[\\/])class[12](?:$|[\\/])/i.test(cert.sourceLocation || '');
+  const isAmbiguousTier =
+    (effectiveCategory === 'GPKI_GOV' || effectiveCategory === 'EPKI_EDU') &&
+    !cert.isSystemCa &&
+    !overrides?.tierOverride &&
+    !cert.isInstitutional &&
+    !isExplicitPersonalCertificate(cert) &&
+    !hasPathTier;
+
+  if (isAmbiguousTier) {
+    ambiguityReasons.push('AMBIGUOUS_TIER');
+    ambiguityDescriptions.push(
+      `${effectiveCategory === 'GPKI_GOV' ? 'GPKI' : 'EPKI'} 인증서가 기관용(class1)인지 개인용(class2)인지 명확하지 않습니다. 용도 등급을 선택해 주세요.`
+    );
+  }
+
+  const srcNorm = normalizeWinPath(cert.sourceLocation);
+  const sharedFolderSiblings = srcNorm
+    ? allCerts.filter((c) => normalizeWinPath(c.sourceLocation) === srcNorm).length
+    : 1;
+
+  if (sharedFolderSiblings > 1) {
+    ambiguityReasons.push('SHARED_FOLDER_SIBLINGS');
+  }
+
+  if (!cert.files?.hasKey) {
+    ambiguityReasons.push('MISSING_PRIVATE_KEY');
+    ambiguityDescriptions.push(
+      sharedFolderSiblings > 1
+        ? '공유 폴더에 여러 인증서가 공존하며 개인키(.key) 자동 매칭이 불명확합니다.'
+        : '개인키(signPri.key)가 누락되어 공개키 파일만 이동됩니다.'
+    );
+  }
+
+  const needsConfirmation =
+    ambiguityReasons.includes('AMBIGUOUS_SYSTEM') ||
+    ambiguityReasons.includes('AMBIGUOUS_TIER') ||
+    ambiguityReasons.includes('MISSING_PRIVATE_KEY');
+
+  const conflict = inspectWebDestinationConflict(cert, canonicalPath, allCerts);
+
+  const stageLabel =
+    cert.oidDetectionStage || (cert.category === 'UNKNOWN' ? 'UNRESOLVED' : 'TEXT_FALLBACK');
+  const baseOidLog =
+    cert.oidVerificationLog ||
+    `[${stageLabel}] 정책OID=${cert.matchedPolicyOid || (cert.detectedOids?.join(',') || '없음')} -> 체계=${cert.category}, 발급=${cert.issuer}`;
+  const tierLabel = overrides?.tierOverride
+    ? `${overrides.tierOverride}(수동)`
+    : cert.isSystemCa
+      ? 'SystemCA'
+      : cert.isInstitutional
+        ? 'class1(기관)'
+        : isExplicitPersonalCertificate(cert)
+          ? 'class2(개인)'
+          : hasPathTier
+            ? isClass1Path(cert.sourceLocation)
+              ? 'class1(경로)'
+              : 'class2(경로)'
+            : isAmbiguousTier
+              ? '미확정(확인필요)'
+              : 'class2(기본)';
+  const plannedFiles = resolvePlannedRepairFiles(cert);
+  const conflictLabel =
+    conflict.status === 'CONFLICT_BACKUP_MERGE'
+      ? '충돌백업병합'
+      : conflict.status === 'IDENTICAL_SKIP'
+        ? '동일생략'
+        : '신규배치';
+  const ambiguitySuffix =
+    ambiguityReasons.length > 0 ? ` | 모호성=[${ambiguityReasons.join(',')}]` : '';
+  const oidVerificationLog =
+    `${baseOidLog} | 적용체계=${effectiveCategory}${overrides?.systemOverride ? '(수동)' : '(자동)'} | 등급=${tierLabel} | 충돌=${conflictLabel} | 파일=[${plannedFiles.join(',')}]${ambiguitySuffix} | 대상=${canonicalPath}`;
+
+  return {
+    confidence: needsConfirmation ? 'NEEDS_CONFIRMATION' : 'HIGH',
+    ambiguityReasons,
+    ambiguityDescriptions,
+    needsConfirmation,
+    defaultChecked: !needsConfirmation,
+    sharedFolderSiblings,
+    plannedFiles,
+    conflict,
+    oidVerificationLog,
+    appliedSystemOverride: overrides?.systemOverride,
+    appliedTierOverride: overrides?.tierOverride,
+  };
+}
+
+export function recomputePathRepairCandidate(
+  candidate: PathRepairCandidate,
+  allCerts: CertificateItem[],
+  overrides?: RepairOverrideOptions
+): PathRepairCandidate {
+  const canonicalPath = buildCanonicalCertPath(candidate.cert, overrides);
+  const meta = evaluateRepairMetadata(candidate.cert, allCerts, canonicalPath, overrides);
+  return {
+    ...candidate,
+    canonicalPath,
+    targetDrive: extractDriveLetterFromPathOrLabel(canonicalPath) || candidate.targetDrive,
+    ...meta,
+  };
+}
+
 export function analyzePathRepairs(certs: CertificateItem[]): PathRepairCandidate[] {
   const candidates: PathRepairCandidate[] = [];
 
@@ -302,6 +554,8 @@ export function analyzePathRepairs(certs: CertificateItem[]): PathRepairCandidat
     const canonicalPath = buildCanonicalCertPath(cert);
     if (canonicalPath.toUpperCase() === path.toUpperCase()) continue;
 
+    const meta = evaluateRepairMetadata(cert, certs, canonicalPath);
+
     candidates.push({
       cert,
       issueType,
@@ -310,6 +564,7 @@ export function analyzePathRepairs(certs: CertificateItem[]): PathRepairCandidat
       sourcePath: path,
       canonicalPath,
       targetDrive: getDriveLetterFromCert(cert),
+      ...meta,
     });
   }
 

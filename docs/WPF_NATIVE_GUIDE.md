@@ -1,6 +1,6 @@
 # K-인증서 매니저 C# WPF MVVM 데스크톱 버전 개발 가이드
 
-K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.5.0`)** 아키텍처 및 빌드 가이드입니다.
+K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.6.0`)** 아키텍처 및 빌드 가이드입니다.
 
 ---
 
@@ -22,8 +22,8 @@ KCertManager.sln (솔루션 파일)
 │   │   ├── FastScanPipeline.cs       # 3단계 비차단(0단계 Local Fast-Pass ➔ 1단계 Drive Fast-Pass ➔ 2단계 Deep-Pass) + SafeGetFullPath
 │   │   ├── DiscoveredCertLocation.cs
 │   │   └── CertLocationScanner.cs    # OS DriveType 필터 · 바운디드 IsDriveReadyBounded · 안전 BFS
-│   ├── Diagnostics/                  # 비표준 복구(Auto-Repair), 중복 탐지, 만료 알람
-│   │   ├── CertIntegrityDoctor.cs    # 중첩 폴더 감지, 동적 키 파일명 · GPKI/EPKI cn= 표준 경로 자동 복구 엔진
+│   ├── Diagnostics/                  # 비표준 4단계 자동 복구(Auto-Repair), 중복 탐지, 만료 알람
+│   │   ├── CertIntegrityDoctor.cs    # 4단계 원자적 복구(SHA-256 충돌 백업·모호성 게이트·동적 오버라이드·롤백) 엔진
 │   │   ├── KCertAntiDuplicationEngine.cs # [신규] 전역 디스크 중복 인증서 탐지 및 잉여 복사본 분석
 │   │   └── CertExpirationAlarmEngine.cs  # [신규] 만료 위험 5단계 산출 및 공식 갱신 포털 자동 매칭
 │   ├── Vault/                        # 보안 금고(.kcertpack), PFX 변환, 통합 전송, 트랜잭션 안전 휴지통
@@ -64,12 +64,12 @@ KCertManager.sln (솔루션 파일)
         ├── CertificateDetailDialog.xaml / .cs # PKCS#8 개인키 암호화 방식, Class1 기관 배지 & TryCreateBrush 가드
         ├── UpdateNotificationDialog.xaml / .cs # 인앱 자동 다운로드·셀프 설치 진행 UI & CTS 수명주기 정리
         ├── OperationCompleteDialog.xaml / .cs # 복사/백업 완료 안내 + 실제 드라이브 루트 explorer.exe 열기
-        ├── DiagnosticsRepairDialog.xaml / .cs # 중복 정리 + 비표준 2패스 정위치 복구·휴지통 격리 (Regex·비동기 try/catch)
+        ├── DiagnosticsRepairDialog.xaml / .cs # 중복 정리 + 4단계 원자적 정위치 복구·체계/등급 오버라이드·휴지통 격리
         ├── PcToUsbTransferDialog.xaml / .cs  # PC ➔ USB 복사하기 전용 대화창
         ├── UsbTransferDialog.xaml / .cs      # USB ➔ PC 가져오기 창 (class1 보존 · Closed 핸들러 해제)
         ├── TargetDrivePickerDialog.xaml / .cs # 대상 드라이브 선택 + ResolveEffectiveDestinationRoot 자가 복사 차단
         ├── ExpiredCleanupDialog.xaml / .cs   # 984px 광폭 만료 인증서 정리 창
-        ├── TrashDialog.xaml / .cs            # 안전 휴지통 + DPAPI 암호화 보호 보관함 & 비동기 복원 예외 가드
+        ├── TrashDialog.xaml / .cs            # 날짜 프리셋·범위 필터 + 안전 휴지통 + DPAPI 보호 보관함 & 복원 가드
         ├── SettingsDialog.xaml / .cs         # 환경 설정(알림음 볼륨, 테마, 시작 안내) 창
         ├── SecurityGuideDialog.xaml / .cs    # 보안 수칙 · 2026 인증 동향(RSA 3072-bit · 모바일 신분증) · 7대 인증 비교 창
         ├── ActivityLogDialog.xaml / .cs      # 작업 로그 및 보안 삭제 증적 창 (Frozen 번호 열)
@@ -84,7 +84,7 @@ KCertManager.sln (솔루션 파일)
 ## ⚡ 2. 핵심 기능 및 기술 구현 특징
 
 1. **모던 일체형 타이틀바 (`WindowChrome`) & 4종 테마**:
-   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.5.0`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
+   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.6.0`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
    - 다크 · 회색 · 화이트 · 베이지 4가지 테마 전환 시 타이틀바부터 하단 상태바까지 완벽 색상 동기화.
    - **다크 테마 시작 즉시 시인성 완벽 보장**: `App.xaml` 정적 리소스에 `AccentTextBrush` 및 `MutedTextBrush`를 선언하고 윈도우 인스턴스화 시점에 `ApplyTheme("dark")`를 3중 사전 주입하여 시작 즉시 검은색 글자로 뭉개지는 현상을 영구 차단.
 2. **일반 사용자 친화적 [간편 모드] vs [상세 모드] 듀얼 UX & 쉬운 표현 UI (v2.1.0)**:
@@ -123,10 +123,11 @@ KCertManager.sln (솔루션 파일)
     - **3단계 비차단 시작 스캔 & `응답없음` 원천 해소**: `0단계 Local Fast-Pass` ➔ `1단계 Drive Fast-Pass` ➔ `2단계 Deep-Pass` 분리, `CertLocationScanner` OS `DriveType` 필터 및 `IsDriveReadyBounded` 병렬 바운디드 검사, 단일 `DrivesChanged` 디바운스로 시작 직후 멈춤 현상을 해소했습니다.
     - **RSA 3072-bit 보안강도 진단 & 2026 동향 UI**: `SecurityGuideDialog.xaml`, `DiagnosticsRepairDialog.xaml`(`보안강도 점검 (3072-bit)` 탭), `CertificateDetailDialog.xaml`, `RenewalGuidanceDialog.xaml`에서 2027.02.15 3072-bit 전환 대상 식별, 7대 국내 인증 체계 비교 및 2026.08.28 모바일 신분증 동향을 제공합니다.
     - **심층 감사 수정**: 개인 성명 `(기관용)` 오분류 교정(`KCertParser`), `CertIntegrityDoctor` 동적 키 파일명 & `cn=` 표준 경로 정밀화, `RenewalGuidanceDialog` 발급기관(Issuer) 우선 매칭, `MainWindow.OpenTargetDrivePickerForCertificatesAsync` 전환, `SearchLocationsDialog` Fast-Pass 유지 및 `DispatchSafeAsync`·`SafeGetFullPath` 스레드·경로 하드닝을 완료했습니다.
-14. **PC↔USB 통합 전송 엔진 · 단일 트랜잭션 안전 휴지통 & 위치 오류 진단/이동·삭제 권고 (`v2.3.0 ~ v2.5.0` 최신)**:
+14. **PC↔USB 통합 전송 엔진 · 4단계 비표준 자동 복구 · 휴지통 날짜 필터 & 위치 오류 진단 (`v2.3.0 ~ v2.6.0` 최신)**:
     - **PC↔USB 통합 단일 전송 (`UnifiedTransferEngine.cs`, `CertTransferEngine.cs`)**: `UnifiedTransferPlanner` ➔ `UnifiedTransferExecutor` 2단계 계획·실행, 공유 폴더 `class1|class2` 파일 단위 격리 복사 및 `WasSkipped`/부분 실패 정밀 처리를 지원합니다.
-    - **단일 트랜잭션 휴지통 격리 & 만료 배치 중복 오판 해소 (`SafetyTrashManager.cs`, `CertLocationScanner.cs`, `CertificateBackupService.cs`, `MainViewModel.cs`)**: `MoveBatchToTrash` 2단계 스테이징·해시 검증·전체 롤백, 사전 중복 제거 및 공유 보조 파일 충돌 해소, 다중 `class1` 일반 키 과잉 매칭 제한, `RestoreBatch`/`RestoreDetailed` 충돌 아카이빙(`ConflictBackups`) 병합 복원·자동 롤백을 구현했습니다.
-    - **기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`) 위치 오류 진단 및 이동/삭제 권고 (`CertLocationScanner.ValidateCertificatePath`, `CertIntegrityDoctor`, `MainWindow.xaml`, `DiagnosticsRepairDialog.xaml(.cs)`)**: 정책 OID 기반 체계/등급 불일치 감지와 상세 사이드바·진단 창에서의 원클릭 **`표준 폴더로 이동`** / **`삭제 (휴지통)`** 기능을 제공합니다.
+    - **비표준 폴더 4단계 원자적 자동 복구 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml(.cs)`)**: 사전 경로/드라이브 검증 ➔ `InspectDestinationConflicts` SHA-256 비교·`RepairConflictBackups` 충돌 백업 병합 ➔ `.kcert_repair.tmp` 스테이징·원자적 스왑·해시 검증 ➔ 롤백을 수행하며, `AmbiguousSystemType`/`AmbiguousTier`(`IsTierAmbiguousForSystem` 동적 검증 포함)/`MissingOrAmbiguousKey` 모호성 게이트 및 수동 오버라이드·공유 폴더 격리를 지원합니다.
+    - **단일 트랜잭션 휴지통 격리·날짜 필터 & 만료 배치 중복 오판 해소 (`SafetyTrashManager.cs`, `TrashDialog.xaml(.cs)`, `CertLocationScanner.cs`)**: `MoveBatchToTrash` 2단계 스테이징·해시 검증·전체 롤백, 다중 `class1` 일반 키 과잉 매칭 제한, `RestoreBatch`/`RestoreDetailed`(커스텀 비표준 경로 포함) 충돌 아카이빙 병합 복원·자동 롤백 및 날짜 프리셋/범위 필터를 구현했습니다.
+    - **기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`) 위치 오류 진단 및 이동/삭제 권고 (`CertLocationScanner.ValidateCertificatePath`, `MainWindow.xaml`, `MainViewModel.cs`)**: 정책 OID 기반 체계/등급 불일치 감지와 상세 사이드바·진단 창에서의 원클릭 **`표준 폴더로 이동`** / **`삭제 (휴지통)`** 기능을 제공합니다.
 
 ---
 
@@ -136,13 +137,13 @@ KCertManager.sln (솔루션 파일)
 - **Windows 10 / 11 (x64 / ARM64)**
 - **.NET 10.0 SDK** 또는 **.NET 8.0 SDK** (Visual Studio 2022 이상)
 
-### 📦 배포 바이너리 및 인스톨러 (`dist/v2.5.0/`)
+### 📦 배포 바이너리 및 인스톨러 (`dist/v2.6.0/`)
 
 | 구분 | 파일명 | 예상 용량 | .NET 런타임 설치 필요 여부 | 특징 및 권장 환경 |
 | :--- | :--- | :--- | :--- | :--- |
-| **정식 설치 마법사** | `kcert-manager-v2.5.0-setup.exe` | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, 무인 셀프 업데이트 지원. |
-| **데스크톱 풀버전** | `KCertManager_v2.5.0.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
-| **라이트 에디션** | `KCertManager-Lite_v2.5.0.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
+| **정식 설치 마법사** | `kcert-manager-v2.6.0-setup.exe` | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, 무인 셀프 업데이트 지원. |
+| **데스크톱 풀버전** | `KCertManager_v2.6.0.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
+| **라이트 에디션** | `KCertManager-Lite_v2.6.0.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
 
 > 💡 **두 파일의 용량이 동일(약 1~2MB)하게 나오는 경우 원인 및 해결책:**
 > - `build.bat` 실행 시 로컬 환경에 `.NET 8 win-x64 런타임 팩`이 캐시되어 있지 않으면, 1차 독립실행형 빌드가 프레임워크 종속 모드로 자동 폴백되어 두 파일이 모두 라이트 버전과 동일한 옵션으로 빌드됩니다.

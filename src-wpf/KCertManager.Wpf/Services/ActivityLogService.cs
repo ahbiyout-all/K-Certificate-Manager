@@ -83,11 +83,29 @@ namespace KCertManager.Wpf.Services
             {
                 lock (_lock)
                 {
-                    string line = $"[{item.FormattedTime}] [{item.Level}] [{item.CategoryBadgeText}] {item.Action} - {item.Details} (Source: {item.Source} -> Target: {item.Target})";
+                    string countSuffix = item.Count > 1 ? $" [{item.Count}건]" : string.Empty;
+                    string line = $"[{item.FormattedTime}] [{item.Level}] [{item.CategoryBadgeText}]{countSuffix} {item.Action} - {item.Details} (Source: {item.Source} -> Target: {item.Target})";
                     File.AppendAllText(_logFilePath, line + Environment.NewLine, Encoding.UTF8);
                 }
             }
             catch { }
+        }
+
+        public void LogRepairAudit(
+            LogLevel level,
+            string action,
+            string certName,
+            string traceId,
+            string oidVerificationLog,
+            string sourcePath,
+            string targetPath,
+            string? extraSummary = null,
+            int count = 1)
+        {
+            string traceTag = string.IsNullOrWhiteSpace(traceId) ? "tr-auto" : traceId;
+            string extraPart = !string.IsNullOrWhiteSpace(extraSummary) ? $" | {extraSummary}" : string.Empty;
+            string details = $"[Trace={traceTag}] {certName}{extraPart} | {oidVerificationLog}";
+            Log(LogCategory.RESTORE, level, action, details, sourcePath, targetPath, count);
         }
 
         public void Clear()
@@ -134,12 +152,14 @@ namespace KCertManager.Wpf.Services
             sb.AppendLine("================================================================================");
             sb.AppendLine("                 KCert Manager 작업 및 보안 감사 로그 내역");
             sb.AppendLine($"              생성 시각: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            sb.AppendLine($"              총 기록 건수: {snapshot.Count}건");
             sb.AppendLine("================================================================================");
             sb.AppendLine();
 
             foreach (var log in snapshot)
             {
-                sb.AppendLine($"[{log.FormattedTime}] [{log.Level,-7}] [{log.CategoryBadgeText,-6}] {log.Action}");
+                string countNote = log.Count > 1 ? $" ({log.Count}건)" : string.Empty;
+                sb.AppendLine($"[{log.FormattedTime}] [{log.Level,-7}] [{log.CategoryBadgeText,-6}] {log.Action}{countNote}");
                 sb.AppendLine($"  - 세부내용: {log.Details}");
                 if (!string.IsNullOrEmpty(log.Source) || !string.IsNullOrEmpty(log.Target))
                 {

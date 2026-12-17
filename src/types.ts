@@ -20,6 +20,8 @@ export interface CertFileDetail {
   sha256: string;
 }
 
+export type OidDetectionStage = 'OID_EXACT' | 'OID_PREFIX' | 'TEXT_FALLBACK' | 'UNRESOLVED';
+
 export interface CertificateItem {
   id: string;
   name: string; // 사용자 이름 (예: 홍길동, 김철수(주식회사 대한))
@@ -40,6 +42,10 @@ export interface CertificateItem {
   isInstitutional?: boolean; // 기관용/전자관인/특수목적용 공용 인증서 여부
   isExplicitPersonal?: boolean; // 명시적 개인(공무원·교원·시민) 인증서 여부
   isClass1?: boolean; // GPKI/EPKI class1 (기관·특수목적) 경로 기반 인증서 여부
+  detectedOids?: string[]; // DER 0x06 TLV에서 추출된 원시 OID 목록
+  matchedPolicyOid?: string; // 최종 판별에 사용된 정책 OID
+  oidDetectionStage?: OidDetectionStage; // OID 판별 단계
+  oidVerificationLog?: string; // OID 판별 검증 로그 요약
   keyAlgorithm?: string; // 예: RSA, ECDSA
   keyBitLength?: number; // 예: 1024, 2048, 3072, 4096
   signatureAlgorithm?: string; // 예: sha256WithRSAEncryption
@@ -181,6 +187,28 @@ export interface SecureDeletionEvidenceItem {
   permanentMethod: string;
 }
 
+export interface PathRepairAuditEvidenceItem {
+  traceId: string;
+  certId: string;
+  certName: string;
+  subjectDn: string;
+  issuer: string;
+  category: string;
+  issueType: string;
+  oidDetectionStage: string;
+  matchedPolicyOid?: string;
+  detectedOids?: string[];
+  oidVerificationLog: string;
+  sourcePath: string;
+  canonicalPath: string;
+  conflictStatus: string;
+  plannedFiles: string[];
+  sha256?: string;
+  quarantinedSource: boolean;
+  appliedSystemOverride?: string;
+  appliedTierOverride?: string;
+}
+
 export interface AppLogItem {
   id: string;
   timestamp: string;      // YYYY-MM-DD HH:mm:ss
@@ -192,6 +220,7 @@ export interface AppLogItem {
   target?: string;        // 예: "E:\NPKI", "C:\Users\Admin\AppData\LocalLow\NPKI"
   count?: number;         // 관련 인증서 건수
   deletionEvidence?: SecureDeletionEvidenceItem[]; // 보안 삭제 증적 로그 (상세 경로 및 SubjectDN 등)
+  repairEvidence?: PathRepairAuditEvidenceItem[];  // OID 판별 및 비표준 경로 복구 추적 증적
 }
 
 

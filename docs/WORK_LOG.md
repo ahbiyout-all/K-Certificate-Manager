@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.5.0` (Semantic Versioning 2.0.0 MINOR Release)
+- **현재 버전**: `v2.6.0` (Semantic Versioning 2.0.0 MINOR Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,29 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 208] v2.6.0 비표준 폴더 4단계 원자적 자동 수정·복구 엔진, 휴지통 날짜별 필터, 자아성찰 심층 감사 결함 수정 & 문서·버전 동기화 (WPF & Web)
+- **작업 일시**: 2026-12-16 02:20 KST
+- **요청 사항**:
+  - 휴지통 날짜별 필터 적용 기능 (WPF & Web)
+  - 비표준 인증서 폴더 형태 자동 수정 기능 설계 및 WPF·웹 자동 수정 엔진 고도화 (SHA-256 비교·백업 병합, 검증 후 원본 안전 휴지통 격리, OID·키쌍 정밀 판별 후 모호 시 확인 요청)
+  - 자아성찰(Self-Reflection & Deep Audit) 과 오류 수정 및 `docs/` 폴더 문서 일괄 업데이트 · 버전 관리 철저
+- **설계 및 구현 내역**:
+  1. **비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 구현 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml(.cs)`, `MainViewModel.cs`, `certDiagnostics.ts`, `DiagnosticsRepairModal.tsx`, `App.tsx`)**:
+     - **4단계 트랜잭션**: Pre-flight 경로/드라이브 검증 ➔ 대상 SHA-256 해시 비교(`IdenticalSkippedCount` 생략 / `RepairConflictBackups` 충돌 백업 + `conflict_manifest.json` 저장) ➔ `.kcert_repair.tmp` 스테이징·원자적 스왑·사후 SHA-256 검증 ➔ 오류 시 롤백(`TryRollbackRepairTransaction`) 구현.
+     - **OID·키쌍 정밀 판별 및 모호성 보류 게이트**: `RepairAmbiguityFlags`(`AmbiguousSystemType`, `AmbiguousTier`, `MissingOrAmbiguousKey`, `SharedFolderSiblings`), `RepairOptions` 수동 체계·등급 오버라이드, `IsTierAmbiguousForSystem` 동적 판별 및 실시간 충돌·표준 경로 재계산 연동.
+     - **공유 폴더 파일 단위 격리 & 검증 후 원본 안전 휴지통 이동**: `ResolveRepairFileSet` / `PlannedRepairFileNames` 기반 선별 이동 및 미복구 형제 인증서 공존 폴더 보호, 단건 정위치 이동 흐름(`MoveNonStandardToStandardAsync`, `handleMoveSingleCertToStandard`) 통합.
+  2. **휴지통 삭제/복원 날짜별 프리셋 및 범위 필터 (`TrashDialog.xaml(.cs)`, `TrashModal.tsx`)**:
+     - 전체/오늘/최근 7일/최근 30일/이번 달/직접 지정 프리셋, 시작/종료일 역전 보정, 한국어(`YYYY년 M월 D일`) 및 ISO 날짜 유연 파싱, 숨김 행 선택 해제, 실시간 필터 요약 카운트 추가.
+  3. **자아성찰 심층 감사 6대 결함 교정 (`App.tsx`, `SafetyTrashManager.cs`, `CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml.cs`, `CertificateItem.cs`, `TrashModal.tsx`)**:
+     - `src/App.tsx`: `IDENTICAL_SKIP` 분기 시 `replacedTargetUppers` 오염으로 기존 표준 인증서가 활성 목록에서 제거되던 치명적 결함 수정, 동일 배치 비동일 경로 충돌 항목의 충돌 백업 병합 및 `inspectedCert`/`selectedCertForDetail` 생존 참조 유지 보강.
+     - `SafetyTrashManager.cs`: `RestoreDetailed`에서 `IsSafeCertificateDirectoryPath`만 허용해 바탕화면 등 커스텀 비표준 폴더 복원이 차단되던 결함 수정(`IsSafeCustomCertificateFile` 동반 허용).
+     - `CertIntegrityDoctor.cs` & `DiagnosticsRepairDialog.xaml.cs`: `IsSystemCa` 반영 `IsTierAmbiguousForSystem` 공용화로 `Unknown ➔ GPKI/EPKI` 오버라이드 시 `class1/class2` 등급 미선택 차단 누락 교정, `FindPrimaryDerFile` 공유로 `PreviewCanonicalSubPath` DER 폴백 통일, `BtnExecuteRepairs_Click` 동일 경로 다중 항목 해시 대조 기반 충돌 병합 보장.
+     - `CertificateItem.cs` & `TrashModal.tsx`: `RecommendedStandardPath`의 `UNKNOWN` 체계 안내 문구 정합화 및 `YYYY년 M월 D일` 날짜 파싱 지원.
+  4. **시맨틱 버전 `v2.6.0` 승격 & 8대 영역·`docs/` 전 문서 현행화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `AboutDialog`, `UpdateNotificationDialog`, `MainWindow`, `installer.iss`, `build.*`, `.github/workflows/build.yml`, `README.md` 및 `docs/` 내 전 기술·운영 문서를 `v2.6.0` (`2026-12-16`) 기준으로 일괄 업데이트(`docs/README.md` `v2.4.0` 구버전 표기 정정 포함).
+- **검증 결과**:
+  - Web `compile_applet` (Vite/TypeScript) 및 `lint_applet` (`tsc --noEmit`) 통과, WPF 전체 수정 `.xaml`/`.cs` XML·핸들러·바인딩·버전 정합성 정적 감사 통과(Linux 컨테이너 .NET SDK 미탑재로 `dotnet build` 미실행).
 
 ### 📝 [작업 차수 207] v2.5.0 만료 일괄 휴지통 중복 오판 해소 및 기관·공무원 인증서 위치 오류 진단/이동·삭제 권고 구현 & 문서·버전 동기화 (WPF & Web)
 - **작업 일시**: 2026-12-16 00:30 KST
