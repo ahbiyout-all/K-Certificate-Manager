@@ -1365,6 +1365,8 @@ namespace KCertManager.Wpf.ViewModels
         public int ComputerCount => _allCertificates?.Count(x => x != null && !x.IsRemovableMedia) ?? 0;
         public int UsbCount => _allCertificates?.Count(x => x != null && x.IsRemovableMedia) ?? 0;
         public int CustomPathCount => _allCertificates?.Count(x => x != null && x.IsCustomPath) ?? 0;
+        public int MaintenanceIssueCount => CustomPathCount + ExpiredCount;
+        public bool HasMaintenanceIssues => MaintenanceIssueCount > 0;
         public int SelectedCertificatesCount => _filteredCertificates?.Count(x => x != null && x.IsSelected) ?? 0;
         public bool HasCheckedCertificates => SelectedCertificatesCount > 0;
         public int TrashCount => _trashItems?.Count ?? 0;
@@ -2009,6 +2011,8 @@ namespace KCertManager.Wpf.ViewModels
             OnPropertyChanged(nameof(ComputerCount));
             OnPropertyChanged(nameof(UsbCount));
             OnPropertyChanged(nameof(CustomPathCount));
+            OnPropertyChanged(nameof(MaintenanceIssueCount));
+            OnPropertyChanged(nameof(HasMaintenanceIssues));
             OnPropertyChanged(nameof(SelectedCertificatesCount));
             OnPropertyChanged(nameof(HasCheckedCertificates));
             OnPropertyChanged(nameof(TrashCount));
@@ -2673,9 +2677,10 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
-        private async Task MoveSelectedCertToStandardAsync()
+        public Task MoveSelectedCertToStandardAsync() => MoveCertToStandardAsync(SelectedCertificate);
+
+        public async Task MoveCertToStandardAsync(CertificateItem? cert)
         {
-            var cert = SelectedCertificate;
             if (cert == null || string.IsNullOrWhiteSpace(cert.DirectoryPath)) return;
 
             try
@@ -2739,27 +2744,115 @@ namespace KCertManager.Wpf.ViewModels
                         : cert.DirectoryPath);
 
                 var conflict = CertIntegrityDoctor.InspectDestinationConflicts(cert.DirectoryPath, recommendedPath, cert.DerFilePath);
-                string extraWarnings = string.Empty;
-                if (diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.MissingOrAmbiguousKey))
-                {
-                    extraWarnings += "\n• 주의: 개인키(.key) 누락 또는 매칭 불명확 상태입니다 (공개키 파일 중심 이동).";
-                }
+                bool forceOverwriteIdentical = false;
+
                 if (conflict.HasConflict || conflict.HasIdenticalFiles)
                 {
-                    extraWarnings += $"\n• 충돌 안내: {conflict.SummaryText}";
+                    bool sourceHasKmPair = diag.FoundFiles.Any(f =>
+                        f.StartsWith("kmCert", StringComparison.OrdinalIgnoreCase) ||
+                        f.StartsWith("kmPri", StringComparison.OrdinalIgnoreCase) ||
+                        f.Contains("_km.", StringComparison.OrdinalIgnoreCase) ||
+                        f.Contains("_env.", StringComparison.OrdinalIgnoreCase));
+                    string sourceSha256 = ComputeDerSha256Safe(cert.DerFilePath);
+                    bool isIdentical = !conflict.HasConflict && conflict.HasIdenticalFiles;
+
+                    ExistingCertConflictDecision decision = ExistingCertConflictDecision.Cancel;
+                    await DispatchSafeAsync(() =>
+                    {
+                        var dlg = new Views.ConflictResolutionDialog(
+                            cert.CommonName,
+                            cert.AccurateIssuerName,
+                            cert.NotAfter,
+                            cert.HasPrivateKey,
+                            sourceHasKmPair,
+                            cert.DirectoryPath,
+                            sourceSha256,
+                            conflict.TargetSnapshot,
+                            isIdentical,
+                            remainingConflictCount: 1)
+                        {
+                            Owner = Application.Current?.MainWindow
+                        };
+                        if (dlg.ShowDialog() == true)
+                        {
+                            decision = dlg.Decision;
+                        }
+                    });
+
+                    if (decision == ExistingCertConflictDecision.Cancel)
+                    {
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.INFO,
+                            "표준 위치 기존 인증서 충돌 확인 후 사용자 취소",
+                            cert.CommonName,
+                            diag.TraceId,
+                            diag.OidVerificationLog,
+                            cert.DirectoryPath,
+                            recommendedPath,
+                            "사용자 선택으로 작업 취소");
+                        return;
+                    }
+
+                    if (decision == ExistingCertConflictDecision.KeepExistingAndTrashSource)
+                    {
+                        var keepTrashRes = _backupService.MoveBatchToTrash(
+                            new[] { cert },
+                            "표준 위치 기존 인증서 유지 후 비표준본 제거");
+
+                        if (!keepTrashRes.IsSuccess)
+                        {
+                            UserFriendlyMessageHelper.ShowErrorText(
+                                keepTrashRes.Message,
+                                "비표준 인증서 제거 오류",
+                                keepTrashRes.Failures.FirstOrDefault()?.ActionTip ?? "• 사용 중인 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.");
+                            return;
+                        }
+
+                        _lastDeletedBatch.Clear();
+                        foreach (var qItem in keepTrashRes.Items)
+                        {
+                            _lastDeletedBatch.Add(_backupService.ToUiTrashItem(qItem));
+                        }
+                        CanUndo = _lastDeletedBatch.Count > 0;
+
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.SUCCESS,
+                            "표준 위치 기존 인증서 유지 후 비표준본 휴지통 제거",
+                            cert.CommonName,
+                            diag.TraceId,
+                            diag.OidVerificationLog,
+                            cert.DirectoryPath,
+                            recommendedPath,
+                            "기존 표준본 보존 · 비표준본 휴지통 이동");
+
+                        await RefreshAllCertificatesCompleteAsync();
+                        RefreshTrash();
+                        UpdateDriveCertificateCounts();
+                        StatusMessage = $"[{cert.CommonName}] 기존 표준 인증서를 유지하고 비표준본을 휴지통으로 정리했습니다.";
+                        ShowToast($"🛡️ [{cert.CommonName}] 기존 인증서 유지 · 비표준본 정리 완료");
+                        return;
+                    }
+
+                    forceOverwriteIdentical = true;
                 }
+                else
+                {
+                    string extraWarnings = diag.AmbiguityFlags.HasFlag(RepairAmbiguityFlags.MissingOrAmbiguousKey)
+                        ? "\n• 주의: 개인키(.key) 누락 또는 매칭 불명확 상태입니다 (공개키 파일 중심 이동)."
+                        : string.Empty;
 
-                var confirm = MessageBox.Show(
-                    $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
-                    $"• 진단 사유: {cert.LocationIssueTitle}\n" +
-                    $"• 현재 위치: {cert.DirectoryPath}\n" +
-                    $"• 이동 위치: {recommendedPath}{extraWarnings}\n\n" +
-                    $"(표준 폴더에 SHA-256 검증 복사 후 기존 위치 파일은 휴지통으로 격리됩니다.)",
-                    "표준 폴더로 이동 확인",
-                    MessageBoxButton.YesNo,
-                    diag.NeedsUserConfirmation || conflict.HasConflict ? MessageBoxImage.Warning : MessageBoxImage.Question);
+                    var confirm = MessageBox.Show(
+                        $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
+                        $"• 진단 사유: {cert.LocationIssueTitle}\n" +
+                        $"• 현재 위치: {cert.DirectoryPath}\n" +
+                        $"• 이동 위치: {recommendedPath}{extraWarnings}\n\n" +
+                        $"(표준 폴더에 SHA-256 검증 복사 후 기존 위치 파일은 휴지통으로 격리됩니다.)",
+                        "표준 폴더로 이동 확인",
+                        MessageBoxButton.YesNo,
+                        diag.NeedsUserConfirmation ? MessageBoxImage.Warning : MessageBoxImage.Question);
 
-                if (confirm != MessageBoxResult.Yes) return;
+                    if (confirm != MessageBoxResult.Yes) return;
+                }
 
                 var repairRes = CertIntegrityDoctor.RepairToStandardHierarchy(
                     cert.DirectoryPath,
@@ -2767,7 +2860,8 @@ namespace KCertManager.Wpf.ViewModels
                     cert.DerFilePath,
                     new RepairOptions
                     {
-                        AllowMissingPrivateKey = true
+                        AllowMissingPrivateKey = true,
+                        ForceOverwriteIdentical = forceOverwriteIdentical
                     });
 
                 if (!repairRes.IsSuccess)
@@ -2842,9 +2936,26 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
-        private void DeleteSingleCertificate()
+        private static string ComputeDerSha256Safe(string? derPath)
         {
-            var cert = SelectedCertificate;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(derPath) || !File.Exists(derPath)) return string.Empty;
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                using var stream = File.OpenRead(derPath);
+                var hash = sha.ComputeHash(stream);
+                return BitConverter.ToString(hash).Replace("-", "");
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        public void DeleteSingleCertificate() => DeleteCertificateWithConfirm(SelectedCertificate);
+
+        public void DeleteCertificateWithConfirm(CertificateItem? cert)
+        {
             if (cert == null) return;
 
             string reasonLine = cert.IsCustomPath
@@ -2881,7 +2992,10 @@ namespace KCertManager.Wpf.ViewModels
                 }
 
                 _allCertificates.Remove(cert);
-                SelectedCertificate = null;
+                if (SelectedCertificate == cert)
+                {
+                    SelectedCertificate = null;
+                }
                 ApplyFilter();
                 UpdateCounts();
                 RefreshTrash();

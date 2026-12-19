@@ -423,7 +423,76 @@ namespace KCert.Core.Discovery
             string normalized = dirPath.Replace('/', '\\').TrimEnd('\\');
             string upper = normalized.ToUpperInvariant();
 
-            // 1. 중첩 폴더 및 백업/임시/바탕화면 등 비표준 경로
+            bool hasGpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)GPKI(?:$|\\)");
+            bool hasEpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)EPKI(?:$|\\)");
+            bool hasNpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)NPKI(?:$|\\)");
+            bool inClass1 = Regex.IsMatch(upper, @"(?:^|\\)CLASS1(?:$|\\)");
+            bool inClass2 = Regex.IsMatch(upper, @"(?:^|\\)CLASS2(?:$|\\)");
+
+            // 1. 명시적 인증서 체계 vs 저장 폴더 불일치 검사 (Temp/Backup 상위 경로 유무와 무관하게 우선 감지)
+            if (systemType == Parser.CertSystemType.GPKI && (hasNpkiSeg || hasEpkiSeg))
+            {
+                string wrongSeg = hasNpkiSeg ? "NPKI" : "EPKI";
+                string tier = isInstitutional ? "class1" : "class2";
+                return new CertPathValidationResult(
+                    false,
+                    CertPathIssueKind.SystemFolderMismatch,
+                    $"⚠️ 폴더 불일치 (GPKI→{wrongSeg})",
+                    $"공무원/행정(GPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                    $"행정전자서명(GPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [GPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                    "표준 폴더로 이동 또는 삭제");
+            }
+            if (systemType == Parser.CertSystemType.EPKI && (hasNpkiSeg || hasGpkiSeg))
+            {
+                string wrongSeg = hasNpkiSeg ? "NPKI" : "GPKI";
+                string tier = isInstitutional ? "class1" : "class2";
+                return new CertPathValidationResult(
+                    false,
+                    CertPathIssueKind.SystemFolderMismatch,
+                    $"⚠️ 폴더 불일치 (EPKI→{wrongSeg})",
+                    $"교육기관(EPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                    $"교육부 전자서명(EPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [EPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                    "표준 폴더로 이동 또는 삭제");
+            }
+            if (systemType == Parser.CertSystemType.NPKI && (hasGpkiSeg || hasEpkiSeg))
+            {
+                string wrongSeg = hasGpkiSeg ? "GPKI" : "EPKI";
+                return new CertPathValidationResult(
+                    false,
+                    CertPathIssueKind.SystemFolderMismatch,
+                    $"⚠️ 폴더 불일치 (NPKI→{wrongSeg})",
+                    $"공동/금융(NPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
+                    $"공동/금융(NPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 은행·민원 사이트에서 인식되지 않습니다. [NPKI] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
+                    "표준 폴더로 이동 또는 삭제");
+            }
+
+            // 2. GPKI / EPKI 명시적 등급 역전(기관이 class2, 개인이 class1에 보관됨) 검사
+            if (!isSystemCa && (systemType == Parser.CertSystemType.GPKI || systemType == Parser.CertSystemType.EPKI))
+            {
+                string sysName = systemType == Parser.CertSystemType.GPKI ? "GPKI" : "EPKI";
+                if (isInstitutional && inClass2)
+                {
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.TierMismatch,
+                        "⚠️ 위치 오류 (class1 권장)",
+                        "기관 인증서가 class2 폴더에 저장됨",
+                        $"기관·전자관인·특수목적용 인증서가 [class2] 위치에 보관되어 있습니다. {sysName} 표준인 [\\{sysName}\\Certificate\\class1\\...] 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                        "class1 표준 폴더로 이동 또는 삭제");
+                }
+                if (isExplicitPersonal && !isInstitutional && inClass1)
+                {
+                    return new CertPathValidationResult(
+                        false,
+                        CertPathIssueKind.TierMismatch,
+                        "⚠️ 위치 오류 (class2 권장)",
+                        "공무원/개인 인증서가 class1에 저장됨",
+                        $"공무원·교원 개인 인증서는 개인 표준 계층인 [\\{sysName}\\Certificate\\class2\\...] 폴더에 있어야 정상 인식됩니다. 표준 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
+                        "class2 표준 폴더로 이동 또는 삭제");
+                }
+            }
+
+            // 3. 중첩 폴더 및 백업/임시/바탕화면 등 비표준 경로
             if (Regex.IsMatch(upper, @"\\(?:GPKI\\GPKI|NPKI\\NPKI|EPKI\\EPKI|GPKI\\BACKUP|NPKI\\BACKUP|EPKI\\BACKUP|BACKUP\\NPKI|인증서|백업|TEMP)(?:$|\\)"))
             {
                 return new CertPathValidationResult(
@@ -435,7 +504,7 @@ namespace KCert.Core.Discovery
                     "표준 폴더로 이동 또는 삭제");
             }
 
-            // 2. AppData\LocalLow\GPKI 예외 경로
+            // 4. AppData\LocalLow\GPKI 예외 경로
             if (IsRareLocalLowGpkiPath(normalized))
             {
                 string tier = isInstitutional ? "class1" : "class2";
@@ -448,30 +517,13 @@ namespace KCert.Core.Discovery
                     "표준 폴더로 이동 또는 삭제");
             }
 
-            bool hasGpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)GPKI(?:$|\\)");
-            bool hasEpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)EPKI(?:$|\\)");
-            bool hasNpkiSeg = Regex.IsMatch(upper, @"(?:^|\\)NPKI(?:$|\\)");
-
             var sysDrive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\').ToUpperInvariant();
             bool isNonSystemDrive = normalized.Length >= 2 && normalized[1] == ':' &&
                                     !normalized.Substring(0, 2).Equals(sysDrive, StringComparison.OrdinalIgnoreCase);
 
-            // 3. 인증서 체계 vs 저장 폴더 불일치 검사
+            // 5. 인증서 체계별 표준 루트 경로 준수 여부 검사
             if (systemType == Parser.CertSystemType.GPKI)
             {
-                if (hasNpkiSeg || hasEpkiSeg)
-                {
-                    string wrongSeg = hasNpkiSeg ? "NPKI" : "EPKI";
-                    string tier = isInstitutional ? "class1" : "class2";
-                    return new CertPathValidationResult(
-                        false,
-                        CertPathIssueKind.SystemFolderMismatch,
-                        $"⚠️ 폴더 불일치 (GPKI→{wrongSeg})",
-                        $"공무원/행정(GPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
-                        $"행정전자서명(GPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [GPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 중복·불필요 시 삭제를 권장합니다.",
-                        "표준 폴더로 이동 또는 삭제");
-                }
-
                 if (!Regex.IsMatch(upper, @"^[A-Z]:\\GPKI\\CERTIFICATE(?:$|\\)"))
                 {
                     string tier = isInstitutional ? "class1" : "class2";
@@ -486,19 +538,6 @@ namespace KCert.Core.Discovery
             }
             else if (systemType == Parser.CertSystemType.EPKI)
             {
-                if (hasNpkiSeg || hasGpkiSeg)
-                {
-                    string wrongSeg = hasNpkiSeg ? "NPKI" : "GPKI";
-                    string tier = isInstitutional ? "class1" : "class2";
-                    return new CertPathValidationResult(
-                        false,
-                        CertPathIssueKind.SystemFolderMismatch,
-                        $"⚠️ 폴더 불일치 (EPKI→{wrongSeg})",
-                        $"교육기관(EPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
-                        $"교육부 전자서명(EPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 있습니다. [EPKI\\Certificate\\{tier}] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
-                        "표준 폴더로 이동 또는 삭제");
-                }
-
                 bool isEpkiStd = Regex.IsMatch(upper, @"\\APPDATA\\LOCALLOW\\EPKI(?:$|\\)") ||
                                  Regex.IsMatch(upper, @"^[A-Z]:\\EPKI\\CERTIFICATE(?:$|\\)");
                 if (!isEpkiStd)
@@ -514,18 +553,6 @@ namespace KCert.Core.Discovery
             }
             else if (systemType == Parser.CertSystemType.NPKI)
             {
-                if (hasGpkiSeg || hasEpkiSeg)
-                {
-                    string wrongSeg = hasGpkiSeg ? "GPKI" : "EPKI";
-                    return new CertPathValidationResult(
-                        false,
-                        CertPathIssueKind.SystemFolderMismatch,
-                        $"⚠️ 폴더 불일치 (NPKI→{wrongSeg})",
-                        $"공동/금융(NPKI) 인증서가 {wrongSeg} 폴더에 보관됨",
-                        $"공동/금융(NPKI) 인증서가 [{wrongSeg}] 폴더에 잘못 저장되어 은행·민원 사이트에서 인식되지 않습니다. [NPKI] 표준 폴더로 이동하거나 불필요 시 삭제를 권장합니다.",
-                        "표준 폴더로 이동 또는 삭제");
-                }
-
                 bool isNpkiLocalLow = Regex.IsMatch(upper, @"\\APPDATA\\LOCALLOW\\NPKI(?:$|\\)");
                 bool isNpkiDriveStd = (isRemovableMedia || isNonSystemDrive) && Regex.IsMatch(upper, @"^[A-Z]:\\NPKI(?:$|\\)");
                 if (!isNpkiLocalLow && !isNpkiDriveStd)
@@ -555,11 +582,9 @@ namespace KCert.Core.Discovery
                 }
             }
 
-            // 4. GPKI / EPKI 기관(class1) vs 공무원·교원 개인(class2) 계층 일치 검사
+            // 6. GPKI / EPKI 기관(class1) vs 공무원·교원 개인(class2) 누락 계층 검사 (Certificate 직하 등)
             if (!isSystemCa && (systemType == Parser.CertSystemType.GPKI || systemType == Parser.CertSystemType.EPKI))
             {
-                bool inClass1 = Regex.IsMatch(upper, @"(?:^|\\)CLASS1(?:$|\\)");
-                bool inClass2 = Regex.IsMatch(upper, @"(?:^|\\)CLASS2(?:$|\\)");
                 string sysName = systemType == Parser.CertSystemType.GPKI ? "GPKI" : "EPKI";
 
                 if (isInstitutional && !inClass1)

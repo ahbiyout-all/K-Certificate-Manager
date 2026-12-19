@@ -21,11 +21,11 @@ namespace KCert.Core.Parser
             // -------------------------------------------------------------
             // 1. 금융결제원 (yessign) - 1.2.410.200005.1.1.*
             // -------------------------------------------------------------
-            Add("1.2.410.200005.1.1.1", "금융결제원", "은행/보험/신용카드용 (개인)", CertSystemType.NPKI, CertUserType.Individual, false, true);
-            Add("1.2.410.200005.1.1.2", "금융결제원", "은행/보험/신용카드용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, false, true);
-            Add("1.2.410.200005.1.1.4", "금융결제원", "공동인증서 범용 (개인)", CertSystemType.NPKI, CertUserType.Individual, true, false);
-            Add("1.2.410.200005.1.1.5", "금융결제원", "공동인증서 범용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, true, false);
-            Add("1.2.410.200005.1.1.6.1", "금융결제원", "기업인터넷뱅킹용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, false, true);
+            Add("1.2.410.200005.1.1.1", "금융결제원 (yessign)", "은행/보험/신용카드용 (개인)", CertSystemType.NPKI, CertUserType.Individual, false, true);
+            Add("1.2.410.200005.1.1.2", "금융결제원 (yessign)", "은행/보험/신용카드용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, false, true);
+            Add("1.2.410.200005.1.1.4", "금융결제원 (yessign)", "공동인증서 범용 (개인)", CertSystemType.NPKI, CertUserType.Individual, true, false);
+            Add("1.2.410.200005.1.1.5", "금융결제원 (yessign)", "공동인증서 범용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, true, false);
+            Add("1.2.410.200005.1.1.6.1", "금융결제원 (yessign)", "기업인터넷뱅킹용 (법인)", CertSystemType.NPKI, CertUserType.Corporate, false, true);
 
             // -------------------------------------------------------------
             // 2. 코스콤 SignKorea - 1.2.410.200004.5.2.* / 1.2.410.200004.5.1.*

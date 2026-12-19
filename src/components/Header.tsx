@@ -15,7 +15,8 @@ import {
   Sparkles,
   Info,
   Palette,
-  FolderSync
+  FolderSync,
+  FolderMinus
 } from 'lucide-react';
 import { AppTheme } from '../types';
 import { THEME_OPTIONS } from '../data/themes';
@@ -61,6 +62,10 @@ interface HeaderProps {
   onOpenSettings?: () => void;
   onOpenDiagnostics?: () => void;
   diagnosticsIssueCount?: number;
+  onOpenMisplacedRepair?: () => void;
+  nonStandardCount?: number;
+  onOpenFolderTreeCleanup?: () => void;
+  folderCleanupCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -87,6 +92,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenDiagnostics,
   diagnosticsIssueCount = 0,
+  onOpenMisplacedRepair,
+  nonStandardCount = 0,
+  onOpenFolderTreeCleanup,
+  folderCleanupCount = 0,
 }) => {
   const [soundSettings, setSoundSettings] = useState<SoundSettings>(getSoundSettings);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
@@ -414,6 +423,56 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="font-semibold tabular-nums" style={{ color: 'var(--wpf-accent-rose)' }}>
                 휴지통 ({trashCount})
               </span>
+            </button>
+          )}
+
+          {/* Misplaced Certificate Repair / Removal (Always visible in Simple + Advanced) */}
+          {onOpenMisplacedRepair && (
+            <button
+              type="button"
+              onClick={onOpenMisplacedRepair}
+              className="wpf-btn-secondary wpf-native px-2.5 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              title="비표준 위치(잘못된 폴더) 인증서를 원래 표준 위치로 복구하거나 안전하게 제거합니다."
+            >
+              <FolderSync
+                className="w-3.5 h-3.5"
+                style={{
+                  color:
+                    nonStandardCount > 0
+                      ? 'var(--wpf-badge-expiring-text)'
+                      : 'var(--wpf-accent-text)',
+                }}
+              />
+              <span className="font-semibold">잘못된 위치 복구·제거</span>
+              {nonStandardCount > 0 && (
+                <span
+                  className="font-extrabold tabular-nums text-[11px]"
+                  style={{ color: 'var(--wpf-badge-expiring-text)' }}
+                >
+                  {nonStandardCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* Folder Tree Cleanup (Always visible in Simple + Advanced) */}
+          {onOpenFolderTreeCleanup && (
+            <button
+              type="button"
+              onClick={onOpenFolderTreeCleanup}
+              className="wpf-btn-secondary wpf-native px-2.5 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              title="빈 폴더, 중첩 껍데기 하위 폴더, 임시 파일(.tmp)을 안전하게 정리하여 폴더 트리를 깨끗하게 유지합니다."
+            >
+              <FolderMinus className="w-3.5 h-3.5" style={{ color: 'var(--wpf-accent-green)' }} />
+              <span className="font-semibold">폴더 트리 정리</span>
+              {folderCleanupCount > 0 && (
+                <span
+                  className="font-extrabold tabular-nums text-[11px]"
+                  style={{ color: 'var(--wpf-accent-green)' }}
+                >
+                  {folderCleanupCount}
+                </span>
+              )}
             </button>
           )}
 

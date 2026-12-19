@@ -37,7 +37,8 @@ import {
   ArrowUpDown,
   Landmark,
   GraduationCap,
-  Building2
+  Building2,
+  FolderSync
 } from 'lucide-react';
 import { SidebarCategoryFilter, SidebarSourceFilter } from './Sidebar';
 
@@ -125,6 +126,8 @@ interface CertificateListProps {
   onOpenUsbToPc?: (driveLetter?: string) => void;
   onNotifyCopy?: (msg: string) => void;
   onOpenRenewalGuidance?: (certs: CertificateItem[]) => void;
+  onMoveToStandard?: (cert: CertificateItem) => void;
+  onDeleteMisplacedSingle?: (cert: CertificateItem) => void;
 }
 
 export const CertificateList: React.FC<CertificateListProps> = ({
@@ -153,6 +156,8 @@ export const CertificateList: React.FC<CertificateListProps> = ({
   onOpenUsbToPc,
   onNotifyCopy,
   onOpenRenewalGuidance,
+  onMoveToStandard,
+  onDeleteMisplacedSingle,
 }) => {
   const DEFAULT_COL_WIDTHS = useMemo(() => ({
     index: 46,
@@ -164,7 +169,7 @@ export const CertificateList: React.FC<CertificateListProps> = ({
     notAfter: 108,
     status: 102,
     privateKey: 74,
-    actions: 174,
+    actions: 248,
   }), []);
 
   const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
@@ -1050,6 +1055,41 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                       </div>
                     </div>
 
+                    {/* Misplaced Non-Standard Quick Actions */}
+                    {isNonStandard && (onMoveToStandard || onDeleteMisplacedSingle) && (
+                      <div
+                        className="pt-2 flex items-center gap-1.5"
+                        style={{ borderTop: '1px dashed var(--wpf-badge-expiring-border)' }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {onMoveToStandard && (
+                          <button
+                            type="button"
+                            onClick={() => onMoveToStandard(cert)}
+                            className="flex-1 px-2.5 py-1.5 rounded-[5px] text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-[#059669] hover:bg-[#047857] text-white"
+                            title="비표준 위치 인증서를 원래 표준 위치로 안전 복구합니다."
+                          >
+                            <FolderSync className="w-3.5 h-3.5 shrink-0" />
+                            <span>원위치 복구</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onDeleteMisplacedSingle
+                              ? onDeleteMisplacedSingle(cert)
+                              : onRequestDeleteSingle(cert)
+                          }
+                          className="wpf-btn-secondary wpf-native px-2.5 py-1.5 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                          style={{ color: 'var(--wpf-accent-rose)' }}
+                          title="잘못된 위치에 있는 비표준 인증서를 휴지통으로 안전 제거합니다."
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>비표준 제거</span>
+                        </button>
+                      </div>
+                    )}
+
                     {/* Card Footer Actions */}
                     <div
                       className="pt-2.5 flex items-center justify-between gap-2"
@@ -1558,6 +1598,18 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="inline-flex items-center justify-center gap-1.5">
+                          {isNonStandard && onMoveToStandard && (
+                            <button
+                              type="button"
+                              onClick={() => onMoveToStandard(cert)}
+                              className="px-2 py-1 rounded-[4px] bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              title="비표준 위치 인증서를 표준 위치로 복구/이동합니다."
+                            >
+                              <FolderSync className="w-3 h-3" />
+                              <span>복구</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => onQuickBackupSingle(cert)}
@@ -1580,10 +1632,18 @@ export const CertificateList: React.FC<CertificateListProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => onRequestDeleteSingle(cert)}
+                            onClick={() =>
+                              isNonStandard && onDeleteMisplacedSingle
+                                ? onDeleteMisplacedSingle(cert)
+                                : onRequestDeleteSingle(cert)
+                            }
                             className="wpf-btn-secondary wpf-native p-1 cursor-pointer"
                             style={{ color: 'var(--wpf-accent-rose)' }}
-                            title="휴지통으로 안전 삭제"
+                            title={
+                              isNonStandard
+                                ? '비표준 위치 인증서 제거 (휴지통 이동)'
+                                : '휴지통으로 안전 삭제'
+                            }
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

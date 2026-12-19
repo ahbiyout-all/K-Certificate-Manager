@@ -76,10 +76,23 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Search & Date Filter -->
+                <!-- Row 0: Type Filter Strip (All / Conflict Backups / Regular Deletes) -->
                 <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="항목 구분:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnFilterAllDeleted" Content="전체 (0)" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="11" Margin="0,0,6,0" Click="BtnFilterAllDeleted_Click"/>
+                        <Button x:Name="BtnFilterConflictBackups" Content="🛡️ 충돌 백업 (0)" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11" Margin="0,0,6,0" Click="BtnFilterConflictBackups_Click"
+                                ToolTip="충돌 덮어쓰기 전 안전 백업된 기존 인증서만 표시합니다"/>
+                        <Button x:Name="BtnFilterRegularDeleted" Content="일반 삭제 (0)" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11" Click="BtnFilterRegularDeleted_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="충돌 백업은 '휴지통 비우기' 시 자동 보존됩니다" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Row 1: Search & Date Filter -->
+                <Grid Grid.Row="1" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="210"/>
                         <ColumnDefinition Width="Auto"/>
@@ -124,8 +137,8 @@
                     <TextBlock x:Name="TxtDeletedFilterSummary" Grid.Column="4" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
                 </Grid>
 
-                <!-- Row 1: Selection & Restore Actions -->
-                <Grid Grid.Row="1">
+                <!-- Row 2: Selection & Restore Actions -->
+                <Grid Grid.Row="2">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="☑️ 전체 선택" Style="{StaticResource SecondaryButton}" Padding="10,5" Click="BtnSelectAll_Click" Margin="0,0,6,0"/>
                         <Button Content="선택 해제" Style="{StaticResource SecondaryButton}" Padding="10,5" Click="BtnDeselectAll_Click" Margin="0,0,12,0"/>
@@ -134,7 +147,7 @@
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="BtnRestoreSelected" Content="↩️ 선택 항목 복원" Style="{StaticResource SuccessButton}" Padding="12,5" Click="BtnRestoreSelected_Click" Margin="0,0,8,0" IsEnabled="False"/>
-                        <Button Content="↩️ 휴지통 전체 복원" Style="{StaticResource PrimaryButton}" Padding="12,5" Click="BtnRestoreAll_Click"/>
+                        <Button Content="↩️ 전체 복원" Style="{StaticResource PrimaryButton}" Padding="12,5" Click="BtnRestoreAll_Click"/>
                     </StackPanel>
                 </Grid>
             </Grid>
@@ -343,6 +356,28 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     
+                    <DataGridTemplateColumn Header="구분 / 사유" Width="150" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel VerticalAlignment="Center" ToolTip="{Binding DisplayReason}">
+                                    <TextBlock Text="{Binding KindBadgeText}" FontSize="11" FontWeight="Bold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsConflictBackup}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentAmberBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding DisplayReason}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
                     <DataGridTemplateColumn Header="원래 보관 경로" Width="*" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -366,6 +401,12 @@
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
+
+        <!-- Empty hint shown when no items match the selected filter (e.g. Conflict Backups) -->
+        <TextBlock x:Name="TxtDeletedEmptyHint" Grid.Row="3" Visibility="Collapsed"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" IsHitTestVisible="False"
+                   Text="표시할 항목이 없습니다."/>
 
         <!-- Restored Tab Detailed Card Layout -->
         <Border x:Name="PanelRestoredContent" Grid.Row="3" Background="Transparent" Visibility="Collapsed">

@@ -60,6 +60,12 @@ namespace KCertManager.Wpf.Models
         public string IssuerName { get; set; } = string.Empty;
         public CertCategory Category { get; set; }
         public DateTime NotAfter { get; set; }
+        public bool IsConflictBackup { get; set; }
+        public string SourceKind { get; set; } = "Trash";
+        public string KindBadgeText => IsConflictBackup ? "충돌 백업" : "일반 삭제";
+        public string DisplayReason => !string.IsNullOrWhiteSpace(DeleteReason)
+            ? DeleteReason
+            : (IsConflictBackup ? "충돌 덮어쓰기 전 기존 인증서 백업" : "일반 삭제");
 
         public bool IsSelected
         {

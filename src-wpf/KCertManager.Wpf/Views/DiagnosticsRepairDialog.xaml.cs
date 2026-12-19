@@ -784,38 +784,27 @@ namespace KCertManager.Wpf.Views
                     return;
                 }
 
-                // Explicit confirmation for missing private keys or destination conflicts
+                // Explicit confirmation for missing private keys
                 var missingKeyItems = targets.Where(t => t.HasMissingPrivateKeyRisk).ToList();
-                var conflictItems = targets.Where(t => t.HasConflictNotice).ToList();
-                if (missingKeyItems.Any() || conflictItems.Any())
+                if (missingKeyItems.Any())
                 {
-                    var warnings = new List<string>();
-                    if (missingKeyItems.Any())
-                    {
-                        warnings.Add($"• 개인키(.key) 미확정/누락 항목 {missingKeyItems.Count}건: 공개키 인증서만 표준 위치로 이동됩니다.");
-                    }
-                    if (conflictItems.Any())
-                    {
-                        warnings.Add($"• 대상 위치 파일 충돌 {conflictItems.Count}건: SHA-256이 다른 기존 파일은 백업 폴더(RepairConflictBackups)로 안전 보관 후 병합됩니다.");
-                    }
                     var confirmProceed = MessageBox.Show(
                         this,
-                        "선택한 항목에 사전 확인이 필요한 조건이 있습니다.\n\n" +
-                        string.Join("\n", warnings) +
-                        "\n\n그래도 안전 복구 트랜잭션을 진행하시겠습니까?",
-                        "복구 진행 확인",
+                        $"개인키(.key) 미확정/누락 항목이 {missingKeyItems.Count}건 포함되어 있습니다.\n\n" +
+                        "공개키 인증서 파일만 표준 위치로 이동됩니다. 계속 진행하시겠습니까?",
+                        "개인키 누락 항목 확인",
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Warning);
                     if (confirmProceed != MessageBoxResult.Yes)
                     {
                         string cancelTrace = $"risk-{Guid.NewGuid().ToString("N").Substring(0, 8)}";
-                        System.Diagnostics.Trace.WriteLine($"[KCert.UI.RiskCancelled][{cancelTrace}] 사용자 사전확인 취소 (개인키누락={missingKeyItems.Count}, 충돌={conflictItems.Count})");
+                        System.Diagnostics.Trace.WriteLine($"[KCert.UI.RiskCancelled][{cancelTrace}] 사용자 사전확인 취소 (개인키누락={missingKeyItems.Count})");
                         ActivityLogService.Instance.LogRepairAudit(
                             LogLevel.INFO,
-                            "사전 확인 단계에서 사용자 복구 취소",
+                            "개인키 누락 확인 단계에서 사용자 복구 취소",
                             string.Join(", ", targets.Select(t => t.CommonName).Take(3)),
                             cancelTrace,
-                            $"개인키누락={missingKeyItems.Count}건, 대상충돌={conflictItems.Count}건",
+                            $"개인키누락={missingKeyItems.Count}건",
                             targets.FirstOrDefault()?.SourcePath ?? string.Empty,
                             targets.FirstOrDefault()?.CanonicalPreviewPath ?? string.Empty,
                             "사용자 취소",
@@ -824,24 +813,113 @@ namespace KCertManager.Wpf.Views
                     }
                 }
 
+                // Count upfront how many targets have an existing canonical certificate so ApplyToRemaining label is clear
+                var conflictMap = new Dictionary<RepairCandidateVm, RepairConflictSummary>();
+                foreach (var t in targets)
+                {
+                    t.RecalculatePreview();
+                    var c = CertIntegrityDoctor.InspectDestinationConflicts(t.SourcePath, t.CanonicalPreviewPath, t.Cert?.DerFilePath);
+                    if (c.HasConflict || c.HasIdenticalFiles)
+                    {
+                        conflictMap[t] = c;
+                    }
+                }
+
                 bool trashOld = ChkTrashSourceAfterRepair.IsChecked == true;
                 int repairedCount = 0;
+                int keptExistingCount = 0;
+                int skippedByUserCount = 0;
                 int totalCopiedFiles = 0;
                 int totalSkippedIdentical = 0;
                 int totalConflictBackups = 0;
                 var backupDirs = new List<string>();
                 var failMessages = new List<string>();
                 var succeededRepairs = new List<(RepairCandidateVm Item, string RepairedPath)>();
+                var keepExistingTrashTargets = new List<RepairCandidateVm>();
                 var batchProcessedHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                ExistingCertConflictDecision? batchConflictDecision = null;
+                int remainingConflicts = conflictMap.Count;
 
-                // Pass 1: Copy all selected non-standard certificates to standard paths via 4-phase transaction
+                // Pass 1: Copy all selected non-standard certificates (or handle destination conflicts interactively)
                 foreach (var item in targets)
                 {
                     item.RecalculatePreview();
                     string normalizedPreview = (item.CanonicalPreviewPath ?? string.Empty).TrimEnd('\\', '/');
                     string currentDerHash = GetFingerprintKey(item.Cert);
 
-                    if (!string.IsNullOrEmpty(normalizedPreview) &&
+                    bool forceOverwriteIdentical = false;
+                    if (conflictMap.TryGetValue(item, out var conflict))
+                    {
+                        ExistingCertConflictDecision decision;
+                        if (batchConflictDecision.HasValue)
+                        {
+                            decision = batchConflictDecision.Value;
+                        }
+                        else
+                        {
+                            bool srcHasKmPair = item.Diagnosis.FoundFiles.Any(f =>
+                                f.StartsWith("kmCert", StringComparison.OrdinalIgnoreCase) ||
+                                f.StartsWith("kmPri", StringComparison.OrdinalIgnoreCase) ||
+                                f.Contains("_km.", StringComparison.OrdinalIgnoreCase) ||
+                                f.Contains("_env.", StringComparison.OrdinalIgnoreCase));
+                            string srcSha = ComputeDerSha256(item.Cert?.DerFilePath);
+                            bool isIdentical = !conflict.HasConflict && conflict.HasIdenticalFiles;
+
+                            var dlg = new ConflictResolutionDialog(
+                                item.CommonName,
+                                item.Cert?.AccurateIssuerName ?? string.Empty,
+                                item.Cert?.NotAfter,
+                                item.Cert?.HasPrivateKey ?? false,
+                                srcHasKmPair,
+                                item.SourcePath,
+                                srcSha,
+                                conflict.TargetSnapshot,
+                                isIdentical,
+                                remainingConflictCount: remainingConflicts)
+                            {
+                                Owner = this
+                            };
+
+                            bool? dlgRes = dlg.ShowDialog();
+                            decision = dlgRes == true ? dlg.Decision : ExistingCertConflictDecision.Cancel;
+                            if (dlgRes == true && dlg.ApplyToRemaining)
+                            {
+                                batchConflictDecision = decision;
+                            }
+                        }
+
+                        remainingConflicts = Math.Max(0, remainingConflicts - 1);
+
+                        if (decision == ExistingCertConflictDecision.Cancel)
+                        {
+                            skippedByUserCount++;
+                            continue;
+                        }
+
+                        if (decision == ExistingCertConflictDecision.KeepExistingAndTrashSource)
+                        {
+                            keptExistingCount++;
+                            if (item.Cert != null)
+                            {
+                                keepExistingTrashTargets.Add(item);
+                            }
+                            ActivityLogService.Instance.LogRepairAudit(
+                                LogLevel.INFO,
+                                "기존 표준 인증서 유지 선택 (비표준본 제거 예정)",
+                                item.CommonName,
+                                item.Diagnosis.TraceId,
+                                item.OidVerificationSummary,
+                                item.SourcePath,
+                                item.CanonicalPreviewPath,
+                                "표준 위치 기존 인증서 보존 후 비표준본 휴지통 이동");
+                            continue;
+                        }
+
+                        forceOverwriteIdentical = true;
+                    }
+
+                    if (!forceOverwriteIdentical &&
+                        !string.IsNullOrEmpty(normalizedPreview) &&
                         batchProcessedHashes.TryGetValue(normalizedPreview, out var seenHash) &&
                         string.Equals(seenHash, currentDerHash, StringComparison.OrdinalIgnoreCase))
                     {
@@ -855,7 +933,8 @@ namespace KCertManager.Wpf.Views
                     {
                         OverrideSystemType = item.GetOverrideSystemType(),
                         OverrideIsClass1 = item.GetOverrideIsClass1(),
-                        AllowMissingPrivateKey = true
+                        AllowMissingPrivateKey = true,
+                        ForceOverwriteIdentical = forceOverwriteIdentical
                     };
 
                     var res = CertIntegrityDoctor.RepairToStandardHierarchy(
@@ -906,7 +985,26 @@ namespace KCertManager.Wpf.Views
                     }
                 }
 
-                // Pass 2: Quarantine repaired original files/folders atomically without disturbing unrepaired sibling certs
+                // Pass 2A: Trash non-standard sources where user chose to keep existing canonical cert
+                if (keepExistingTrashTargets.Any())
+                {
+                    var keepTrashCerts = keepExistingTrashTargets
+                        .Where(k => k.Cert != null)
+                        .Select(k => k.Cert!)
+                        .Distinct()
+                        .ToList();
+
+                    if (keepTrashCerts.Count > 0)
+                    {
+                        var keepTrashRes = _backupService.MoveBatchToTrash(keepTrashCerts, "표준 위치 기존 인증서 유지 후 비표준본 제거");
+                        if (!keepTrashRes.IsSuccess)
+                        {
+                            failMessages.Add(keepTrashRes.Message);
+                        }
+                    }
+                }
+
+                // Pass 2B: Quarantine repaired original files/folders atomically without disturbing unrepaired sibling certs
                 if (trashOld && succeededRepairs.Any())
                 {
                     var queuedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -979,15 +1077,22 @@ namespace KCertManager.Wpf.Views
                     }
                 }
 
-                if (repairedCount > 0)
+                if (repairedCount > 0 || keptExistingCount > 0)
                 {
                     HasMadeChanges = true;
                     await _refreshCallback();
                     RebuildDiagnostics();
-                    string summaryDetail = $"복사 {totalCopiedFiles}개";
-                    if (totalSkippedIdentical > 0) summaryDetail += $" · 동일 생략 {totalSkippedIdentical}개";
-                    if (totalConflictBackups > 0) summaryDetail += $" · 충돌 백업 병합 {totalConflictBackups}개";
-                    ShowFeedback($"✅ 비표준 인증서 {repairedCount}건 복구 완료 ({summaryDetail}, SHA-256 검증 통과).");
+                    var summaryParts = new List<string>();
+                    if (repairedCount > 0) summaryParts.Add($"표준 복구 {repairedCount}건(복사 {totalCopiedFiles}개)");
+                    if (totalSkippedIdentical > 0) summaryParts.Add($"동일 생략 {totalSkippedIdentical}개");
+                    if (totalConflictBackups > 0) summaryParts.Add($"백업 덮어쓰기 {totalConflictBackups}개");
+                    if (keptExistingCount > 0) summaryParts.Add($"기존 유지·비표준 제거 {keptExistingCount}건");
+                    if (skippedByUserCount > 0) summaryParts.Add($"건너뜀 {skippedByUserCount}건");
+                    ShowFeedback($"✅ 비표준 인증서 처리 완료: {string.Join(" · ", summaryParts)}.");
+                }
+                else if (skippedByUserCount > 0)
+                {
+                    ShowFeedback($"ℹ️ 충돌 확인에서 {skippedByUserCount}건을 건너뛰어 변경된 항목이 없습니다.");
                 }
 
                 if (failMessages.Any())
@@ -1008,6 +1113,48 @@ namespace KCertManager.Wpf.Views
                     "복구 오류 안내",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
+            }
+        }
+
+        private static string ComputeDerSha256(string? derPath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(derPath) || !File.Exists(derPath)) return string.Empty;
+                using var sha = SHA256.Create();
+                using var stream = File.OpenRead(derPath);
+                var hash = sha.ComputeHash(stream);
+                return BitConverter.ToString(hash).Replace("-", "");
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private async void BtnOpenTreeCleanup_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var dlg = new FolderTreeCleanupDialog(refreshCallback: async () =>
+                {
+                    await _refreshCallback();
+                    RebuildDiagnostics();
+                })
+                {
+                    Owner = this
+                };
+                if (dlg.ShowDialog() == true || dlg.HasMadeChanges)
+                {
+                    HasMadeChanges = true;
+                    await _refreshCallback();
+                    RebuildDiagnostics();
+                    ShowFeedback("🧹 인증서 폴더 트리 구조 정리를 완료했습니다.");
+                }
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 정리 창 열기");
             }
         }
 

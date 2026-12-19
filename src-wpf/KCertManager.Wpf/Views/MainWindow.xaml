@@ -164,14 +164,32 @@
                             </StackPanel>
                         </Button>
 
+                        <Button x:Name="BtnMaintenanceMenu" Click="BtnMaintenanceMenu_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
+                                ToolTip="중복·폴더 점검, 잘못된 위치 복구·제거, 폴더 트리 정리, 만료 인증서 정리, 충돌 백업 복원">
+                            <Button.ContextMenu>
+                                <ContextMenu Placement="Bottom">
+                                    <MenuItem Header="🧹 중복·폴더·보안 종합 점검..." Click="OpenDiagnostics_Click"/>
+                                    <MenuItem Header="{Binding CustomPathCount, StringFormat='{}⇄ 잘못된 위치 복구·제거 ({0})'}" Click="OpenMisplacedRepair_Click"/>
+                                    <MenuItem Header="🗂️ 폴더 트리 정리 (빈 폴더·임시파일)..." Click="OpenFolderTreeCleanup_Click"/>
+                                    <MenuItem Header="{Binding ExpiredCount, StringFormat='{}⌛ 만료 인증서 정리 ({0})'}" Command="{Binding CleanExpiredCommand}"/>
+                                    <Separator/>
+                                    <MenuItem Header="🛡️ 충돌 백업 복원 (휴지통 필터)..." Click="OpenTrashConflictBackups_Click"/>
+                                    <MenuItem Header="{Binding TrashCount, StringFormat='{}🗑️ 휴지통 열기 ({0})'}" Click="OpenTrash_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🛠️" Margin="0,0,4,0"/>
+                                <TextBlock Text="점검·정리" FontWeight="SemiBold"/>
+                                <Border Background="{DynamicResource AccentAmberBrush}" CornerRadius="4" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding HasMaintenanceIssues, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding MaintenanceIssueCount}" FontSize="10" FontWeight="Bold" Foreground="#0F172A"/>
+                                </Border>
+                                <TextBlock Text=" ▾" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
                         <!-- Advanced Mode Only Quick Tools (reduces cognitive clutter in Simple Mode) -->
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsAdvancedUIMode, Converter={StaticResource BoolToVis}}">
-                            <Button Click="OpenDiagnostics_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" ToolTip="중복 인증서 정리 및 잘못된 폴더 자동 복구">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="🧹" Margin="0,0,4,0"/>
-                                    <TextBlock Text="중복·폴더 점검"/>
-                                </StackPanel>
-                            </Button>
 
                             <Button Click="OpenSearchLocations_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0">
                                 <StackPanel Orientation="Horizontal">
@@ -462,18 +480,11 @@
                             </StackPanel>
                         </Button>
 
-                        <Button Command="{Binding ToggleCertificateDetailSidebarCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
+                        <Button Command="{Binding ToggleCertificateDetailSidebarCommand}" Style="{StaticResource SecondaryButton}"
                                 ToolTip="선택한 인증서 상세 패널 열기/닫기">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="📑" Margin="0,0,4,0"/>
                                 <TextBlock Text="상세 사이드바"/>
-                            </StackPanel>
-                        </Button>
-
-                        <Button Command="{Binding CleanExpiredCommand}" Style="{StaticResource SecondaryButton}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🧹" Margin="0,0,4,0"/>
-                                <TextBlock Text="만료 인증서 정리"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -886,6 +897,12 @@
                             <DataGrid.ContextMenu>
                                 <ContextMenu Background="{DynamicResource BgCardBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderBrush}">
                                     <MenuItem Header="💾 이 인증서 복사..." Click="ContextMenuCopy_Click" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <MenuItem Header="⇄ 표준 위치로 안전 복구..." Click="ContextMenuRepairToStandard_Click"
+                                              Visibility="{Binding PlacementTarget.SelectedItem.IsCustomPath, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}"
+                                              FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}"/>
+                                    <MenuItem Header="🗑️ 비표준 위치 인증서 제거" Click="ContextMenuDeleteMisplaced_Click"
+                                              Visibility="{Binding PlacementTarget.SelectedItem.IsCustomPath, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}"
+                                              Foreground="{DynamicResource AccentRoseBrush}"/>
                                     <Separator Background="{DynamicResource BorderBrush}"/>
                                     <MenuItem Header="🔍 인증서 상세 정보" Click="ContextMenuDetail_Click" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     <MenuItem Header="📋 전체 경로 클립보드 복사" Click="ContextMenuCopyPath_Click" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -1101,12 +1118,18 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
 
-                                <!-- Quick Action Buttons: 복사 & 상세보기 -->
-                                <DataGridTemplateColumn Header="작업 / 복사" Width="160">
+                                <!-- Quick Action Buttons: 복사 & 복구/제거 & 상세보기 -->
+                                <DataGridTemplateColumn Header="작업 / 복사" Width="265">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <Button Content="💾 복사" Style="{StaticResource PrimaryButton}" Padding="7,2" Margin="0,0,5,0" Click="BtnRowCopy_Click" ToolTip="이 인증서를 USB나 다른 폴더로 복사"/>
+                                                <Button Content="💾 복사" Style="{StaticResource PrimaryButton}" Padding="7,2" Margin="0,0,4,0" Click="BtnRowCopy_Click" ToolTip="이 인증서를 USB나 다른 폴더로 복사"/>
+                                                <Button Content="⇄ 복구" Style="{StaticResource SuccessButton}" Padding="7,2" Margin="0,0,4,0"
+                                                        Visibility="{Binding IsCustomPath, Converter={StaticResource BoolToVis}}"
+                                                        Click="BtnRowRepairToStandard_Click" ToolTip="권장 표준 폴더 위치로 안전 복구 (기존 인증서 발견 시 확인 창 표시)"/>
+                                                <Button Content="🗑️ 제거" Style="{StaticResource SecondaryButton}" Foreground="{DynamicResource AccentRoseBrush}" Padding="7,2" Margin="0,0,4,0"
+                                                        Visibility="{Binding IsCustomPath, Converter={StaticResource BoolToVis}}"
+                                                        Click="BtnRowDeleteMisplaced_Click" ToolTip="비표준 위치 인증서를 휴지통으로 안전 제거"/>
                                                 <Button Content="🔍 상세" Style="{StaticResource SecondaryButton}" Padding="7,2" Click="BtnRowDetail_Click" ToolTip="상세 정보 보기"/>
                                             </StackPanel>
                                         </DataTemplate>

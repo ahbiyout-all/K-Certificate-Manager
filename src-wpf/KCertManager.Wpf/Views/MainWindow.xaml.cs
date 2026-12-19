@@ -575,6 +575,52 @@ namespace KCertManager.Wpf.Views
             }
         }
 
+        private void OpenMisplacedRepair_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            try
+            {
+                var dialog = new DiagnosticsRepairDialog(
+                    ViewModel.AllCertificates,
+                    ViewModel.BackupService,
+                    () => ViewModel.RefreshAllCertificatesCompleteAsync(),
+                    initialTabIndex: 1)
+                {
+                    Owner = this
+                };
+                if (dialog.ShowDialog() == true || dialog.HasMadeChanges)
+                {
+                    ViewModel.RefreshTrash();
+                }
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "잘못된 위치 인증서 복구·제거 창 열기");
+            }
+        }
+
+        private void OpenFolderTreeCleanup_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            try
+            {
+                var dialog = new FolderTreeCleanupDialog(
+                    ViewModel.CustomSearchPaths,
+                    () => ViewModel.RefreshAllCertificatesCompleteAsync())
+                {
+                    Owner = this
+                };
+                if (dialog.ShowDialog() == true || dialog.HasMadeChanges)
+                {
+                    ViewModel.RefreshTrash();
+                }
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 구조 정리 창 열기");
+            }
+        }
+
         private void OpenSearchLocations_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new SearchLocationsDialog(ViewModel?.CustomSearchPaths)
@@ -598,11 +644,32 @@ namespace KCertManager.Wpf.Views
             dialog.ShowDialog();
         }
 
+        private void BtnMaintenanceMenu_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.ContextMenu != null)
+            {
+                btn.ContextMenu.DataContext = DataContext;
+                btn.ContextMenu.PlacementTarget = btn;
+                btn.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                btn.ContextMenu.IsOpen = true;
+            }
+        }
+
         private void OpenTrash_Click(object sender, RoutedEventArgs e)
+        {
+            OpenTrashDialogCore(openConflictBackupsOnly: false);
+        }
+
+        private void OpenTrashConflictBackups_Click(object sender, RoutedEventArgs e)
+        {
+            OpenTrashDialogCore(openConflictBackupsOnly: true);
+        }
+
+        private void OpenTrashDialogCore(bool openConflictBackupsOnly)
         {
             try
             {
-                var dialog = new TrashDialog
+                var dialog = new TrashDialog(openConflictBackupsOnly)
                 {
                     Owner = this
                 };
@@ -895,6 +962,22 @@ namespace KCertManager.Wpf.Views
             }
         }
 
+        private async void BtnRowRepairToStandard_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel != null && sender is Button btn && btn.DataContext is CertificateItem item)
+            {
+                await ViewModel.MoveCertToStandardAsync(item);
+            }
+        }
+
+        private void BtnRowDeleteMisplaced_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel != null && sender is Button btn && btn.DataContext is CertificateItem item)
+            {
+                ViewModel.DeleteCertificateWithConfirm(item);
+            }
+        }
+
         private void ContextMenuCopy_Click(object sender, RoutedEventArgs e)
         {
             if (CertDataGrid.SelectedItem is CertificateItem item)
@@ -908,6 +991,22 @@ namespace KCertManager.Wpf.Views
             else
             {
                 BackupSelected_Click(sender, e);
+            }
+        }
+
+        private async void ContextMenuRepairToStandard_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+            {
+                await ViewModel.MoveCertToStandardAsync(item);
+            }
+        }
+
+        private void ContextMenuDeleteMisplaced_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+            {
+                ViewModel.DeleteCertificateWithConfirm(item);
             }
         }
 

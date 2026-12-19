@@ -51,17 +51,29 @@ import { GuidedWorkflowOverlay } from './components/GuidedWorkflowOverlay';
 import { SettingsModal } from './components/SettingsModal';
 import { OperationCompleteModal, OperationCompleteData } from './components/OperationCompleteModal';
 import { DiagnosticsRepairModal } from './components/DiagnosticsRepairModal';
+import { CertConflictResolutionModal } from './components/CertConflictResolutionModal';
+import { FolderTreeCleanupModal } from './components/FolderTreeCleanupModal';
 import {
   analyzeDuplicateCertificates,
   analyzePathRepairs,
   analyzeCryptoSecurity,
   buildCanonicalCertPath,
+  buildInteractiveConflictItems,
+  ExistingCertConflictDecision,
   extractDriveLetterFromPathOrLabel,
   inspectWebDestinationConflict,
+  InteractiveConflictItem,
   isIdenticalCertPair,
   PathRepairCandidate,
   prepareSafeUsbEject,
 } from './utils/certDiagnostics';
+import {
+  executeVirtualFolderCleanup,
+  FolderTreeCleanupResult,
+  FolderTreeScanResult,
+  scanVirtualFolderTree,
+  VirtualFolderCleanupState,
+} from './utils/folderTreeCleanup';
 import { checkForAppUpdates, getEffectiveCurrentVersion, UpdateInfo } from './utils/updateChecker';
 import { playSuccessChime } from './utils/audioFeedback';
 import { 
@@ -96,7 +108,9 @@ import {
   Trash2,
   PanelRight,
   FolderSearch,
-  History
+  History,
+  FolderSync,
+  FolderMinus
 } from 'lucide-react';
 import { APP_VERSION, DEVELOPER_INFO } from './version';
 
@@ -324,10 +338,43 @@ export default function App() {
   const [selectedCertForDetail, setSelectedCertForDetail] = useState<CertificateItem | null>(null);
   const [isDiagnosticsModalOpen, setIsDiagnosticsModalOpen] = useState(false);
   const [diagnosticsInitialTab, setDiagnosticsInitialTab] = useState<'duplicates' | 'repairs' | 'crypto'>('duplicates');
+  const [isFolderTreeCleanupOpen, setIsFolderTreeCleanupOpen] = useState(false);
+  const [pendingConflictPrompt, setPendingConflictPrompt] = useState<{
+    candidates: PathRepairCandidate[];
+    trashSourceAfterCopy: boolean;
+    conflictItems: InteractiveConflictItem[];
+    currentIndex: number;
+    decisions: Record<string, ExistingCertConflictDecision>;
+  } | null>(null);
+  const [virtualCleanupState, setVirtualCleanupState] = useState<VirtualFolderCleanupState>(() => {
+    try {
+      const saved = localStorage.getItem('kcert_virtual_tree_cleanup_state_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.vacatedDirs) && Array.isArray(parsed.virtualTempFiles)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // fallback
+    }
+    return {
+      vacatedDirs: [],
+      virtualTempFiles: [],
+    };
+  });
   const [ejectedDriveIds, setEjectedDriveIds] = useState<string[]>([]);
   const [lastScanTime, setLastScanTime] = useState('오늘 14:02');
   const [recentlyCopiedIds, setRecentlyCopiedIds] = useState<string[]>([]);
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('kcert_virtual_tree_cleanup_state_v1', JSON.stringify(virtualCleanupState));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [virtualCleanupState]);
 
   const pathsPanelRef = useRef<HTMLDivElement>(null);
   const historyPanelRef = useRef<HTMLDivElement>(null);
@@ -378,6 +425,16 @@ export default function App() {
   const nonStandardCount = useMemo(() => {
     return certificates.filter(c => Boolean(c.isCustomPath) || isNonStandardForCertificate(c)).length;
   }, [certificates]);
+
+  const customSearchPathStrings = useMemo(
+    () => searchPaths.filter(p => p.type === 'custom').map(p => p.path),
+    [searchPaths]
+  );
+
+  const folderCleanupScan = useMemo(
+    () => scanVirtualFolderTree(certificates, customSearchPathStrings, virtualCleanupState),
+    [certificates, customSearchPathStrings, virtualCleanupState]
+  );
 
   // Apply theme to document element
   useEffect(() => {
@@ -968,6 +1025,17 @@ export default function App() {
     setSelectedIds(prev => prev.filter(id => !deletedCertIds.has(id)));
     setLastUndoSnapshot({ trashItems: newTrashItems, certs: deletedCerts });
 
+    const vacatedFromDelete = deletedCerts
+      .filter(c => Boolean(c.isCustomPath) || isNonStandardForCertificate(c))
+      .map(c => c.sourceLocation)
+      .filter(Boolean);
+    if (vacatedFromDelete.length > 0) {
+      setVirtualCleanupState(prev => ({
+        ...prev,
+        vacatedDirs: Array.from(new Set([...prev.vacatedDirs, ...vacatedFromDelete])),
+      }));
+    }
+
     // Provide immediate Undo action in the Toast!
     showToast(
       `${reason} (${count}건이 휴지통으로 이동되었습니다.)`,
@@ -1003,40 +1071,55 @@ export default function App() {
     );
   };
 
-  const handleRepairFolders = (
+  const executeRepairFolders = (
     candidates: PathRepairCandidate[],
-    trashSourceAfterCopy: boolean
+    trashSourceAfterCopy: boolean,
+    conflictDecisions?: Record<string, ExistingCertConflictDecision>
   ) => {
     if (!candidates || candidates.length === 0) return;
 
     const normalizeLoc = (p?: string) =>
       (p || '').replace(/\//g, '\\').replace(/\\+$/, '').trim().toUpperCase();
 
+    const activeCandidates = candidates.filter(
+      (cand) => conflictDecisions?.[cand.cert.id] !== 'cancel'
+    );
+    if (activeCandidates.length === 0) {
+      showToast('표준 위치 복구·이동 작업이 취소되었습니다.', undefined, undefined, { type: 'info' });
+      return;
+    }
+
     const repairedItems: CertificateItem[] = [];
     const oldIdsToTrash: string[] = [];
     const trashedSourceCerts: CertificateItem[] = [];
+    const keepExistingRemovedSourceCerts: CertificateItem[] = [];
     const displacedTargetIds = new Set<string>();
     const displacedBackupCerts: CertificateItem[] = [];
     const processedBatchCerts = new Map<string, CertificateItem>();
     const replacedTargetUppers = new Set<string>();
     const skippedSurvivorBySourceId = new Map<string, CertificateItem>();
+    const vacatedSourceDirs: string[] = [];
     let identicalSkippedCount = 0;
+    let keepExistingRemovedCount = 0;
     let conflictBackupCount = 0;
+    let forcedOverwriteCount = 0;
 
-    for (const cand of candidates) {
+    for (const cand of activeCandidates) {
       const targetUpper = normalizeLoc(cand.canonicalPath);
+      const userDecision = conflictDecisions?.[cand.cert.id];
       const prevBatchItem = processedBatchCerts.get(targetUpper);
+
       if (prevBatchItem) {
         if (isIdenticalCertPair(cand.cert, prevBatchItem)) {
           identicalSkippedCount++;
           skippedSurvivorBySourceId.set(cand.cert.id, prevBatchItem);
-          if (trashSourceAfterCopy) {
+          if (trashSourceAfterCopy || userDecision === 'keep_existing_remove_source') {
             oldIdsToTrash.push(cand.cert.id);
             trashedSourceCerts.push(cand.cert);
+            if (cand.sourcePath) vacatedSourceDirs.push(cand.sourcePath);
           }
           continue;
         }
-        // Different cert in same batch targeting same path -> move prior staged item to conflict backup
         const prevIdx = repairedItems.findIndex(r => r.id === prevBatchItem.id);
         if (prevIdx >= 0) {
           const [displacedBatchItem] = repairedItems.splice(prevIdx, 1);
@@ -1049,21 +1132,39 @@ export default function App() {
         c => c.id !== cand.cert.id && normalizeLoc(c.sourceLocation) === targetUpper
       );
 
-      if (!prevBatchItem && existingAtTarget && isIdenticalCertPair(cand.cert, existingAtTarget)) {
-        // Identical cert already at standard target -> skip redundant copy without overwriting or deleting survivor
-        identicalSkippedCount++;
-        processedBatchCerts.set(targetUpper, existingAtTarget);
+      // User explicitly chose to keep the canonical copy and remove the misplaced non-standard source
+      if (!prevBatchItem && existingAtTarget && userDecision === 'keep_existing_remove_source') {
+        keepExistingRemovedCount++;
         skippedSurvivorBySourceId.set(cand.cert.id, existingAtTarget);
+        oldIdsToTrash.push(cand.cert.id);
+        keepExistingRemovedSourceCerts.push(cand.cert);
+        if (cand.sourcePath) vacatedSourceDirs.push(cand.sourcePath);
+        continue;
+      }
+
+      const isIdenticalTarget = Boolean(
+        !prevBatchItem && existingAtTarget && isIdenticalCertPair(cand.cert, existingAtTarget)
+      );
+
+      if (isIdenticalTarget && userDecision !== 'backup_existing_overwrite') {
+        // Default non-interactive fallback when identical cert exists at standard path
+        identicalSkippedCount++;
+        processedBatchCerts.set(targetUpper, existingAtTarget!);
+        skippedSurvivorBySourceId.set(cand.cert.id, existingAtTarget!);
         if (trashSourceAfterCopy) {
           oldIdsToTrash.push(cand.cert.id);
           trashedSourceCerts.push(cand.cert);
+          if (cand.sourcePath) vacatedSourceDirs.push(cand.sourcePath);
         }
         continue;
       }
 
       if (existingAtTarget && !displacedTargetIds.has(existingAtTarget.id)) {
-        // Different cert occupies the canonical target -> safely quarantine displaced target as conflict backup
+        // Either differing cert OR identical cert explicitly confirmed for backup + overwrite
         conflictBackupCount++;
+        if (isIdenticalTarget && userDecision === 'backup_existing_overwrite') {
+          forcedOverwriteCount++;
+        }
         displacedTargetIds.add(existingAtTarget.id);
         displacedBackupCerts.push(existingAtTarget);
       }
@@ -1134,6 +1235,7 @@ export default function App() {
       if (trashSourceAfterCopy) {
         oldIdsToTrash.push(cand.cert.id);
         trashedSourceCerts.push(cand.cert);
+        if (cand.sourcePath) vacatedSourceDirs.push(cand.sourcePath);
       }
     }
 
@@ -1150,8 +1252,16 @@ export default function App() {
       newTrashEntries.push({
         id: `trash-conflict-${Date.now()}-${displaced.id}`,
         deletedAt: nowStr,
-        deleteReason: '표준 위치 자동 수정 충돌 백업(안전 병합)',
+        deleteReason: '표준 위치 자동 수정 충돌 백업(기존 인증서 보관 후 덮어쓰기)',
         cert: displaced,
+      });
+    }
+    for (const removedSrc of keepExistingRemovedSourceCerts) {
+      newTrashEntries.push({
+        id: `trash-keep-existing-${Date.now()}-${removedSrc.id}`,
+        deletedAt: nowStr,
+        deleteReason: '표준 위치 기존 인증서 유지 후 비표준본 안전 제거',
+        cert: removedSrc,
       });
     }
     if (trashSourceAfterCopy && trashedSourceCerts.length > 0) {
@@ -1173,27 +1283,34 @@ export default function App() {
       ]);
     }
 
-    const oldSet = new Set(oldIdsToTrash);
+    if (vacatedSourceDirs.length > 0) {
+      setVirtualCleanupState(prev => ({
+        ...prev,
+        vacatedDirs: Array.from(new Set([...prev.vacatedDirs, ...vacatedSourceDirs])),
+      }));
+    }
+
+    const shouldRemoveTrashedIds = new Set(oldIdsToTrash);
     updateCertificates(prev => {
       const remaining = prev.filter(
         c =>
-          (!trashSourceAfterCopy || !oldSet.has(c.id)) &&
+          !shouldRemoveTrashedIds.has(c.id) &&
           !displacedTargetIds.has(c.id) &&
           !replacedTargetUppers.has(normalizeLoc(c.sourceLocation))
       );
       return [...repairedItems, ...remaining];
     });
 
-    if (trashSourceAfterCopy && oldSet.size > 0) {
-      setSelectedIds(prev => prev.filter(id => !oldSet.has(id)));
-      if (inspectedCert && oldSet.has(inspectedCert.id)) {
+    if (shouldRemoveTrashedIds.size > 0) {
+      setSelectedIds(prev => prev.filter(id => !shouldRemoveTrashedIds.has(id)));
+      if (inspectedCert && shouldRemoveTrashedIds.has(inspectedCert.id)) {
         const matchedRepaired =
           repairedItems.find(
             r => r.name === inspectedCert.name && r.serialNumber === inspectedCert.serialNumber
           ) || skippedSurvivorBySourceId.get(inspectedCert.id);
         setInspectedCert(matchedRepaired || null);
       }
-      if (selectedCertForDetail && oldSet.has(selectedCertForDetail.id)) {
+      if (selectedCertForDetail && shouldRemoveTrashedIds.has(selectedCertForDetail.id)) {
         const matchedRepaired =
           repairedItems.find(
             r => r.name === selectedCertForDetail.name && r.serialNumber === selectedCertForDetail.serialNumber
@@ -1202,20 +1319,29 @@ export default function App() {
       }
       setLastUndoSnapshot({
         trashItems: newTrashEntries,
-        certs: [...trashedSourceCerts, ...displacedBackupCerts],
+        certs: [...trashedSourceCerts, ...keepExistingRemovedSourceCerts, ...displacedBackupCerts],
       });
     }
 
     const detailExtras: string[] = [];
+    if (keepExistingRemovedCount > 0) detailExtras.push(`기존 유지·비표준본 제거 ${keepExistingRemovedCount}건`);
     if (identicalSkippedCount > 0) detailExtras.push(`동일 생략 ${identicalSkippedCount}건`);
-    if (conflictBackupCount > 0) detailExtras.push(`충돌 백업 병합 ${conflictBackupCount}건`);
-    if (trashSourceAfterCopy) detailExtras.push('원본 휴지통 격리');
+    if (forcedOverwriteCount > 0) detailExtras.push(`기존 백업 후 덮어쓰기 ${forcedOverwriteCount}건`);
+    else if (conflictBackupCount > 0) detailExtras.push(`충돌 백업 병합 ${conflictBackupCount}건`);
+    if (trashSourceAfterCopy && repairedItems.length > 0) detailExtras.push('원본 휴지통 격리');
     const summaryParen = detailExtras.length > 0 ? ` (${detailExtras.join(' · ')})` : '';
 
-    const actionDesc = `비표준 폴더 ${candidates.length}건 정위치 복구 완료${summaryParen}`;
+    const actionDesc = `비표준 폴더 ${activeCandidates.length}건 정리·복구 완료${summaryParen}`;
     const batchTraceId = createRepairTraceId('rep');
 
-    const repairEvidence: PathRepairAuditEvidenceItem[] = candidates.map((cand) => {
+    const repairEvidence: PathRepairAuditEvidenceItem[] = activeCandidates.map((cand) => {
+      const userDecision = conflictDecisions?.[cand.cert.id];
+      const decisionLabel =
+        userDecision === 'keep_existing_remove_source'
+          ? '기존유지_비표준본제거'
+          : userDecision === 'backup_existing_overwrite'
+            ? '기존백업_덮어쓰기'
+            : cand.conflict.status;
       recordOidVerificationLog({
         traceId: batchTraceId,
         actionType: 'REPAIR_SUCCESS',
@@ -1233,7 +1359,7 @@ export default function App() {
         ambiguityReasons: cand.ambiguityReasons,
         appliedSystemOverride: cand.appliedSystemOverride,
         appliedTierOverride: cand.appliedTierOverride,
-        summary: cand.oidVerificationLog,
+        summary: `${cand.oidVerificationLog} | 충돌처리=${decisionLabel}`,
       });
 
       return {
@@ -1247,13 +1373,13 @@ export default function App() {
         oidDetectionStage: cand.cert.oidDetectionStage || 'VERIFIED',
         matchedPolicyOid: cand.cert.matchedPolicyOid,
         detectedOids: cand.cert.detectedOids,
-        oidVerificationLog: cand.oidVerificationLog,
+        oidVerificationLog: `${cand.oidVerificationLog} | 충돌처리=${decisionLabel}`,
         sourcePath: cand.sourcePath,
         canonicalPath: cand.canonicalPath,
         conflictStatus: cand.conflict.status,
         plannedFiles: cand.plannedFiles,
         sha256: cand.cert.files?.sha256,
-        quarantinedSource: trashSourceAfterCopy,
+        quarantinedSource: trashSourceAfterCopy || userDecision === 'keep_existing_remove_source',
         appliedSystemOverride: cand.appliedSystemOverride,
         appliedTierOverride: cand.appliedTierOverride,
       };
@@ -1261,7 +1387,7 @@ export default function App() {
 
     if (typeof console !== 'undefined') {
       console.info(
-        `[KCert.Repair][${batchTraceId}] ${actionDesc} | 원본격리=${trashSourceAfterCopy} | 동일생략=${identicalSkippedCount} | 충돌백업=${conflictBackupCount}`
+        `[KCert.Repair][${batchTraceId}] ${actionDesc} | 원본격리=${trashSourceAfterCopy} | 기존유지=${keepExistingRemovedCount} | 백업덮어쓰기=${forcedOverwriteCount}`
       );
     }
 
@@ -1269,12 +1395,25 @@ export default function App() {
       category: 'RESTORE',
       level: 'SUCCESS',
       action: actionDesc,
-      details: `[Trace=${batchTraceId}] ` + candidates
-        .map(c => `${c.cert.name}: ${c.sourcePath} ➔ ${c.canonicalPath}${c.conflict.status === 'CONFLICT_BACKUP_MERGE' ? ' [충돌 백업 병합]' : c.conflict.status === 'IDENTICAL_SKIP' ? ' [동일 생략]' : ''} (${c.oidVerificationLog})`)
+      details: `[Trace=${batchTraceId}] ` + activeCandidates
+        .map(c => {
+          const d = conflictDecisions?.[c.cert.id];
+          const tag =
+            d === 'keep_existing_remove_source'
+              ? ' [기존 유지·비표준본 제거]'
+              : d === 'backup_existing_overwrite'
+                ? ' [기존 백업 후 덮어쓰기]'
+                : c.conflict.status === 'CONFLICT_BACKUP_MERGE'
+                  ? ' [충돌 백업 병합]'
+                  : c.conflict.status === 'IDENTICAL_SKIP'
+                    ? ' [동일 생략]'
+                    : '';
+          return `${c.cert.name}: ${c.sourcePath} ➔ ${c.canonicalPath}${tag} (${c.oidVerificationLog})`;
+        })
         .join(' | '),
-      source: candidates[0]?.sourcePath || '비표준 폴더',
-      target: candidates[0]?.canonicalPath || '표준 경로',
-      count: candidates.length,
+      source: activeCandidates[0]?.sourcePath || '비표준 폴더',
+      target: activeCandidates[0]?.canonicalPath || '표준 경로',
+      count: activeCandidates.length,
       repairEvidence,
     });
     setActivityLogs(prev => [newLog, ...prev]);
@@ -1282,8 +1421,67 @@ export default function App() {
     playSuccessChime();
     triggerCopiedHighlight(repairedItems.map(r => r.id));
     showToast(
-      `✅ 비표준 인증서 ${candidates.length}건 정위치 복구 완료${summaryParen} · SHA-256 검증 성공`
+      `✅ 비표준 인증서 ${activeCandidates.length}건 처리 완료${summaryParen} · SHA-256 검증 완료`
     );
+  };
+
+  const handleStartRepairWithConflictPrompt = (
+    candidates: PathRepairCandidate[],
+    trashSourceAfterCopy: boolean
+  ) => {
+    if (!candidates || candidates.length === 0) return;
+    const conflictItems = buildInteractiveConflictItems(candidates, certificatesRef.current);
+    if (conflictItems.length === 0) {
+      executeRepairFolders(candidates, trashSourceAfterCopy);
+      return;
+    }
+
+    setPendingConflictPrompt({
+      candidates,
+      trashSourceAfterCopy,
+      conflictItems,
+      currentIndex: 0,
+      decisions: {},
+    });
+  };
+
+  const handleResolveInteractiveConflict = (
+    decision: ExistingCertConflictDecision,
+    applyToRemaining: boolean
+  ) => {
+    if (!pendingConflictPrompt) return;
+    const { candidates, trashSourceAfterCopy, conflictItems, currentIndex, decisions } = pendingConflictPrompt;
+    const currentConflict = conflictItems[currentIndex];
+    if (!currentConflict) {
+      setPendingConflictPrompt(null);
+      return;
+    }
+
+    const updatedDecisions: Record<string, ExistingCertConflictDecision> = {
+      ...decisions,
+      [currentConflict.candidate.cert.id]: decision,
+    };
+
+    if (applyToRemaining) {
+      for (let idx = currentIndex + 1; idx < conflictItems.length; idx++) {
+        updatedDecisions[conflictItems[idx].candidate.cert.id] = decision;
+      }
+      setPendingConflictPrompt(null);
+      executeRepairFolders(candidates, trashSourceAfterCopy, updatedDecisions);
+      return;
+    }
+
+    if (currentIndex + 1 < conflictItems.length) {
+      setPendingConflictPrompt({
+        ...pendingConflictPrompt,
+        currentIndex: currentIndex + 1,
+        decisions: updatedDecisions,
+      });
+      return;
+    }
+
+    setPendingConflictPrompt(null);
+    executeRepairFolders(candidates, trashSourceAfterCopy, updatedDecisions);
   };
 
   const handleMoveSingleCertToStandard = (cert: CertificateItem) => {
@@ -1346,13 +1544,13 @@ export default function App() {
       setDiagnosticsInitialTab('repairs');
       setIsDiagnosticsModalOpen(true);
       showToast(
-        '⚠️ 인증서 체계 또는 class1/class2 등급 확인이 필요해 [잘못된 폴더 자동 복구] 창을 열었습니다.'
+        '⚠️ 인증서 체계 또는 class1/class2 등급 확인이 필요해 [잘못된 위치 복구·제거] 창을 열었습니다.'
       );
       return;
     }
 
     if (matched) {
-      handleRepairFolders([matched], true);
+      handleStartRepairWithConflictPrompt([matched], true);
       return;
     }
 
@@ -1365,7 +1563,7 @@ export default function App() {
     const conflict = inspectWebDestinationConflict(cert, canonicalPath, certificates);
     const oidVerificationLog =
       `${cert.oidVerificationLog || `[${cert.oidDetectionStage || 'TEXT_FALLBACK'}] 체계=${cert.category}`} | 대상=${canonicalPath}`;
-    handleRepairFolders(
+    handleStartRepairWithConflictPrompt(
       [
         {
           cert,
@@ -1399,6 +1597,46 @@ export default function App() {
       certsToDelete.map(c => c.id),
       '위치 오류·비표준 폴더 인증서 삭제 정리'
     );
+  };
+
+  const handleExecuteVirtualTreeCleanup = (
+    scanResult: FolderTreeScanResult,
+    selectedIdsSet: Set<string>
+  ): FolderTreeCleanupResult => {
+    const { result, nextState, deletedCustomPaths } = executeVirtualFolderCleanup(
+      scanResult,
+      selectedIdsSet,
+      virtualCleanupState
+    );
+    setVirtualCleanupState(nextState);
+
+    if (deletedCustomPaths.length > 0) {
+      const deletedSet = new Set(deletedCustomPaths.map(p => p.toUpperCase()));
+      setSearchPaths(prev =>
+        prev.filter(
+          sp =>
+            sp.type !== 'custom' ||
+            !deletedSet.has(sp.path.replace(/\//g, '\\').replace(/\\+$/, '').trim().toUpperCase())
+        )
+      );
+    }
+
+    const cleanupLog = logActivity({
+      category: 'SYSTEM',
+      level: 'SUCCESS',
+      action: '인증서 폴더 트리 안전 정리 완료',
+      details: `[Trace=${result.traceId}] ${result.summary}`,
+      source: scanResult.scannedRoots[0] || '인증서 저장소',
+      target: '빈 폴더·중첩 껍데기·임시파일 제거',
+      count:
+        result.deletedEmptyFolderCount +
+        result.deletedNestedShellCount +
+        result.deletedTempFileCount,
+    });
+    setActivityLogs(prev => [cleanupLog, ...prev]);
+    playSuccessChime();
+    showToast(`🧹 ${result.summary}`);
+    return result;
   };
 
   const handleEjectUsb = (driveTarget: string) => {
@@ -2346,6 +2584,13 @@ export default function App() {
           setIsDiagnosticsModalOpen(true);
         }}
         diagnosticsIssueCount={diagnosticsIssueCount}
+        onOpenMisplacedRepair={() => {
+          setDiagnosticsInitialTab('repairs');
+          setIsDiagnosticsModalOpen(true);
+        }}
+        nonStandardCount={nonStandardCount}
+        onOpenFolderTreeCleanup={() => setIsFolderTreeCleanupOpen(true)}
+        folderCleanupCount={folderCleanupScan.items.length}
       />
 
       {/* ROW 1: 2-Column Main Body (Left 260px Sidebar + Main Workspace) */}
@@ -2484,6 +2729,39 @@ export default function App() {
               >
                 <PanelRight className="w-3.5 h-3.5" />
                 <span>상세 사이드바</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDiagnosticsInitialTab('repairs');
+                  setIsDiagnosticsModalOpen(true);
+                }}
+                className="wpf-btn-secondary wpf-native px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="잘못된 위치(비표준 폴더) 인증서를 원래 위치로 복구하거나 제거합니다."
+              >
+                <FolderSync
+                  className="w-3.5 h-3.5"
+                  style={{
+                    color:
+                      nonStandardCount > 0
+                        ? 'var(--wpf-badge-expiring-text)'
+                        : 'var(--wpf-accent-text)',
+                  }}
+                />
+                <span>잘못된 위치 복구·제거{nonStandardCount > 0 ? ` (${nonStandardCount})` : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsFolderTreeCleanupOpen(true)}
+                className="wpf-btn-secondary wpf-native px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="빈 폴더·중첩 껍데기 폴더·임시 파일을 정리해 인증서 폴더 트리를 깨끗하게 유지합니다."
+              >
+                <FolderMinus className="w-3.5 h-3.5" style={{ color: 'var(--wpf-accent-green)' }} />
+                <span>
+                  폴더 트리 정리{folderCleanupScan.items.length > 0 ? ` (${folderCleanupScan.items.length})` : ''}
+                </span>
               </button>
 
               <button
@@ -2632,6 +2910,8 @@ export default function App() {
                 }}
                 onNotifyCopy={(msg) => showToast(msg)}
                 onOpenRenewalGuidance={(affected) => handleOpenRenewalGuidance(affected)}
+                onMoveToStandard={handleMoveSingleCertToStandard}
+                onDeleteMisplacedSingle={(cert) => handleDeleteMisplacedCerts([cert])}
               />
             </div>
 
@@ -2997,11 +3277,50 @@ export default function App() {
         certificates={certificates}
         initialTab={diagnosticsInitialTab}
         onMoveDuplicatesToTrash={handleMoveDuplicatesToTrash}
-        onRepairFolders={handleRepairFolders}
+        onRepairFolders={handleStartRepairWithConflictPrompt}
         onDeleteMisplacedCerts={handleDeleteMisplacedCerts}
         onRecordAuditLog={(entry) => {
           const recorded = logActivity(entry);
           setActivityLogs(prev => [recorded, ...prev]);
+        }}
+      />
+
+      {/* 기존/동일 인증서 충돌 시 사용자 선택 확인 모달 */}
+      <CertConflictResolutionModal
+        isOpen={Boolean(pendingConflictPrompt)}
+        conflictItems={pendingConflictPrompt?.conflictItems || []}
+        currentIndex={pendingConflictPrompt?.currentIndex || 0}
+        onDecide={handleResolveInteractiveConflict}
+        onCancel={() => {
+          setPendingConflictPrompt(null);
+          showToast('표준 위치 이동 작업이 취소되었습니다.', undefined, undefined, { type: 'info' });
+        }}
+      />
+
+      {/* 인증서 폴더 트리 안전 정리 모달 (빈 폴더·중첩 껍데기·임시파일) */}
+      <FolderTreeCleanupModal
+        isOpen={isFolderTreeCleanupOpen}
+        onClose={() => setIsFolderTreeCleanupOpen(false)}
+        certificates={certificates}
+        searchPaths={searchPaths}
+        virtualCleanupState={virtualCleanupState}
+        onExecuteVirtualCleanup={handleExecuteVirtualTreeCleanup}
+        onRealFsCleanupDone={(res) => {
+          const cleanupLog = logActivity({
+            category: 'SYSTEM',
+            level: 'SUCCESS',
+            action: '로컬/USB 실제 폴더 트리 안전 정리 완료',
+            details: `[Trace=${res.traceId}] ${res.summary}`,
+            source: res.deletedPaths[0] || '선택 디렉터리',
+            target: '빈 폴더·중첩 껍데기·임시파일 제거',
+            count:
+              res.deletedEmptyFolderCount +
+              res.deletedNestedShellCount +
+              res.deletedTempFileCount,
+          });
+          setActivityLogs(prev => [cleanupLog, ...prev]);
+          playSuccessChime();
+          showToast(`🧹 ${res.summary}`);
         }}
       />
 

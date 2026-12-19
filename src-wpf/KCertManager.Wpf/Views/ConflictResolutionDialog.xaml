@@ -1,0 +1,121 @@
+<Window x:Class="KCertManager.Wpf.Views.ConflictResolutionDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="표준 위치 기존 인증서 충돌 확인"
+        Width="760"
+        MinWidth="660"
+        SizeToContent="Height"
+        MaxHeight="740"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource BgDarkBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 1. Header -->
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="16,12" Margin="0,0,0,12" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="TxtHeaderTitle" Text="⚠️ 표준 위치에 이미 인증서가 존재합니다" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}"/>
+                    <TextBlock x:Name="TxtHeaderSubtitle" Text="기존 인증서와 이동하려는 비표준 인증서를 비교한 뒤 진행 방식을 선택해 주세요." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Grid.Column="1" Click="BtnCancel_Click" Style="{StaticResource TitleBarCloseButton}" VerticalAlignment="Top" ToolTip="건너뛰기/취소">
+                    <TextBlock Text="✕" FontSize="12" FontWeight="Bold"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- 2. Identity Match / Conflict Status Strip -->
+        <Border x:Name="BannerMatchStatus" Grid.Row="1" Background="#451A03" BorderBrush="#D97706" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,12">
+            <TextBlock x:Name="TxtMatchStatus" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#FDE68A" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- 3. Side-by-side Metadata Comparison -->
+        <Grid Grid.Row="2" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Existing Canonical Certificate -->
+            <Border Grid.Column="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="14" BorderBrush="{DynamicResource AccentGreenBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="🛡️ 표준 위치 기존 인증서 (보존 대상)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtExistingCn" Text="-" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtExistingIssuer" Text="발급기관: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtExistingValidTo" Text="만료일: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtExistingKeys" Text="키 구성: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtExistingHash" Text="SHA-256: -" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                    <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="5" Padding="8,6" Margin="0,8,0,0">
+                        <TextBlock x:Name="TxtExistingPath" Text="-" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Incoming Non-Standard Certificate -->
+            <Border Grid.Column="2" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="14" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="📂 이동할 비표준 위치 인증서 (원본)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="TxtSourceCn" Text="-" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSourceIssuer" Text="발급기관: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TxtSourceValidTo" Text="만료일: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtSourceKeys" Text="키 구성: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TxtSourceHash" Text="SHA-256: -" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                    <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="5" Padding="8,6" Margin="0,8,0,0">
+                        <TextBlock x:Name="TxtSourcePath" Text="-" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 4. Batch option (only when remaining conflicts > 0) -->
+        <Border x:Name="PanelApplyAll" Grid.Row="3" Visibility="Collapsed" Background="{DynamicResource BgCardBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+            <CheckBox x:Name="ChkApplyToRemaining" IsChecked="False" FontSize="12" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtApplyToRemaining" Text="남은 충돌 항목에도 동일한 선택 적용" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            </CheckBox>
+        </Border>
+
+        <!-- 5. Decision Buttons -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Click="BtnCancel_Click" Style="{StaticResource SecondaryButton}" Padding="14,9" ToolTip="이 항목은 변경하지 않고 건너뜁니다">
+                <TextBlock Text="건너뛰기 / 취소" FontSize="12"/>
+            </Button>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnBackupOverwrite" Click="BtnBackupOverwrite_Click" Style="{StaticResource PrimaryButton}" Padding="14,9" Margin="0,0,8,0"
+                        ToolTip="기존 표준 인증서를 RepairConflictBackups 폴더로 안전 백업한 뒤 비표준 인증서로 덮어쓰고 원본은 정리합니다">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="💾 " FontSize="12"/>
+                        <TextBlock Text="기존 백업 후 비표준본으로 덮어쓰기" FontSize="12" FontWeight="Bold" Foreground="White"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="BtnKeepExisting" Click="BtnKeepExisting_Click" Style="{StaticResource SuccessButton}" Padding="14,9"
+                        ToolTip="표준 위치의 기존 인증서는 그대로 보존하고, 중복된 비표준 인증서 파일만 휴지통으로 안전 격리합니다">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="🛡️ " FontSize="12"/>
+                        <TextBlock Text="기존 인증서 유지 후 비표준본 제거" FontSize="12" FontWeight="Bold" Foreground="White"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -890,7 +890,7 @@ namespace KCert.Core.Tests
 
             var orphanReport = CertIntegrityDoctor.Diagnose(orphanDir);
             Assert.True(orphanReport.Anomalies.HasFlag(CertAnomalyFlags.OrphanedKeyWithoutDer));
-            Assert.False(orphanReport.HasPrivateKey);
+            Assert.True(orphanReport.HasPrivateKey);
             Assert.True(orphanReport.NeedsUserConfirmation);
 
             var blockedOrphan = CertIntegrityDoctor.RepairToStandardHierarchy(orphanDir, destRoot);

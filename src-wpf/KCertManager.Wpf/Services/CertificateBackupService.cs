@@ -287,7 +287,7 @@ namespace KCertManager.Wpf.Services
         public bool RestoreFromTrash(TrashItem trashItem)
         {
             if (trashItem == null || string.IsNullOrWhiteSpace(trashItem.Id)) return false;
-            var res = _trashManager.RestoreDetailed(trashItem.Id);
+            var res = RestoreItemFromTrash(trashItem);
             return res.IsSuccess;
         }
 
@@ -301,17 +301,66 @@ namespace KCertManager.Wpf.Services
                     Message = "복원할 휴지통 항목 정보가 올바르지 않습니다."
                 };
             }
+
+            if (string.Equals(trashItem.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase))
+            {
+                return ConflictBackupCatalog.RestoreBackup(trashItem.TrashDirectoryPath);
+            }
+
             return _trashManager.RestoreDetailed(trashItem.Id);
         }
 
         public RestoreBatchResult RestoreBatchFromTrash(IEnumerable<TrashItem> trashItems)
         {
-            var ids = (trashItems ?? Enumerable.Empty<TrashItem>())
+            var validItems = (trashItems ?? Enumerable.Empty<TrashItem>())
                 .Where(t => t != null && !string.IsNullOrWhiteSpace(t.Id))
+                .ToList();
+
+            var regularIds = validItems
+                .Where(t => !string.Equals(t.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase))
                 .Select(t => t.Id)
                 .ToList();
 
-            return _trashManager.RestoreBatch(ids);
+            var conflictItems = validItems
+                .Where(t => string.Equals(t.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var combinedResults = new List<RestoreItemResult>();
+            int succeeded = 0;
+            int failed = 0;
+            int archived = 0;
+
+            if (regularIds.Count > 0)
+            {
+                var regBatch = _trashManager.RestoreBatch(regularIds);
+                combinedResults.AddRange(regBatch.Results);
+                succeeded += regBatch.SucceededCount;
+                failed += regBatch.FailedCount;
+                archived += regBatch.ArchivedConflictCount;
+            }
+
+            foreach (var cItem in conflictItems)
+            {
+                var cRes = ConflictBackupCatalog.RestoreBackup(cItem.TrashDirectoryPath);
+                combinedResults.Add(cRes);
+                if (cRes.IsSuccess) succeeded++; else failed++;
+                if (cRes.HadConflictArchive) archived++;
+            }
+
+            int requested = validItems.Count;
+            string msg = failed == 0
+                ? $"총 {succeeded}건의 인증서를 안전하게 복원했습니다."
+                : $"복원 완료 {succeeded}건 / 실패 {failed}건";
+
+            return new RestoreBatchResult
+            {
+                RequestedCount = requested,
+                SucceededCount = succeeded,
+                FailedCount = failed,
+                ArchivedConflictCount = archived,
+                Message = msg,
+                Results = combinedResults
+            };
         }
 
         public EmptyTrashResult EmptyTrashWithResult()
@@ -324,6 +373,11 @@ namespace KCertManager.Wpf.Services
             return _trashManager.DeletePermanently(trashIds);
         }
 
+        public bool DeleteConflictBackup(string backupDirectoryPath, out string errorMessage)
+        {
+            return ConflictBackupCatalog.DeleteBackup(backupDirectoryPath, out errorMessage);
+        }
+
         public TrashItem ToUiTrashItem(TrashQuarantineItem r)
         {
             CertCategory cat = CertCategory.NPKI;
@@ -331,6 +385,9 @@ namespace KCertManager.Wpf.Services
             {
                 cat = parsedCat;
             }
+
+            string reason = r.DeleteReason ?? string.Empty;
+            bool isConflict = ConflictBackupCatalog.IsConflictBackupReason(reason);
 
             return new TrashItem
             {
@@ -341,10 +398,12 @@ namespace KCertManager.Wpf.Services
                 OriginalDerFilePath = r.OriginalDerFilePath ?? string.Empty,
                 TrashDirectoryPath = r.QuarantinedFolderPath ?? string.Empty,
                 IsolationMode = !string.IsNullOrEmpty(r.IsolationMode) ? r.IsolationMode : "WholeDirectory",
-                DeleteReason = r.DeleteReason ?? string.Empty,
+                DeleteReason = reason,
                 IssuerName = !string.IsNullOrEmpty(r.IssuerName) ? r.IssuerName : "알 수 없음",
                 Category = cat,
                 NotAfter = r.NotAfter != default ? r.NotAfter : DateTime.Now.AddYears(1),
+                IsConflictBackup = isConflict,
+                SourceKind = "Trash",
                 IsSelected = false
             };
         }
@@ -353,15 +412,63 @@ namespace KCertManager.Wpf.Services
         {
             var rawItems = _trashManager.GetItems();
             var list = new List<TrashItem>();
-            if (rawItems == null) return list;
-
-            foreach (var r in rawItems)
+            if (rawItems != null)
             {
-                if (r == null) continue;
-                list.Add(ToUiTrashItem(r));
+                foreach (var r in rawItems)
+                {
+                    if (r == null) continue;
+                    list.Add(ToUiTrashItem(r));
+                }
             }
 
-            return list;
+            // Include disk-based conflict backups from RepairConflictBackups so users can inspect & restore them inside Trash
+            try
+            {
+                string restoredVaultConflictRoot = Path.Combine(_trashManager.GetRestoredVaultRoot(), "ConflictBackups");
+                var conflictEntries = ConflictBackupCatalog.ListBackups(
+                    ConflictBackupCatalog.GetDefaultRepairConflictBackupRoot(),
+                    restoredVaultConflictRoot);
+
+                var seenDirs = new HashSet<string>(
+                    list.Where(x => !string.IsNullOrWhiteSpace(x.TrashDirectoryPath))
+                        .Select(x => x.TrashDirectoryPath.TrimEnd('\\', '/')),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var cb in conflictEntries)
+                {
+                    if (!seenDirs.Add(cb.BackupDirectoryPath.TrimEnd('\\', '/'))) continue;
+
+                    CertCategory cbCat = CertCategory.NPKI;
+                    if (!string.IsNullOrEmpty(cb.Category) && Enum.TryParse<CertCategory>(cb.Category, out var parsedCbCat))
+                    {
+                        cbCat = parsedCbCat;
+                    }
+
+                    list.Add(new TrashItem
+                    {
+                        Id = cb.Id,
+                        DeletedAt = cb.CreatedAtUtc.ToLocalTime(),
+                        CertCommonName = cb.CertCommonName,
+                        OriginalDirectoryPath = cb.TargetFolder,
+                        OriginalDerFilePath = cb.OriginalDerFilePath,
+                        TrashDirectoryPath = cb.BackupDirectoryPath,
+                        IsolationMode = "ConflictBackup",
+                        DeleteReason = cb.Reason,
+                        IssuerName = "충돌 백업 보관함",
+                        Category = cbCat,
+                        NotAfter = DateTime.Now,
+                        IsConflictBackup = true,
+                        SourceKind = "ConflictBackup",
+                        IsSelected = false
+                    });
+                }
+            }
+            catch
+            {
+                // Ignore conflict backup scan failure to keep Trash listing resilient
+            }
+
+            return list.OrderByDescending(x => x.DeletedAt).ToList();
         }
 
         public List<RestoredTrashItem> GetRestoredTrashItems()

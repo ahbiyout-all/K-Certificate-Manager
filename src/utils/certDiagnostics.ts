@@ -51,11 +51,22 @@ export interface RepairOverrideOptions {
   tierOverride?: 'class1' | 'class2';
 }
 
+export type ExistingCertConflictDecision =
+  | 'keep_existing_remove_source'
+  | 'backup_existing_overwrite'
+  | 'cancel';
+
 export interface RepairConflictInfo {
   status: 'NONE' | 'IDENTICAL_SKIP' | 'CONFLICT_BACKUP_MERGE';
   existingCertId?: string;
   existingCertName?: string;
   summary: string;
+}
+
+export interface InteractiveConflictItem {
+  candidate: PathRepairCandidate;
+  existingCert: CertificateItem;
+  isIdentical: boolean;
 }
 
 export interface PathRepairCandidate {
@@ -387,6 +398,39 @@ export function inspectWebDestinationConflict(
     existingCertName: existing.name,
     summary: `대상 위치에 다른 인증서(${existing.name})가 있어 기존 파일을 휴지통으로 백업 격리한 뒤 안전 병합합니다.`,
   };
+}
+
+export function findExistingCertificateAtCanonicalPath(
+  sourceCert: CertificateItem,
+  canonicalPath: string,
+  allCerts: CertificateItem[]
+): CertificateItem | undefined {
+  const normTarget = normalizeWinPath(canonicalPath);
+  if (!normTarget) return undefined;
+  return allCerts.find(
+    (other) => other.id !== sourceCert.id && normalizeWinPath(other.sourceLocation) === normTarget
+  );
+}
+
+export function buildInteractiveConflictItems(
+  candidates: PathRepairCandidate[],
+  allCerts: CertificateItem[]
+): InteractiveConflictItem[] {
+  const conflicts: InteractiveConflictItem[] = [];
+  for (const candidate of candidates) {
+    const existingCert = findExistingCertificateAtCanonicalPath(
+      candidate.cert,
+      candidate.canonicalPath,
+      allCerts
+    );
+    if (!existingCert) continue;
+    conflicts.push({
+      candidate,
+      existingCert,
+      isIdentical: isIdenticalCertPair(candidate.cert, existingCert),
+    });
+  }
+  return conflicts;
 }
 
 function resolvePlannedRepairFiles(cert: CertificateItem): string[] {

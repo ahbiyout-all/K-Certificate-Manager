@@ -16,6 +16,8 @@ namespace KCertManager.Wpf.Views
     {
         private bool _isInitializing = true;
         private bool _isUpdatingDateControls = false;
+        private string _deletedTypeFilter = "ALL"; // ALL | CONFLICT | REGULAR
+        private bool _isDeletedTabActive = true;
         private readonly CertificateBackupService _backupService = new();
         private ObservableCollection<TrashItem> _items = new();
         private List<TrashItem> _rawTrashList = new();
@@ -24,11 +26,16 @@ namespace KCertManager.Wpf.Views
 
         public bool AnyItemRestored { get; private set; }
 
-        public TrashDialog()
+        public TrashDialog(bool openConflictBackupsOnly = false)
         {
             try
             {
+                if (openConflictBackupsOnly)
+                {
+                    _deletedTypeFilter = "CONFLICT";
+                }
                 InitializeComponent();
+                UpdateDeletedTypeFilterButtons();
                 LoadTrashItems();
                 LoadRestoredItems();
             }
@@ -107,6 +114,32 @@ namespace KCertManager.Wpf.Views
             }
         }
 
+        private void UpdateDeletedTypeFilterButtons()
+        {
+            int total = _rawTrashList?.Count(x => x != null) ?? 0;
+            int conflictCount = _rawTrashList?.Count(x => x != null && x.IsConflictBackup) ?? 0;
+            int regularCount = total - conflictCount;
+
+            if (BtnFilterAllDeleted != null)
+            {
+                BtnFilterAllDeleted.Content = $"전체 ({total})";
+                if (TryFindResource(_deletedTypeFilter == "ALL" ? "PrimaryButton" : "SecondaryButton") is Style st)
+                    BtnFilterAllDeleted.Style = st;
+            }
+            if (BtnFilterConflictBackups != null)
+            {
+                BtnFilterConflictBackups.Content = $"🛡️ 충돌 백업 ({conflictCount})";
+                if (TryFindResource(_deletedTypeFilter == "CONFLICT" ? "PrimaryButton" : "SecondaryButton") is Style st)
+                    BtnFilterConflictBackups.Style = st;
+            }
+            if (BtnFilterRegularDeleted != null)
+            {
+                BtnFilterRegularDeleted.Content = $"일반 삭제 ({regularCount})";
+                if (TryFindResource(_deletedTypeFilter == "REGULAR" ? "PrimaryButton" : "SecondaryButton") is Style st)
+                    BtnFilterRegularDeleted.Style = st;
+            }
+        }
+
         private void ApplyDeletedFilter()
         {
             _items.Clear();
@@ -116,9 +149,19 @@ namespace KCertManager.Wpf.Views
             DateTime? startDate = DpDeletedStart?.SelectedDate;
             DateTime? endDate = DpDeletedEnd?.SelectedDate;
             bool hasDateFilter = startDate.HasValue || endDate.HasValue || (CmbDeletedDatePreset?.SelectedIndex ?? 0) != 0;
-            bool isFiltered = hasDateFilter || !string.IsNullOrEmpty(search);
+            bool hasTypeFilter = _deletedTypeFilter != "ALL";
+            bool isFiltered = hasDateFilter || !string.IsNullOrEmpty(search) || hasTypeFilter;
 
             var filtered = _rawTrashList.Where(x => x != null).AsEnumerable();
+
+            if (_deletedTypeFilter == "CONFLICT")
+            {
+                filtered = filtered.Where(x => x.IsConflictBackup);
+            }
+            else if (_deletedTypeFilter == "REGULAR")
+            {
+                filtered = filtered.Where(x => !x.IsConflictBackup);
+            }
 
             if (!string.IsNullOrEmpty(search))
             {
@@ -160,6 +203,21 @@ namespace KCertManager.Wpf.Views
             {
                 TxtDeletedFilterSummary.Text = isFiltered ? $"필터 결과: {_items.Count} / {_rawTrashList.Count}건" : string.Empty;
             }
+            if (TxtDeletedEmptyHint != null)
+            {
+                if (_isDeletedTabActive && _items.Count == 0)
+                {
+                    TxtDeletedEmptyHint.Text = _deletedTypeFilter == "CONFLICT"
+                        ? "보관된 충돌 백업이 없습니다.\n기존 인증서를 백업 후 덮어쓰기하면 이곳에 자동으로 표시됩니다."
+                        : (isFiltered ? "조건에 맞는 항목이 없습니다." : "휴지통이 비어 있습니다.");
+                    TxtDeletedEmptyHint.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    TxtDeletedEmptyHint.Visibility = Visibility.Collapsed;
+                }
+            }
+            UpdateDeletedTypeFilterButtons();
             UpdateFooterCount();
             UpdateSelectedState();
         }
@@ -284,11 +342,30 @@ namespace KCertManager.Wpf.Views
             ApplyDeletedFilter();
         }
 
+        private void BtnFilterAllDeleted_Click(object sender, RoutedEventArgs e)
+        {
+            _deletedTypeFilter = "ALL";
+            ApplyDeletedFilter();
+        }
+
+        private void BtnFilterConflictBackups_Click(object sender, RoutedEventArgs e)
+        {
+            _deletedTypeFilter = "CONFLICT";
+            ApplyDeletedFilter();
+        }
+
+        private void BtnFilterRegularDeleted_Click(object sender, RoutedEventArgs e)
+        {
+            _deletedTypeFilter = "REGULAR";
+            ApplyDeletedFilter();
+        }
+
         private void BtnClearDeletedFilter_Click(object sender, RoutedEventArgs e)
         {
             _isUpdatingDateControls = true;
             try
             {
+                _deletedTypeFilter = "ALL";
                 if (TxtSearchDeleted != null) TxtSearchDeleted.Text = string.Empty;
                 if (CmbDeletedDatePreset != null) CmbDeletedDatePreset.SelectedIndex = 0;
                 if (DpDeletedStart != null) DpDeletedStart.SelectedDate = null;
@@ -563,13 +640,17 @@ namespace KCertManager.Wpf.Views
         {
             if (TxtTrashCount != null)
             {
-                TxtTrashCount.Text = $"휴지통: {_rawTrashList.Count}개 | 복원 보관함: {_rawRestoredList.Count}개";
+                int conflictCount = _rawTrashList?.Count(x => x != null && x.IsConflictBackup) ?? 0;
+                TxtTrashCount.Text = conflictCount > 0
+                    ? $"휴지통: {_rawTrashList?.Count ?? 0}개 (충돌 백업 {conflictCount}건) | 복원 보관함: {_rawRestoredList?.Count ?? 0}개"
+                    : $"휴지통: {_rawTrashList?.Count ?? 0}개 | 복원 보관함: {_rawRestoredList?.Count ?? 0}개";
             }
         }
 
         private void BtnTabDeleted_Click(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
+            _isDeletedTabActive = true;
             if (BtnTabDeleted != null && TryFindResource("PrimaryButton") is Style s1) BtnTabDeleted.Style = s1;
             if (BtnTabRestored != null && TryFindResource("SecondaryButton") is Style s2) BtnTabRestored.Style = s2;
 
@@ -584,11 +665,13 @@ namespace KCertManager.Wpf.Views
         private void BtnTabRestored_Click(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
+            _isDeletedTabActive = false;
             if (BtnTabDeleted != null && TryFindResource("SecondaryButton") is Style s1) BtnTabDeleted.Style = s1;
             if (BtnTabRestored != null && TryFindResource("PrimaryButton") is Style s2) BtnTabRestored.Style = s2;
 
             if (PanelDeletedToolbar != null) PanelDeletedToolbar.Visibility = Visibility.Collapsed;
             if (PanelDeletedContent != null) PanelDeletedContent.Visibility = Visibility.Collapsed;
+            if (TxtDeletedEmptyHint != null) TxtDeletedEmptyHint.Visibility = Visibility.Collapsed;
 
             if (PanelRestoredToolbar != null) PanelRestoredToolbar.Visibility = Visibility.Visible;
             if (PanelRestoredContent != null) PanelRestoredContent.Visibility = Visibility.Visible;
@@ -903,16 +986,21 @@ namespace KCertManager.Wpf.Views
 
         private async void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
         {
-            if (_rawTrashList.Count == 0)
+            var itemsToRestore = _items.Where(x => x != null).ToList();
+            if (itemsToRestore.Count == 0)
             {
-                UserFriendlyMessageHelper.ShowInfo("휴지통에 복원할 인증서가 없습니다.", "안내", this);
+                UserFriendlyMessageHelper.ShowInfo("복원할 인증서가 없습니다.", "안내", this);
                 return;
             }
 
+            string scopeLabel = _deletedTypeFilter == "CONFLICT"
+                ? "충돌 백업"
+                : (_deletedTypeFilter == "REGULAR" ? "일반 삭제" : "현재 목록");
+
             var confirm = MessageBox.Show(
                 this,
-                $"휴지통에 보관된 {_rawTrashList.Count}개의 모든 인증서를 원래 위치로 일괄 복원하시겠습니까?",
-                "전체 일괄 복원 확인",
+                $"{scopeLabel}에 표시된 {itemsToRestore.Count}개의 인증서를 원래 위치로 일괄 복원하시겠습니까?",
+                "일괄 복원 확인",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
 
@@ -920,8 +1008,6 @@ namespace KCertManager.Wpf.Views
 
             Mouse.OverrideCursor = Cursors.Wait;
             IsEnabled = false;
-
-            var itemsToRestore = _rawTrashList.Where(x => x != null).ToList();
 
             try
             {
@@ -1097,22 +1183,32 @@ namespace KCertManager.Wpf.Views
 
         private void BtnEmptyTrash_Click(object sender, RoutedEventArgs e)
         {
-            if (_rawTrashList.Count == 0)
+            var regularTrashItems = _rawTrashList.Where(x => x != null && !string.Equals(x.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase)).ToList();
+            int preservedConflictCount = _rawTrashList.Count(x => x != null && string.Equals(x.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase));
+
+            if (regularTrashItems.Count == 0)
             {
-                UserFriendlyMessageHelper.ShowInfo("휴지통이 이미 비어 있습니다.", "안내", this);
+                string msg = preservedConflictCount > 0
+                    ? $"비울 일반 휴지통 항목이 없습니다.\n(충돌 백업 {preservedConflictCount}건은 복구 보호를 위해 유지됩니다.)"
+                    : "휴지통이 이미 비어 있습니다.";
+                UserFriendlyMessageHelper.ShowInfo(msg, "안내", this);
                 return;
             }
 
+            string preservedNote = preservedConflictCount > 0
+                ? $"\n\n🛡️ 충돌 백업 {preservedConflictCount}건은 안전을 위해 자동 보존됩니다."
+                : string.Empty;
+
             var confirm = MessageBox.Show(
                 this,
-                $"휴지통에 있는 {_rawTrashList.Count}개의 인증서를 완전히 삭제하시겠습니까?\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.",
+                $"휴지통에 있는 {regularTrashItems.Count}개의 일반 삭제 인증서를 완전히 삭제하시겠습니까?{preservedNote}\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.",
                 "휴지통 영구 비우기 확인",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
 
             if (confirm == MessageBoxResult.Yes)
             {
-                var evidenceSummary = string.Join("; ", _rawTrashList.Where(x => x != null).Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
+                var evidenceSummary = string.Join("; ", regularTrashItems.Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
                 var emptyRes = _backupService.EmptyTrashWithResult();
 
                 ActivityLogService.Instance.Log(

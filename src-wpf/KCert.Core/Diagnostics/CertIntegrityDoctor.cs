@@ -42,6 +42,25 @@ namespace KCert.Core.Diagnostics
         NeedsConfirmation = 1
     }
 
+    public enum ExistingCertConflictDecision
+    {
+        Cancel = 0,
+        KeepExistingAndTrashSource = 1,
+        BackupExistingAndOverwrite = 2
+    }
+
+    public record DestinationCertSnapshot
+    {
+        public string TargetDirectory { get; init; } = string.Empty;
+        public string PrimaryDerPath { get; init; } = string.Empty;
+        public string CommonName { get; init; } = string.Empty;
+        public string IssuerName { get; init; } = string.Empty;
+        public DateTime? ValidTo { get; init; }
+        public bool HasPrivateKey { get; init; }
+        public bool HasKmPair { get; init; }
+        public string DerSha256 { get; init; } = string.Empty;
+    }
+
     public record RepairConflictSummary
     {
         public bool HasConflict { get; init; }
@@ -49,7 +68,9 @@ namespace KCert.Core.Diagnostics
         public int ConflictingFileCount { get; init; }
         public int IdenticalFileCount { get; init; }
         public List<string> ConflictingFileNames { get; init; } = new();
+        public List<string> IdenticalFileNames { get; init; } = new();
         public string SummaryText { get; init; } = string.Empty;
+        public DestinationCertSnapshot? TargetSnapshot { get; init; }
     }
 
     public record RepairOptions
@@ -58,6 +79,7 @@ namespace KCert.Core.Diagnostics
         public bool? OverrideIsClass1 { get; init; }
         public bool AllowMissingPrivateKey { get; init; }
         public string? ConflictBackupRoot { get; init; }
+        public bool ForceOverwriteIdentical { get; init; }
     }
 
     /// <summary>
@@ -315,11 +337,12 @@ namespace KCert.Core.Diagnostics
 
                 bool isClass1 = (meta?.IsClass1 ?? false) ||
                                 Regex.IsMatch(folderPath, @"(?:^|[\\/])class1(?:$|[\\/])", RegexOptions.IgnoreCase);
+                bool isClass1OrInstitutional = isClass1 || (meta?.IsInstitutional ?? false);
                 bool hasPartialKmPair = (kmDerFile != null) ^ (kmKeyFile != null);
 
-                // GPKI/EPKI 암호화키 쌍 누락 검사 (class1 기관/서버 인증서는 kmCert 없이 _sig 단독 발급이 정상인 경우가 많으므로 부분 누락만 경고)
+                // GPKI/EPKI 암호화키 쌍 누락 검사 (class1/기관/서버 인증서는 kmCert 없이 _sig 단독 발급이 정상인 경우가 많으므로 부분 누락만 경고)
                 if ((sysType == CertSystemType.GPKI || sysType == CertSystemType.EPKI) &&
-                    ((!isClass1 && (kmDerFile == null || kmKeyFile == null)) || (isClass1 && hasPartialKmPair)))
+                    ((!isClass1OrInstitutional && (kmDerFile == null || kmKeyFile == null)) || (isClass1OrInstitutional && hasPartialKmPair)))
                 {
                     flags |= CertAnomalyFlags.MissingKmPairForGpki;
                     issues.Add("행정/교육 인증서(GPKI/EPKI)의 전자문서 암호화용 보조키 세트(kmCert.der/kmPri.key)가 누락되었습니다.");
@@ -612,6 +635,7 @@ namespace KCert.Core.Diagnostics
 
                 int identicalCount = 0;
                 var conflicts = new List<string>();
+                var identicalFiles = new List<string>();
 
                 foreach (var srcFile in filesToCopy)
                 {
@@ -624,11 +648,52 @@ namespace KCert.Core.Diagnostics
                     if (string.Equals(srcHash, dstHash, StringComparison.OrdinalIgnoreCase))
                     {
                         identicalCount++;
+                        identicalFiles.Add(targetFileName);
                     }
                     else
                     {
                         conflicts.Add(targetFileName);
                     }
+                }
+
+                DestinationCertSnapshot? snapshot = null;
+                if (conflicts.Count > 0 || identicalCount > 0)
+                {
+                    var targetAllFiles = Directory.GetFiles(targetDir);
+                    var targetDer = FindPrimaryDerFile(targetAllFiles, null);
+                    var targetMeta = (targetDer != null && File.Exists(targetDer)) ? KCertParser.Parse(targetDer) : null;
+                    bool targetHasKey = targetAllFiles.Any(f =>
+                    {
+                        var fn = Path.GetFileName(f);
+                        return fn.Equals("signPri.key", StringComparison.OrdinalIgnoreCase) ||
+                               fn.Equals("sigPri.key", StringComparison.OrdinalIgnoreCase) ||
+                               fn.EndsWith("_sig.key", StringComparison.OrdinalIgnoreCase) ||
+                               (fn.EndsWith(".key", StringComparison.OrdinalIgnoreCase) &&
+                                !fn.StartsWith("km", StringComparison.OrdinalIgnoreCase) &&
+                                !fn.StartsWith("env", StringComparison.OrdinalIgnoreCase));
+                    });
+                    bool targetHasKm = targetAllFiles.Any(f =>
+                    {
+                        var fn = Path.GetFileName(f);
+                        return fn.StartsWith("kmCert", StringComparison.OrdinalIgnoreCase) ||
+                               fn.EndsWith("_env.cer", StringComparison.OrdinalIgnoreCase) ||
+                               fn.EndsWith("_km.cer", StringComparison.OrdinalIgnoreCase);
+                    });
+                    string derHash = (targetDer != null && File.Exists(targetDer)) ? ComputeSha256(targetDer) : string.Empty;
+
+                    snapshot = new DestinationCertSnapshot
+                    {
+                        TargetDirectory = targetDir,
+                        PrimaryDerPath = targetDer ?? string.Empty,
+                        CommonName = !string.IsNullOrWhiteSpace(targetMeta?.CommonName)
+                            ? targetMeta.CommonName
+                            : (Path.GetFileName(normDst) ?? string.Empty),
+                        IssuerName = targetMeta?.Issuer ?? string.Empty,
+                        ValidTo = targetMeta?.ValidTo,
+                        HasPrivateKey = targetHasKey,
+                        HasKmPair = targetHasKm,
+                        DerSha256 = derHash
+                    };
                 }
 
                 string summaryText = string.Empty;
@@ -638,7 +703,7 @@ namespace KCert.Core.Diagnostics
                 }
                 else if (identicalCount > 0)
                 {
-                    summaryText = $"대상 위치에 동일한 파일 {identicalCount}개가 이미 존재합니다 (덮어쓰기 생략).";
+                    summaryText = $"대상 위치에 동일한 파일 {identicalCount}개가 이미 존재합니다.";
                 }
 
                 return new RepairConflictSummary
@@ -648,7 +713,9 @@ namespace KCert.Core.Diagnostics
                     ConflictingFileCount = conflicts.Count,
                     IdenticalFileCount = identicalCount,
                     ConflictingFileNames = conflicts,
-                    SummaryText = summaryText
+                    IdenticalFileNames = identicalFiles,
+                    SummaryText = summaryText,
+                    TargetSnapshot = snapshot
                 };
             }
             catch
@@ -904,7 +971,8 @@ namespace KCert.Core.Diagnostics
                     if (File.Exists(targetFilePath))
                     {
                         string dstHash = ComputeSha256(targetFilePath);
-                        if (string.Equals(srcHash, dstHash, StringComparison.OrdinalIgnoreCase))
+                        bool isIdentical = string.Equals(srcHash, dstHash, StringComparison.OrdinalIgnoreCase);
+                        if (isIdentical && !(options?.ForceOverwriteIdentical ?? false))
                         {
                             identicalSkippedCount++;
                             System.Diagnostics.Trace.WriteLine($"[KCert.Doctor.Phase2][{traceId}] 동일생략={targetFileName} (SHA256={srcHash.Substring(0, Math.Min(12, srcHash.Length))})");
@@ -932,7 +1000,8 @@ namespace KCert.Core.Diagnostics
                         {
                             throw new IOException($"충돌 파일 백업 검증(SHA-256)에 실패했습니다: {targetFileName}");
                         }
-                        System.Diagnostics.Trace.WriteLine($"[KCert.Doctor.Phase2][{traceId}] 충돌백업={targetFileName} (기존={dstHash.Substring(0, Math.Min(12, dstHash.Length))} -> 신규={srcHash.Substring(0, Math.Min(12, srcHash.Length))}, 백업위치={conflictBackupDir})");
+                        string phaseLabel = isIdentical ? "동일강제백업덮어쓰기" : "충돌백업";
+                        System.Diagnostics.Trace.WriteLine($"[KCert.Doctor.Phase2][{traceId}] {phaseLabel}={targetFileName} (기존={dstHash.Substring(0, Math.Min(12, dstHash.Length))} -> 신규={srcHash.Substring(0, Math.Min(12, srcHash.Length))}, 백업위치={conflictBackupDir})");
                         conflictRollbackMap.Add((backupPath, targetFilePath));
                         copyPlan.Add((srcFile, targetFileName, targetFilePath, targetFilePath + ".kcert_repair.tmp", srcHash, true));
                     }
