@@ -167,14 +167,32 @@
                         <Button x:Name="BtnMaintenanceMenu" Click="BtnMaintenanceMenu_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0"
                                 ToolTip="중복·폴더 점검, 잘못된 위치 복구·제거, 폴더 트리 정리, 만료 인증서 정리, 충돌 백업 복원">
                             <Button.ContextMenu>
-                                <ContextMenu Placement="Bottom">
+                                <ContextMenu Placement="Bottom"
+                                             Background="{DynamicResource BgCardBrush}"
+                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                             BorderBrush="{DynamicResource BorderBrush}">
                                     <MenuItem Header="🧹 중복·폴더·보안 종합 점검..." Click="OpenDiagnostics_Click"/>
-                                    <MenuItem Header="{Binding CustomPathCount, StringFormat='{}⇄ 잘못된 위치 복구·제거 ({0})'}" Click="OpenMisplacedRepair_Click"/>
+                                    <MenuItem Click="OpenMisplacedRepair_Click">
+                                        <MenuItem.Header>
+                                            <TextBlock Text="{Binding CustomPathCount, StringFormat='{}⇄ 잘못된 위치 복구·제거 ({0})'}"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                        </MenuItem.Header>
+                                    </MenuItem>
                                     <MenuItem Header="🗂️ 폴더 트리 정리 (빈 폴더·임시파일)..." Click="OpenFolderTreeCleanup_Click"/>
-                                    <MenuItem Header="{Binding ExpiredCount, StringFormat='{}⌛ 만료 인증서 정리 ({0})'}" Command="{Binding CleanExpiredCommand}"/>
-                                    <Separator/>
+                                    <MenuItem Command="{Binding CleanExpiredCommand}">
+                                        <MenuItem.Header>
+                                            <TextBlock Text="{Binding ExpiredCount, StringFormat='{}⌛ 만료 인증서 정리 ({0})'}"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                        </MenuItem.Header>
+                                    </MenuItem>
+                                    <Separator Background="{DynamicResource BorderBrush}"/>
                                     <MenuItem Header="🛡️ 충돌 백업 복원 (휴지통 필터)..." Click="OpenTrashConflictBackups_Click"/>
-                                    <MenuItem Header="{Binding TrashCount, StringFormat='{}🗑️ 휴지통 열기 ({0})'}" Click="OpenTrash_Click"/>
+                                    <MenuItem Click="OpenTrash_Click">
+                                        <MenuItem.Header>
+                                            <TextBlock Text="{Binding TrashCount, StringFormat='{}🗑️ 휴지통 열기 ({0})'}"
+                                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"/>
+                                        </MenuItem.Header>
+                                    </MenuItem>
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal">
@@ -936,7 +954,7 @@
                                     <MenuItem Header="🔍 인증서 상세 정보" Click="ContextMenuDetail_Click" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     <MenuItem Header="📋 전체 경로 클립보드 복사" Click="ContextMenuCopyPath_Click" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     <Separator Background="{DynamicResource BorderBrush}"/>
-                                    <MenuItem Header="🗑️ 휴지통으로 안전 삭제" Click="ContextMenuDelete_Click" Foreground="#F87171"/>
+                                    <MenuItem Header="🗑️ 휴지통으로 안전 삭제" Click="ContextMenuDelete_Click" Foreground="{DynamicResource AccentRoseBrush}"/>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Resources>
