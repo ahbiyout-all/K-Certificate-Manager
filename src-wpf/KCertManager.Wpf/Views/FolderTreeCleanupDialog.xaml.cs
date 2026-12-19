@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using KCert.Core.Diagnostics;
+using KCertManager.Wpf.Models;
 using KCertManager.Wpf.Services;
 using Microsoft.Win32;
 
@@ -208,7 +209,7 @@ namespace KCertManager.Wpf.Views
                 }
 
                 ActivityLogService.Instance.Log(
-                    LogCategory.SYSTEM,
+                    LogCategory.DELETE,
                     result.ErrorCount > 0 ? LogLevel.WARN : LogLevel.SUCCESS,
                     "인증서 폴더 트리 구조 정리",
                     $"[Trace={result.TraceId}] {result.Summary}",
