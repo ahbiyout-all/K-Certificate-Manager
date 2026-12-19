@@ -64,7 +64,7 @@ namespace KCertManager.Wpf.Views
         {
             try
             {
-                string ver = Services.UpdateCheckerService.CURRENT_VERSION;
+                string ver = Services.UpdateCheckerService.GetCurrentVersion();
                 string krText =
                     "[한국어 라이선스 정의 - LICENSE_KR.txt]\r\n" +
                     $"K-Certificate Manager (K-인증서 매니저) v{ver}\r\n" +

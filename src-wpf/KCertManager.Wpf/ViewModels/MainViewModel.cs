@@ -168,6 +168,16 @@ namespace KCertManager.Wpf.ViewModels
                 // 앱 시작 시 백그라운드 자동 업데이트 확인 및 사용자 알림 팝업 창 연동
                 try
                 {
+                    string? completedVer = UpdateCheckerService.TryConsumeCompletedUpdateVersion();
+                    if (!string.IsNullOrWhiteSpace(completedVer))
+                    {
+                        DispatchSafe(() =>
+                        {
+                            ShowToast($"🎉 v{completedVer} 셀프 업데이트가 완료되었습니다.");
+                            StatusMessage = $"셀프 업데이트 완료 (v{completedVer})";
+                        });
+                    }
+
                     await Task.Delay(1200);
                     bool hasUpdate = await CheckForAppUpdatesAsync(isSilentWhenUpToDate: true);
 
@@ -979,9 +989,9 @@ namespace KCertManager.Wpf.ViewModels
             set { if (value) CurrentTheme = "beige"; }
         }
 
-        public string AppVersion => $"v{KCertManager.Wpf.Services.UpdateCheckerService.CURRENT_VERSION}";
+        public string AppVersion => $"v{KCertManager.Wpf.Services.UpdateCheckerService.GetCurrentVersion()}";
         public string RuntimeInfo => $".NET {Environment.Version.Major}.{Environment.Version.Minor} ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})";
-        public string CompileInfo => $"v{KCertManager.Wpf.Services.UpdateCheckerService.CURRENT_VERSION} (.NET {Environment.Version.Major}.{Environment.Version.Minor})";
+        public string CompileInfo => $"v{KCertManager.Wpf.Services.UpdateCheckerService.GetCurrentVersion()} (.NET {Environment.Version.Major}.{Environment.Version.Minor})";
 
         public bool IsPastelWhite
         {

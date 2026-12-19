@@ -154,18 +154,27 @@ jobs:
               throw "Error: No installer executable was found in $installerDir or fallback folders!"
             }
           }
-          Write-Host "Installer build verified successfully. Contents of installer directory:"
+          Write-Host "Installer build verified successfully. Generating SHA-256 checksum..."
+          $setupPath = "$installerDir/kcert-manager-v$ver-setup.exe"
+          if (Test-Path $setupPath) {
+            $hash = (Get-FileHash -Path $setupPath -Algorithm SHA256).Hash.ToUpperInvariant()
+            "$hash  kcert-manager-v$ver-setup.exe" | Set-Content -Path "$setupPath.sha256" -Encoding ASCII
+            Write-Host "SHA-256: $hash"
+          }
+          Write-Host "Contents of installer directory:"
           Get-ChildItem $installerDir
 
       - name: Upload Installer Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: KCertManager-v${{ env.APP_VER }}-Installer-Setup
-          path: dist/v${{ env.APP_VER }}/installer/kcert-manager-v${{ env.APP_VER }}-setup.exe
+          path: |
+            dist/v${{ env.APP_VER }}/installer/kcert-manager-v${{ env.APP_VER }}-setup.exe
+            dist/v${{ env.APP_VER }}/installer/kcert-manager-v${{ env.APP_VER }}-setup.exe.sha256
           retention-days: 14
 
       # ------------------------------------------------------------------------
-      # GitHub Release: 인스톨러(Setup.exe) 단일 설치형 앱만 첨부 및 자동 배포
+      # GitHub Release: 인스톨러(Setup.exe) 및 SHA-256 무결성 체크섬 첨부 자동 배포
       # ------------------------------------------------------------------------
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -186,6 +195,7 @@ jobs:
             
             ### 📦 공식 배포 설치 프로그램 (Official Windows Installer)
             - **`kcert-manager-v${{ env.APP_VER }}-setup.exe`**: 윈도우 정식 설치 프로그램 (단일 배포 패키지)
+            - **`kcert-manager-v${{ env.APP_VER }}-setup.exe.sha256`**: 셀프 업데이트 SHA-256 무결성 검증 체크섬
               - 폴더 풀림(Unpacked Multi-File) 개별파일 정규 설치
               - 기존 버전 감지 시 삭제/덮어쓰기 선택 지원
               - 무인 설치(Silent Install: `/SILENT`, `/VERYSILENT`) 완벽 지원
@@ -201,3 +211,4 @@ jobs:
             상세 변경 내역은 저장소 내 `docs/PATCHNOTES.md`를 참고해 주시기 바랍니다.
           files: |
             dist/v${{ env.APP_VER }}/installer/kcert-manager-v${{ env.APP_VER }}-setup.exe
+            dist/v${{ env.APP_VER }}/installer/kcert-manager-v${{ env.APP_VER }}-setup.exe.sha256

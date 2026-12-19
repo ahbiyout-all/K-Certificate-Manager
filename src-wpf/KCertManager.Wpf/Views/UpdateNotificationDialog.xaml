@@ -109,7 +109,15 @@
 
                 <!-- Inline Error Banner -->
                 <Border x:Name="PnlError" Visibility="Collapsed" Background="#3B151D" CornerRadius="8" Padding="10" BorderBrush="#F43F5E" BorderThickness="1" Margin="0,10,0,0">
-                    <TextBlock x:Name="TxtErrorDetail" Text="" FontSize="11" Foreground="#FECDD3" TextWrapping="Wrap"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtErrorDetail" Grid.Column="0" Text="" FontSize="11" Foreground="#FECDD3" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnOpenUpdateLog" Grid.Column="1" Content="로그 열기" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="10.5"
+                                Click="BtnOpenUpdateLog_Click" Visibility="Collapsed" VerticalAlignment="Center"/>
+                    </Grid>
                 </Border>
             </StackPanel>
 
