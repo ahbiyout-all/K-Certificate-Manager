@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.6.0
+# K-Certificate Manager (K-인증서 매니저) v2.7.0
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.6.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.7.0-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,20 +17,23 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.6.0)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.7.0)
 
-> **버전**: `v2.6.0` (Semantic Versioning 2.0.0 MINOR Release)  
-> **출시일**: 2026-12-16  
+> **버전**: `v2.7.0` (Semantic Versioning 2.0.0 MINOR Release)  
+> **출시일**: 2026-12-19  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.6.0 핵심 업데이트 및 신규 기능
-- **비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 (`CertIntegrityDoctor`, `DiagnosticsRepairDialog` / `certDiagnostics.ts`)**:
-  - 중첩(`GPKI\GPKI`, `NPKI\NPKI`)·백업·임시·위치 오류 폴더를 대상으로 **① 사전 경로·드라이브 검증 ➔ ② SHA-256 해시 대조 및 `RepairConflictBackups` 충돌 백업 안전 병합 ➔ ③ `.tmp` 스테이징·원자적 스왑·SHA-256 무결성 검증 ➔ ④ 실패 시 자동 롤백** 4단계 트랜잭션 복구 파이프라인을 구축했습니다.
-  - OID·키쌍 정밀 판별 후 체계(`NPKI`/`GPKI`/`EPKI`) 또는 기관·개인 등급(`class1`/`class2`)이 모호하면 자동 이동을 보류하고 사용자 선택(오버라이드)을 요청하며, 공유 폴더 파일 단위 격리 및 복구 검증 완료 후 원본 안전 휴지통 격리를 지원합니다.
-- **휴지통 삭제일·복원일 날짜별 프리셋 및 범위 필터 (`TrashDialog`, `TrashModal`)**:
-  - 전체 기간·오늘·최근 7일·최근 30일·이번 달·직접 지정(`DatePicker` / 달력) 프리셋과 검색·카테고리 필터 연동, 숨김 행 선택 해제, 실시간 필터 결과 카운트를 WPF 및 웹 모두에 적용했습니다.
-- **자아성찰 심층 감사 기반 안정화 & `v2.5.0`~`v2.4.0` 핵심 기능 계승**:
-  - 웹 동일 파일 생략(`IDENTICAL_SKIP`) 시 표준 인증서 보존 및 배치 충돌 병합 수정, WPF `RestoreDetailed` 비표준 커스텀 폴더 복원 허용, `Unknown ➔ GPKI/EPKI` 오버라이드 동적 등급 검증 보강을 반영하고, 만료 일괄 휴지통 중복 오판 해소·위치 오류 이동/삭제 권고·단일 트랜잭션 안전 휴지통 격리 및 병합·롤백 복구 엔진을 완전 계승합니다.
+### 🌟 v2.7.0 핵심 업데이트 및 신규 기능
+- **환경 설정 내 셀프 업데이트 관리 & 점검·정리 안전 제어 (WPF)**:
+  - 시작 시 새 버전 자동 확인, **백그라운드 조용히 다운로드 후 상단 배지 재시작 설치 안내**(작업 강제 종료 없음), 최근 확인 시각 표시, 업데이트 로그 열기, 지금 재시작 설치 버튼을 제공합니다.
+  - 시작 시 만료·위치 오류 알림(자동 삭제 없음), 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일) 설정 및 종합 점검·폴더 트리 정리·충돌 백업 복원 바로가기를 통합했습니다.
+- **셀프 업데이트 무결성·보안 하드닝 (`SelfUpdateValidator`, `UpdateCheckerService`, `.github/workflows/build.yml`)**:
+  - 공식 GitHub HTTPS 호스트 검증, `.sha256` 사이드카 파일 자동 생성·배포 및 실제 SHA-256 검증, Zip Slip 방어 압축 해제, PowerShell 단일 따옴표 이스케이프, `update.log` 기록 및 휴대용 백업·롤백 안전장치를 추가했습니다.
+- **통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 전용 필터 (WPF)**:
+  - 간편 모드 상단 툴바의 중복 유지관리 버튼을 단일 `점검·정리 ▾` 드롭다운으로 통합하고, 휴지통 내 `전체` / `충돌 백업` / `일반 삭제` 필터(`ConflictBackupCatalog`) 및 구분·사유 컬럼을 추가했습니다.
+- **잘못된 위치 인증서 복구/제거·충돌 선택 대화상자 & 폴더 트리 구조 정리 (Web & WPF)**:
+  - 상단 툴바와 인증서 카드·목록 모두에서 잘못된 위치 인증서 복구/제거를 실행할 수 있으며, 기존 인증서 충돌 시 **기존 유지 후 비표준본 제거 / 백업 후 덮어쓰기**를 사용자 확인 후 처리합니다(`ConflictResolutionDialog` / `CertConflictResolutionModal`).
+  - 빈 폴더·임시파일·중첩 껍데기 폴더를 안전하게 정리하는 `FolderTreeCleanupDialog` / `FolderTreeCleanupModal` (`CertFolderTreeCleaner`, `folderTreeCleanup.ts`)을 추가했습니다.
 
 ---
 
@@ -122,7 +125,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.6.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.6.0-setup.exe`)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.7.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.0-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
 
 ---
 

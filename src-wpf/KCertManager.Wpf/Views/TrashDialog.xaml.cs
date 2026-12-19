@@ -1184,24 +1184,35 @@ namespace KCertManager.Wpf.Views
         private void BtnEmptyTrash_Click(object sender, RoutedEventArgs e)
         {
             var regularTrashItems = _rawTrashList.Where(x => x != null && !string.Equals(x.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase)).ToList();
-            int preservedConflictCount = _rawTrashList.Count(x => x != null && string.Equals(x.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase));
+            var conflictItems = _rawTrashList.Where(x => x != null && string.Equals(x.SourceKind, "ConflictBackup", StringComparison.OrdinalIgnoreCase)).ToList();
+            int preservedConflictCount = conflictItems.Count;
+            bool keepConflicts = SettingsService.Instance.KeepConflictBackupsOnEmptyTrash;
 
-            if (regularTrashItems.Count == 0)
+            if (regularTrashItems.Count == 0 && (keepConflicts || preservedConflictCount == 0))
             {
                 string msg = preservedConflictCount > 0
-                    ? $"비울 일반 휴지통 항목이 없습니다.\n(충돌 백업 {preservedConflictCount}건은 복구 보호를 위해 유지됩니다.)"
+                    ? $"비울 일반 휴지통 항목이 없습니다.\n(충돌 백업 {preservedConflictCount}건은 복구 보호 설정에 따라 유지됩니다.)"
                     : "휴지통이 이미 비어 있습니다.";
                 UserFriendlyMessageHelper.ShowInfo(msg, "안내", this);
                 return;
             }
 
-            string preservedNote = preservedConflictCount > 0
-                ? $"\n\n🛡️ 충돌 백업 {preservedConflictCount}건은 안전을 위해 자동 보존됩니다."
-                : string.Empty;
+            string confirmText;
+            if (keepConflicts)
+            {
+                string preservedNote = preservedConflictCount > 0
+                    ? $"\n\n🛡️ 충돌 백업 {preservedConflictCount}건은 안전 설정에 따라 자동 보존됩니다."
+                    : string.Empty;
+                confirmText = $"휴지통에 있는 {regularTrashItems.Count}개의 일반 삭제 인증서를 완전히 삭제하시겠습니까?{preservedNote}\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.";
+            }
+            else
+            {
+                confirmText = $"일반 삭제 {regularTrashItems.Count}건과 충돌 백업 {preservedConflictCount}건을 모두 완전히 삭제하시겠습니까?\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.";
+            }
 
             var confirm = MessageBox.Show(
                 this,
-                $"휴지통에 있는 {regularTrashItems.Count}개의 일반 삭제 인증서를 완전히 삭제하시겠습니까?{preservedNote}\n\n※ 영구 삭제 후에는 되돌릴 수 없습니다.",
+                confirmText,
                 "휴지통 영구 비우기 확인",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -1210,21 +1221,37 @@ namespace KCertManager.Wpf.Views
             {
                 var evidenceSummary = string.Join("; ", regularTrashItems.Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
                 var emptyRes = _backupService.EmptyTrashWithResult();
+                int purgedConflicts = 0;
+
+                if (!keepConflicts && conflictItems.Count > 0)
+                {
+                    foreach (var ci in conflictItems)
+                    {
+                        if (_backupService.DeleteConflictBackup(ci.TrashDirectoryPath, out _))
+                        {
+                            purgedConflicts++;
+                        }
+                    }
+                }
+
+                string finalMessage = purgedConflicts > 0
+                    ? $"{emptyRes.Message}\n충돌 백업 {purgedConflicts}건도 영구 삭제되었습니다."
+                    : emptyRes.Message;
 
                 ActivityLogService.Instance.Log(
                     LogCategory.DELETE,
                     emptyRes.IsSuccess ? LogLevel.WARN : LogLevel.ERROR,
                     "휴지통 영구 비우기",
-                    $"{emptyRes.Message} ({evidenceSummary})",
+                    $"{finalMessage.Replace("\n", " / ")} ({evidenceSummary})",
                     "Trash",
                     "Permanent Purge",
-                    emptyRes.DeletedCount);
+                    emptyRes.DeletedCount + purgedConflicts);
 
                 LoadTrashItems();
 
                 if (emptyRes.IsSuccess)
                 {
-                    UserFriendlyMessageHelper.ShowInfo(emptyRes.Message, "휴지통 비우기 완료", this);
+                    UserFriendlyMessageHelper.ShowInfo(finalMessage, "휴지통 비우기 완료", this);
                 }
                 else
                 {

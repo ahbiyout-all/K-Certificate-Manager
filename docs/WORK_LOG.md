@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.6.0` (Semantic Versioning 2.0.0 MINOR Release)
+- **현재 버전**: `v2.7.0` (Semantic Versioning 2.0.0 MINOR Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,32 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 209] v2.7.0 환경 설정 셀프 업데이트·점검 안전 제어, SHA-256 검증 강화, 통합 점검 메뉴·충돌 백업 필터 & 폴더 트리 정리 · 문서·버전 동기화 (WPF & Web)
+- **작업 일시**: 2026-12-19 00:25 KST
+- **요청 사항**:
+  - 잘못된 위치의 인증서 복구/제거 버튼(기존·동일 인증서 충돌 시 사용자 선택) 및 폴더 트리 구조 정리 버튼 구현 (Web & WPF, 상단 툴바 & 카드/목록)
+  - WPF 간편 모드 통합 `점검·정리 ▾` 메뉴 단순화 및 휴지통 내 충돌 백업 전용 필터 신설
+  - Windows CI 컴파일 오류 수정(`FolderTreeCleanupDialog.xaml.cs` `LogLevel` / `LogCategory`)
+  - 앱 업데이트 셀프 업데이트 기능 전환·보안 강화(SHA-256 검증·롤백·로그)
+  - WPF 환경 설정 내 셀프 업데이트 관리(백그라운드 무음 다운로드 후 재시작 배지 안내) 및 점검·정리 안전 제어(로컬 보관, 자동 삭제 안 함) 구현
+  - `docs/` 폴더 문서 전면 업데이트 및 시맨틱 버전(`v2.7.0`) 철저 동기화
+- **설계 및 구현 내역**:
+  1. **잘못된 위치 인증서 복구/제거·충돌 선택 & 폴더 트리 정리 (Web & WPF)**:
+     - `CertFolderTreeCleaner.cs`, `FolderTreeCleanupDialog.xaml(.cs)`, `ConflictResolutionDialog.xaml(.cs)`(WPF) 및 `folderTreeCleanup.ts`, `FolderTreeCleanupModal.tsx`, `CertConflictResolutionModal.tsx`(Web) 신설.
+     - 상단 툴바와 카드·목록 모두에서 실행 가능하며, 충돌 시 **기존 유지 후 비표준본 제거** 또는 **백업 후 덮어쓰기**를 선택받고, 빈 폴더·임시파일·중첩 껍데기 폴더를 안전하게 정리.
+  2. **통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 필터 (WPF)**:
+     - `ConflictBackupCatalog.cs`, `ConflictBackupCatalogTests.cs` 신설, `MainWindow.xaml(.cs)` 단일 드롭다운 통합, `MainViewModel.cs`(`MaintenanceIssueCount`), `TrashDialog.xaml(.cs)`(`전체`/`충돌 백업`/`일반 삭제` 필터 및 `구분 / 사유` 컬럼) 구현.
+  3. **셀프 업데이트 보안 강화 & 백그라운드 무음 다운로드 2단계 구조 (WPF & CI)**:
+     - `SelfUpdateValidator.cs`, `SelfUpdateValidatorTests.cs` 신설, `.github/workflows/build.yml` `.sha256` 사이드카 생성·첨부 추가.
+     - `UpdateCheckerService.cs`를 `DownloadPackageOnlyAsync` + `ApplyDownloadedPackageAndPrepareRestart` 2단계 구조로 분리하고, HTTPS 신뢰 호스트 검증, Zip Slip 방어, PowerShell 이스케이프, `update.log`, 휴대용 롤백, `self_update_pending.json` 완료 토스트 적용.
+  4. **환경 설정 내 셀프 업데이트 & 점검·정리 안전 제어 (WPF)**:
+     - `SettingsService.cs`, `SettingsDialog.xaml(.cs)`, `MainViewModel.cs`, `MainWindow.xaml(.cs)`, `CertificateItem.cs`, `TrashDialog.xaml.cs`에 자동 확인, 백그라운드 무음 다운로드·상단 재시작 안내 배지, 최근 확인 시각, 업데이트 로그 열기, 시작 알림, 휴지통 비우기 시 충돌 백업 보존(기본 ON), 만료 임박 경고 기준(14/30/60/90일), 점검·정리 바로가기 추가.
+     - 백그라운드 스레드 `RaiseCanExecuteChanged`/`OnPropertyChanged`를 `DispatchSafe`로 안전 마샬링하고 `SettingsDialog.xaml.cs`의 불필요 `using` 정리.
+  5. **시맨틱 버전 `v2.7.0` 승격 & 8대 영역·`docs/` 전 문서 동기화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, XAML 기본 버전 표기, `installer.iss`, `build.bat/.cmd/.ps1`, `.github/workflows/build.yml`, `README.md`, `docs/*` 주요 문서를 `v2.7.0` (`2026-12-19`) 기준으로 일괄 동기화.
+- **검증 결과**:
+  - 전체 WPF 22개 XAML XML 파싱 및 79개 C# 파일 중괄호/괄호/Enum/`using`/바인딩 정적 검증 통과, 버전 동기화 전수 감사 완료(Linux 컨테이너 .NET SDK 미탑재로 Windows `dotnet build`는 CI/Windows 환경 실행 필요).
 
 ### 📝 [작업 차수 208] v2.6.0 비표준 폴더 4단계 원자적 자동 수정·복구 엔진, 휴지통 날짜별 필터, 자아성찰 심층 감사 결함 수정 & 문서·버전 동기화 (WPF & Web)
 - **작업 일시**: 2026-12-16 02:20 KST

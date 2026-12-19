@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using KCert.Core.Discovery;
+using KCertManager.Wpf.Models;
 
 namespace KCertManager.Wpf.Services
 {
@@ -15,6 +16,12 @@ namespace KCertManager.Wpf.Services
         public bool IsSimpleMode { get; set; } = true;
         public bool ExcludeLocalLowGpkiScan { get; set; } = true;
         public bool AutoOpenUsbFolderOnComplete { get; set; } = false;
+        public bool AutoCheckUpdatesOnStartup { get; set; } = true;
+        public bool AutoDownloadUpdatesInBackground { get; set; } = true;
+        public bool ShowMaintenanceReminderOnStartup { get; set; } = true;
+        public int ExpiryWarningDays { get; set; } = 30;
+        public bool KeepConflictBackupsOnEmptyTrash { get; set; } = true;
+        public DateTime? LastUpdateCheckTimeUtc { get; set; }
     }
 
     public class SettingsService
@@ -38,7 +45,9 @@ namespace KCertManager.Wpf.Services
             }
             _settingsFilePath = Path.Combine(appDir, "kcert_settings.json");
             _currentSettings = LoadSettings();
+            _currentSettings.ExpiryWarningDays = Math.Clamp(_currentSettings.ExpiryWarningDays, 1, 365);
             CertLocationScanner.ExcludeLocalLowGpkiScan = _currentSettings.ExcludeLocalLowGpkiScan;
+            CertificateItem.ExpiryWarningDays = _currentSettings.ExpiryWarningDays;
         }
 
         public AppSettingsData LoadSettings()
@@ -182,6 +191,86 @@ namespace KCertManager.Wpf.Services
                 if (_currentSettings.AutoOpenUsbFolderOnComplete != value)
                 {
                     _currentSettings.AutoOpenUsbFolderOnComplete = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public bool AutoCheckUpdatesOnStartup
+        {
+            get => _currentSettings.AutoCheckUpdatesOnStartup;
+            set
+            {
+                if (_currentSettings.AutoCheckUpdatesOnStartup != value)
+                {
+                    _currentSettings.AutoCheckUpdatesOnStartup = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public bool AutoDownloadUpdatesInBackground
+        {
+            get => _currentSettings.AutoDownloadUpdatesInBackground;
+            set
+            {
+                if (_currentSettings.AutoDownloadUpdatesInBackground != value)
+                {
+                    _currentSettings.AutoDownloadUpdatesInBackground = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public bool ShowMaintenanceReminderOnStartup
+        {
+            get => _currentSettings.ShowMaintenanceReminderOnStartup;
+            set
+            {
+                if (_currentSettings.ShowMaintenanceReminderOnStartup != value)
+                {
+                    _currentSettings.ShowMaintenanceReminderOnStartup = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public int ExpiryWarningDays
+        {
+            get => _currentSettings.ExpiryWarningDays;
+            set
+            {
+                int clamped = Math.Clamp(value, 1, 365);
+                if (_currentSettings.ExpiryWarningDays != clamped)
+                {
+                    _currentSettings.ExpiryWarningDays = clamped;
+                    CertificateItem.ExpiryWarningDays = clamped;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public bool KeepConflictBackupsOnEmptyTrash
+        {
+            get => _currentSettings.KeepConflictBackupsOnEmptyTrash;
+            set
+            {
+                if (_currentSettings.KeepConflictBackupsOnEmptyTrash != value)
+                {
+                    _currentSettings.KeepConflictBackupsOnEmptyTrash = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public DateTime? LastUpdateCheckTimeUtc
+        {
+            get => _currentSettings.LastUpdateCheckTimeUtc;
+            set
+            {
+                if (_currentSettings.LastUpdateCheckTimeUtc != value)
+                {
+                    _currentSettings.LastUpdateCheckTimeUtc = value;
                     SaveSettings();
                 }
             }

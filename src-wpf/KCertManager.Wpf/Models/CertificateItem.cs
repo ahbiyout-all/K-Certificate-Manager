@@ -229,6 +229,8 @@ namespace KCertManager.Wpf.Models
             }
         }
 
+        public static int ExpiryWarningDays { get; set; } = 30;
+
         public ExpiryStatus Status
         {
             get
@@ -238,7 +240,7 @@ namespace KCertManager.Wpf.Models
 
                 if (DateTime.Now > endOfDay || RemainingDays <= 0)
                     return ExpiryStatus.Expired;
-                if (RemainingDays <= 30)
+                if (RemainingDays <= Math.Clamp(ExpiryWarningDays, 1, 365))
                     return ExpiryStatus.ExpiringSoon;
                 return ExpiryStatus.Valid;
             }
@@ -257,6 +259,13 @@ namespace KCertManager.Wpf.Models
             ExpiryStatus.ExpiringSoon => "#F59E0B",
             _ => "#10B981"
         };
+
+        public void NotifyExpiryStatusChanged()
+        {
+            OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(StatusDisplayText));
+            OnPropertyChanged(nameof(StatusColorHex));
+        }
 
         public string CategoryBadgeText
         {

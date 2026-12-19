@@ -16,6 +16,34 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.7.0] - 2026-12-19
+**변경 구분**: `MINOR` (환경 설정 셀프 업데이트 관리·점검 안전 제어, SHA-256 검증 강화 무음 백그라운드 셀프 업데이트 엔진, 통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 전용 필터, 잘못된 위치 복구/제거·충돌 선택·폴더 트리 안전 정리 및 `v2.7.0` 전역 동기화)
+
+#### ⚙️ 환경 설정 내 셀프 업데이트 관리 & 점검·정리 안전 제어 (WPF: `SettingsDialog.xaml(.cs)`, `SettingsService.cs`, `MainViewModel.cs`, `MainWindow.xaml(.cs)`, `CertificateItem.cs`, `TrashDialog.xaml.cs`)
+- **백그라운드 무음 다운로드 & 상단 재시작 안내 배지**:
+  - `시작 시 새 버전 자동 확인` 및 `백그라운드에서 조용히 다운로드 후 재시작 안내(권장)` 옵션을 신설해, 작업 중인 창을 강제로 종료하지 않고 `%TEMP%\KCertManager_AutoUpdate\v{ver}\`에 검증된 패키지를 스테이징한 뒤 메인 화면 상단 배지(`지금 재시작 설치` / `나중에`)로 안내합니다.
+  - 최근 확인 시각(`LastUpdateCheckDisplay`), `업데이트 로그 열기`(`update.log`), `지금 업데이트 확인`, `지금 재시작 설치` 버튼(배지를 닫아도 설정 창에서 재실행 가능)을 제공합니다.
+- **점검·정리 안전 기본값 및 바로가기**:
+  - `시작 시 만료·위치 오류 인증서 알림 표시`(안내 토스트 전용, 자동 삭제 없음), `휴지통 비우기 시 충돌 백업 자동 보존`(기본 ON), `만료 임박 경고 기준`(14/30/60/90일, 목록 상태 즉시 반영) 설정을 추가하고, 설정 창에서 `종합 점검` · `폴더 트리 정리` · `충돌 백업 복원` 창을 바로 열 수 있도록 연동했습니다.
+  - 휴지통 비우기 시 `KeepConflictBackupsOnEmptyTrash` 설정을 존중하며, 비활성화해 충돌 백업까지 삭제한 경우 활동 로그와 완료 안내에 영구 삭제 건수를 함께 기록합니다.
+  - 모든 인증서 경로·로그·백업은 내 PC에만 보관되며 자동 삭제되지 않습니다.
+
+#### 🔐 셀프 업데이트 무결성 검증 & 보안 하드닝 (`SelfUpdateValidator.cs`, `UpdateCheckerService.cs`, `UpdateNotificationDialog.xaml(.cs)`, `AboutDialog.xaml.cs`, `.github/workflows/build.yml`, `SelfUpdateValidatorTests.cs`)
+- **SHA-256 검증 & CI 사이드카 배포**: GitHub Release 빌드(`.github/workflows/build.yml`) 시 `kcert-manager-v*-setup.exe.sha256` 체크섬 파일을 자동 생성·첨부하며, 앱이 에셋 `digest` 및 `.sha256` 사이드카로 실제 SHA-256 무결성을 검증합니다.
+- **업데이트 보안 & 복구 안전장치**: 공식 GitHub HTTPS 호스트만 허용, Zip Slip 방어 압축 해제, PowerShell 단일 따옴표 이스케이프, `update.log` 상세 기록, 오류 시 이전 실행 파일 자동 복귀/휴대용 백업·롤백, 완료 후 재실행 시 `self_update_pending.json` 기반 완료 토스트 표시, `DownloadPackageOnlyAsync` / `ApplyDownloadedPackageAndPrepareRestart` 2단계 분리를 적용했습니다.
+- **동적 버전 표시 & 빌드 오류 수정**: `UpdateCheckerService.GetCurrentVersion()` 동적 조회로 `AboutDialog`·`MainViewModel` 버전 표기를 일원화하고, `FolderTreeCleanupDialog.xaml.cs`의 `LogLevel` / `LogCategory` 참조 오류를 수정했습니다.
+
+#### 🧰 통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 전용 필터 (WPF: `MainWindow.xaml(.cs)`, `MainViewModel.cs`, `ConflictBackupCatalog.cs`, `BackupHistoryItem.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`, `ConflictBackupCatalogTests.cs`)
+- **간편 모드 UI 단순화**: 상단 헤더와 작업 툴바에 중복 배치되던 유지관리 버튼을 단일 **`점검·정리 ▾`** 드롭다운 메뉴로 통합하고 `MaintenanceIssueCount` 배지를 연동했습니다.
+- **휴지통 충돌 백업 전용 필터**: `RepairConflictBackups` 및 `ProtectedRestoredVault\ConflictBackups` 항목을 휴지통 목록에 통합(`전체` / `충돌 백업` / `일반 삭제` 필터, `구분 / 사유` 컬럼)하여 안전하게 조회·복원·삭제할 수 있습니다.
+
+#### 🧹 잘못된 위치 인증서 복구/제거·충돌 선택 대화상자 & 폴더 트리 구조 정리 (Web & WPF)
+- **상단 툴바 + 카드·목록 양쪽 배치**: 잘못된 위치의 인증서 복구/제거 버튼과 폴더 트리 구조 정리 버튼을 상단 툴바와 인증서 카드/목록 양쪽에 배치했습니다.
+- **동일·기존 인증서 충돌 확인 (`ConflictResolutionDialog`, `CertConflictResolutionModal`)**: 표준 경로에 동일/기존 인증서가 있을 때 사용자에게 알려주고 **기존 유지 후 비표준본 제거** 또는 **백업 후 덮어쓰기**를 선택받아 진행합니다.
+- **안전 폴더 트리 정리 (`CertFolderTreeCleaner`, `FolderTreeCleanupDialog`, `folderTreeCleanup.ts`, `FolderTreeCleanupModal`)**: 빈 폴더, 임시파일, 중첩 껍데기 폴더를 사전 스캔 후 사용자 확인을 거쳐 안전하게 정리합니다.
+
+---
+
 ### 🚀 [v2.6.0] - 2026-12-16
 **변경 구분**: `MINOR` (비표준 인증서 폴더 4단계 원자적 자동 수정·복구 엔진 고도화, 휴지통 삭제/복원 날짜별 프리셋·범위 필터 신설, 자아성찰 심층 감사 결함 수정 및 `v2.6.0` 전역 동기화)
 

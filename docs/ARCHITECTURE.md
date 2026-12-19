@@ -255,12 +255,25 @@
 
 ---
 
-## 18. 메타데이터 & 개발자
+## 18. 셀프 업데이트 무결성·스테이징, 충돌 백업 카탈로그 & 폴더 트리 정리 (`v2.7.0`)
+
+1. **2단계 백그라운드 셀프 업데이트 & 무결성 검증 (`SelfUpdateValidator.cs`, `UpdateCheckerService.cs`, `SettingsService.cs`, `MainViewModel.cs`)**:
+   - **검증 계층 (`SelfUpdateValidator`)**: 공식 GitHub HTTPS 호스트 검증, `.sha256` 사이드카/에셋 `digest` 기반 실제 SHA-256 비교, SemVer 판별, Zip Slip 방어 압축 해제, PowerShell 단일 따옴표 이스케이프를 수행합니다.
+   - **2단계 스테이징 흐름**: `DownloadPackageOnlyAsync`가 `%TEMP%\KCertManager_AutoUpdate\v{ver}\`에 `.part` 임시 파일로 내려받아 검증 완료 후 캐시로 확정하고, `MainWindow` 상단 배지(`HasStagedUpdate`)를 통해 사용자 확인 시에만 `ApplyDownloadedPackageAndPrepareRestart`를 호출해 `apply_self_update.ps1` 실행(`update.log` 기록·휴대용 백업/롤백·`self_update_pending.json` 완료 마커)으로 이어집니다.
+   - **스레드 안전 & 설정 동기화**: 백그라운드 `CheckForAppUpdatesAsync`의 `RaiseCanExecuteChanged()` 및 `LastUpdateCheckDisplay` 통지는 `DispatchSafe(...)`로 UI 스레드에 안전하게 마샬링합니다.
+2. **충돌 백업 통합 카탈로그 & 보존 정책 (`ConflictBackupCatalog.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml.cs`)**:
+   - `RepairConflictBackups` 및 `ProtectedRestoredVault\ConflictBackups` 폴더를 휴지통 목록에 병합 조회(`전체` / `충돌 백업` / `일반 삭제` 필터)하며, `KeepConflictBackupsOnEmptyTrash`(기본 `true`) 설정으로 휴지통 비우기 시 충돌 백업을 자동 보존합니다.
+3. **폴더 트리 안전 정리 (`CertFolderTreeCleaner.cs`, `folderTreeCleanup.ts`)**:
+   - 빈 폴더, 임시파일, 중첩 껍데기 폴더를 사전 탐색해 미리보기를 제공하고, 모든 정리·삭제는 명시적 사용자 확인 후에만 수행하며 모든 경로·로그·백업은 로컬에만 보관합니다.
+
+---
+
+## 19. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.6.0` (SemVer 2.0.0)
+- **버전**: `v2.7.0` (SemVer 2.0.0)
 
 

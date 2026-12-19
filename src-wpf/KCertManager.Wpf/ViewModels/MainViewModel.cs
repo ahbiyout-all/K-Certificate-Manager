@@ -80,6 +80,12 @@ namespace KCertManager.Wpf.ViewModels
             _dontShowStartupWorkflowAgain = settings.DontShowStartupWorkflowAgain;
             _excludeLocalLowGpkiScan = settings.ExcludeLocalLowGpkiScan;
             _autoOpenUsbFolderOnComplete = settings.AutoOpenUsbFolderOnComplete;
+            _autoCheckUpdatesOnStartup = settings.AutoCheckUpdatesOnStartup;
+            _autoDownloadUpdatesInBackground = settings.AutoDownloadUpdatesInBackground;
+            _showMaintenanceReminderOnStartup = settings.ShowMaintenanceReminderOnStartup;
+            _expiryWarningDays = Math.Clamp(settings.ExpiryWarningDays, 1, 365);
+            _keepConflictBackupsOnEmptyTrash = settings.KeepConflictBackupsOnEmptyTrash;
+            CertificateItem.ExpiryWarningDays = _expiryWarningDays;
 
             // 앱 시작 시 초기 테마 리소스 완전 강제 적용 (시작 시 브러시 누락 방지)
             ApplyTheme(_currentTheme);
@@ -105,7 +111,13 @@ namespace KCertManager.Wpf.ViewModels
                 _isExpiryBannerDismissed = true;
                 OnPropertyChanged(nameof(HasExpiryAlert));
             });
-            CheckUpdatesCommand = new RelayCommand(async () => await CheckForAppUpdatesAsync());
+            CheckUpdatesCommand = new RelayCommand(async () => await CheckForAppUpdatesAsync(), () => !IsUpdateCheckRunning);
+            RestartToApplyUpdateCommand = new RelayCommand(ExecuteRestartToApplyStagedUpdate, () => HasStagedUpdateReady);
+            DismissStagedUpdateBannerCommand = new RelayCommand(() =>
+            {
+                _isStagedUpdateBannerDismissed = true;
+                OnPropertyChanged(nameof(HasStagedUpdate));
+            });
             ShowStartupWorkflowCommand = new RelayCommand(ShowStartupWorkflowDialog);
             CloseToastCommand = new RelayCommand(() => IsToastVisible = false);
             ToggleSoundCommand = new RelayCommand(() => ToggleSound());
@@ -179,7 +191,28 @@ namespace KCertManager.Wpf.ViewModels
                     }
 
                     await Task.Delay(1200);
-                    bool hasUpdate = await CheckForAppUpdatesAsync(isSilentWhenUpToDate: true);
+
+                    bool hasUpdate = false;
+                    if (AutoCheckUpdatesOnStartup)
+                    {
+                        hasUpdate = await CheckForAppUpdatesAsync(isSilentWhenUpToDate: true, allowSilentBackgroundDownload: AutoDownloadUpdatesInBackground);
+                    }
+
+                    // 시작 시 만료·위치 오류 알림(자동 삭제 없음, 안내 토스트만 표시)
+                    if (!hasUpdate && ShowMaintenanceReminderOnStartup)
+                    {
+                        await Task.Delay(400);
+                        DispatchSafe(() =>
+                        {
+                            if (ExpiredCount > 0 || CustomPathCount > 0)
+                            {
+                                var parts = new List<string>();
+                                if (ExpiredCount > 0) parts.Add($"만료 {ExpiredCount}건");
+                                if (CustomPathCount > 0) parts.Add($"위치 오류 {CustomPathCount}건");
+                                ShowToast($"🩺 점검 권장: {string.Join(" · ", parts)} (점검·정리 메뉴에서 확인, 자동 삭제 안 함)");
+                            }
+                        });
+                    }
 
                     // 새 버전 업데이트 팝업이 표시되지 않은 일반 최신 상태인 경우에만 시작 작업 선택 창 다이얼로그 안내
                     if (!hasUpdate && !DontShowStartupWorkflowAgain)
@@ -412,6 +445,162 @@ namespace KCertManager.Wpf.ViewModels
                 {
                     SettingsService.Instance.AutoOpenUsbFolderOnComplete = value;
                 }
+            }
+        }
+
+        private bool _autoCheckUpdatesOnStartup = true;
+        public bool AutoCheckUpdatesOnStartup
+        {
+            get => _autoCheckUpdatesOnStartup;
+            set
+            {
+                if (SetProperty(ref _autoCheckUpdatesOnStartup, value))
+                {
+                    SettingsService.Instance.AutoCheckUpdatesOnStartup = value;
+                }
+            }
+        }
+
+        private bool _autoDownloadUpdatesInBackground = true;
+        public bool AutoDownloadUpdatesInBackground
+        {
+            get => _autoDownloadUpdatesInBackground;
+            set
+            {
+                if (SetProperty(ref _autoDownloadUpdatesInBackground, value))
+                {
+                    SettingsService.Instance.AutoDownloadUpdatesInBackground = value;
+                }
+            }
+        }
+
+        private bool _showMaintenanceReminderOnStartup = true;
+        public bool ShowMaintenanceReminderOnStartup
+        {
+            get => _showMaintenanceReminderOnStartup;
+            set
+            {
+                if (SetProperty(ref _showMaintenanceReminderOnStartup, value))
+                {
+                    SettingsService.Instance.ShowMaintenanceReminderOnStartup = value;
+                }
+            }
+        }
+
+        private int _expiryWarningDays = 30;
+        public int ExpiryWarningDays
+        {
+            get => _expiryWarningDays;
+            set
+            {
+                int clamped = Math.Clamp(value, 1, 365);
+                if (SetProperty(ref _expiryWarningDays, clamped))
+                {
+                    SettingsService.Instance.ExpiryWarningDays = clamped;
+                    CertificateItem.ExpiryWarningDays = clamped;
+                    foreach (var cert in _allCertificates)
+                    {
+                        cert?.NotifyExpiryStatusChanged();
+                    }
+                    UpdateCounts();
+                    OnPropertyChanged(nameof(HasExpiryAlert));
+                    OnPropertyChanged(nameof(ExpiryBannerMessage));
+                }
+            }
+        }
+
+        private bool _keepConflictBackupsOnEmptyTrash = true;
+        public bool KeepConflictBackupsOnEmptyTrash
+        {
+            get => _keepConflictBackupsOnEmptyTrash;
+            set
+            {
+                if (SetProperty(ref _keepConflictBackupsOnEmptyTrash, value))
+                {
+                    SettingsService.Instance.KeepConflictBackupsOnEmptyTrash = value;
+                }
+            }
+        }
+
+        public string LastUpdateCheckDisplay
+        {
+            get
+            {
+                var utc = SettingsService.Instance.LastUpdateCheckTimeUtc;
+                if (!utc.HasValue) return "아직 확인 기록 없음";
+                return utc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+            }
+        }
+
+        private bool _isUpdateCheckRunning;
+        public bool IsUpdateCheckRunning
+        {
+            get => _isUpdateCheckRunning;
+            private set
+            {
+                if (SetProperty(ref _isUpdateCheckRunning, value))
+                {
+                    DispatchSafe(() => (CheckUpdatesCommand as RelayCommand)?.RaiseCanExecuteChanged());
+                }
+            }
+        }
+
+        private AppUpdateInfo? _stagedUpdateInfo;
+        public AppUpdateInfo? StagedUpdateInfo
+        {
+            get => _stagedUpdateInfo;
+            private set
+            {
+                if (SetProperty(ref _stagedUpdateInfo, value))
+                {
+                    OnPropertyChanged(nameof(HasStagedUpdateReady));
+                    OnPropertyChanged(nameof(HasStagedUpdate));
+                    OnPropertyChanged(nameof(StagedUpdateBannerText));
+                    (RestartToApplyUpdateCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        private string? _stagedUpdateFilePath;
+        public string? StagedUpdateFilePath
+        {
+            get => _stagedUpdateFilePath;
+            private set
+            {
+                if (SetProperty(ref _stagedUpdateFilePath, value))
+                {
+                    OnPropertyChanged(nameof(HasStagedUpdateReady));
+                    OnPropertyChanged(nameof(HasStagedUpdate));
+                    OnPropertyChanged(nameof(StagedUpdateBannerText));
+                    (RestartToApplyUpdateCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                }
+            }
+        }
+
+        private bool _stagedUpdateShaVerified;
+        public bool StagedUpdateShaVerified
+        {
+            get => _stagedUpdateShaVerified;
+            private set
+            {
+                if (SetProperty(ref _stagedUpdateShaVerified, value))
+                {
+                    OnPropertyChanged(nameof(StagedUpdateBannerText));
+                }
+            }
+        }
+
+        private bool _isStagedUpdateBannerDismissed;
+        public bool HasStagedUpdateReady => _stagedUpdateInfo != null && !string.IsNullOrWhiteSpace(_stagedUpdateFilePath) && File.Exists(_stagedUpdateFilePath);
+        public bool HasStagedUpdate => HasStagedUpdateReady && !_isStagedUpdateBannerDismissed;
+
+        public string StagedUpdateBannerText
+        {
+            get
+            {
+                if (_stagedUpdateInfo == null) return string.Empty;
+                string badge = _stagedUpdateShaVerified ? " (SHA-256 검증 완료)" : string.Empty;
+                return $"새 버전 v{_stagedUpdateInfo.LatestVersion} 다운로드 완료{badge} — 재시작하면 자동 설치됩니다.";
             }
         }
 
@@ -1439,6 +1628,8 @@ namespace KCertManager.Wpf.ViewModels
         public ICommand EjectDriveCommand { get; }
         public ICommand DismissExpiryBannerCommand { get; }
         public ICommand CheckUpdatesCommand { get; }
+        public ICommand RestartToApplyUpdateCommand { get; }
+        public ICommand DismissStagedUpdateBannerCommand { get; }
         public ICommand MoveSelectedCertToStandardCommand { get; }
         public ICommand DeleteSingleCertificateCommand { get; }
 
@@ -3209,8 +3400,69 @@ namespace KCertManager.Wpf.ViewModels
             (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
 
-        public async Task<bool> CheckForAppUpdatesAsync(bool isSilentWhenUpToDate = false)
+        private void ExecuteRestartToApplyStagedUpdate()
         {
+            if (_stagedUpdateInfo == null || string.IsNullOrWhiteSpace(_stagedUpdateFilePath) || !File.Exists(_stagedUpdateFilePath))
+            {
+                UserFriendlyMessageHelper.ShowInfo("설치할 다운로드 완료 패키지를 찾을 수 없습니다. 다시 업데이트를 확인해 주세요.", "셀프 업데이트");
+                StagedUpdateInfo = null;
+                StagedUpdateFilePath = null;
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                Application.Current?.MainWindow,
+                $"새 버전(v{_stagedUpdateInfo.LatestVersion})을 지금 설치하고 앱을 다시 시작할까요?\n\n" +
+                $"• 현재 버전: v{_stagedUpdateInfo.CurrentVersion}\n" +
+                $"• 무결성 확인: {(StagedUpdateShaVerified ? "SHA-256 검증 완료" : "기본 형식 확인 완료")}",
+                "새 버전 재시작 설치",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (confirm != MessageBoxResult.Yes) return;
+
+            StatusMessage = $"새 버전(v{_stagedUpdateInfo.LatestVersion}) 설치 준비 중...";
+            var applyRes = UpdateCheckerService.ApplyDownloadedPackageAndPrepareRestart(
+                _stagedUpdateInfo,
+                _stagedUpdateFilePath,
+                StagedUpdateShaVerified);
+
+            if (applyRes.Success && applyRes.ShouldShutdownForInstall)
+            {
+                ActivityLogService.Instance.Log(
+                    LogCategory.SECURITY,
+                    LogLevel.SUCCESS,
+                    $"셀프 업데이트 재시작 설치 실행 (v{_stagedUpdateInfo.LatestVersion})",
+                    applyRes.Message,
+                    "SelfUpdate",
+                    "ApplyStaged",
+                    1);
+                Application.Current?.Shutdown();
+            }
+            else
+            {
+                ActivityLogService.Instance.Log(
+                    LogCategory.SECURITY,
+                    LogLevel.WARN,
+                    "셀프 업데이트 재시작 설치 실패",
+                    applyRes.Message,
+                    "SelfUpdate",
+                    "ApplyStagedFailed",
+                    1);
+                MessageBox.Show(
+                    Application.Current?.MainWindow,
+                    applyRes.Message,
+                    "자동 업데이트 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        public async Task<bool> CheckForAppUpdatesAsync(bool isSilentWhenUpToDate = false, bool allowSilentBackgroundDownload = false)
+        {
+            if (IsUpdateCheckRunning) return false;
+            IsUpdateCheckRunning = true;
+
             if (!isSilentWhenUpToDate)
             {
                 StatusMessage = "최신 버전 확인 중...";
@@ -3219,8 +3471,60 @@ namespace KCertManager.Wpf.ViewModels
             try
             {
                 var info = await UpdateCheckerService.CheckForUpdatesAsync();
+                SettingsService.Instance.LastUpdateCheckTimeUtc = DateTime.UtcNow;
+                DispatchSafe(() => OnPropertyChanged(nameof(LastUpdateCheckDisplay)));
+
                 if (info.HasUpdate)
                 {
+                    // 이미 동일 버전 패키지가 다운로드·스테이징되어 있는 경우
+                    if (!isSilentWhenUpToDate &&
+                        _stagedUpdateInfo != null &&
+                        string.Equals(_stagedUpdateInfo.LatestVersion, info.LatestVersion, StringComparison.OrdinalIgnoreCase) &&
+                        HasStagedUpdateReady)
+                    {
+                        _isStagedUpdateBannerDismissed = false;
+                        OnPropertyChanged(nameof(HasStagedUpdate));
+                        await DispatchSafeAsync(() => ExecuteRestartToApplyStagedUpdate());
+                        return true;
+                    }
+
+                    // 백그라운드 무음 다운로드 후 재시작 배지 안내 모드
+                    if (isSilentWhenUpToDate && allowSilentBackgroundDownload)
+                    {
+                        StatusMessage = $"새 버전(v{info.LatestVersion}) 백그라운드 다운로드 중...";
+                        var dlRes = await UpdateCheckerService.DownloadPackageOnlyAsync(info);
+                        if (dlRes.Success && !string.IsNullOrWhiteSpace(dlRes.DownloadedFilePath))
+                        {
+                            DispatchSafe(() =>
+                            {
+                                _isStagedUpdateBannerDismissed = false;
+                                StagedUpdateShaVerified = dlRes.Sha256Verified;
+                                StagedUpdateFilePath = dlRes.DownloadedFilePath;
+                                StagedUpdateInfo = info;
+                                StatusMessage = $"새 버전(v{info.LatestVersion}) 설치 준비 완료 (재시작 대기)";
+                                ShowToast($"🚀 새 버전 v{info.LatestVersion} 다운로드 완료 — 상단 배지에서 재시작해 설치하세요.");
+                            });
+                            ActivityLogService.Instance.Log(
+                                LogCategory.SECURITY,
+                                LogLevel.INFO,
+                                $"새 버전 백그라운드 다운로드 완료 (v{info.LatestVersion})",
+                                dlRes.Sha256Verified ? "SHA-256 무결성 검증 통과 · 재시작 대기 중" : "기본 형식 검증 통과 · 재시작 대기 중",
+                                "SelfUpdate",
+                                "BackgroundStaged",
+                                1);
+                            return true;
+                        }
+
+                        ActivityLogService.Instance.Log(
+                            LogCategory.SECURITY,
+                            LogLevel.WARN,
+                            $"새 버전 백그라운드 다운로드 실패 (v{info.LatestVersion})",
+                            dlRes.Message,
+                            "SelfUpdate",
+                            "BackgroundDownloadFailed",
+                            1);
+                    }
+
                     StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨";
 
                     bool runFallbackSelfUpdate = false;
@@ -3295,6 +3599,10 @@ namespace KCertManager.Wpf.ViewModels
                     });
                 }
                 return false;
+            }
+            finally
+            {
+                IsUpdateCheckRunning = false;
             }
         }
 

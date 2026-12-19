@@ -17,8 +17,8 @@ namespace KCertManager.Wpf.Services
     public class AppUpdateInfo
     {
         public bool HasUpdate { get; set; }
-        public string CurrentVersion { get; set; } = "2.6.0";
-        public string LatestVersion { get; set; } = "2.6.0";
+        public string CurrentVersion { get; set; } = "2.7.0";
+        public string LatestVersion { get; set; } = "2.7.0";
         public string ReleaseName { get; set; } = string.Empty;
         public string ReleaseNotes { get; set; } = string.Empty;
         public string ReleaseUrl { get; set; } = "https://github.com/AhBiYout-all/K-Certificate-Manager/releases";
@@ -58,7 +58,7 @@ namespace KCertManager.Wpf.Services
     {
         private const string GITHUB_REPO = "AhBiYout-all/K-Certificate-Manager";
         private const string INNO_APP_ID_REG_KEY = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F5B123A-4C2E-497B-902B-6277D8C7B8E1}_is1";
-        public const string CURRENT_VERSION = "2.6.0";
+        public const string CURRENT_VERSION = "2.7.0";
         public static string LastUpdateLogPath { get; private set; } = Path.Combine(
             Path.GetTempPath(), "KCertManager_AutoUpdate", "update.log");
 
@@ -402,18 +402,82 @@ namespace KCertManager.Wpf.Services
             IProgress<UpdateInstallProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            var cleanLatest = CleanVersion(info.LatestVersion);
+            var downloadRes = await DownloadPackageOnlyAsync(info, progress, cancellationToken);
+            if (!downloadRes.Success || string.IsNullOrWhiteSpace(downloadRes.DownloadedFilePath))
+            {
+                return downloadRes;
+            }
+
+            return ApplyDownloadedPackageAndPrepareRestart(
+                info,
+                downloadRes.DownloadedFilePath,
+                downloadRes.Sha256Verified,
+                progress);
+        }
+
+        private static string ResolveDownloadUrl(AppUpdateInfo info, string cleanLatest)
+        {
             var downloadUrl = !string.IsNullOrWhiteSpace(info.DownloadUrl)
                 ? info.DownloadUrl!
                 : $"https://github.com/{GITHUB_REPO}/releases/download/v{cleanLatest}/kcert-manager-v{cleanLatest}-setup.exe";
 
-            // If DownloadUrl accidentally points to an HTML release page, try the standard setup.exe URL
             if (downloadUrl.Contains("/releases/tag/", StringComparison.OrdinalIgnoreCase) &&
                 !downloadUrl.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
                 !downloadUrl.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 downloadUrl = $"https://github.com/{GITHUB_REPO}/releases/download/v{cleanLatest}/kcert-manager-v{cleanLatest}-setup.exe";
             }
+
+            return downloadUrl;
+        }
+
+        private static string ResolvePackageFileName(AppUpdateInfo info, string downloadUrl, string cleanLatest)
+        {
+            var fileName = !string.IsNullOrWhiteSpace(info.AssetName)
+                ? Path.GetFileName(info.AssetName!)
+                : (Uri.TryCreate(downloadUrl, UriKind.Absolute, out var parsedUri)
+                    ? Path.GetFileName(parsedUri.AbsolutePath)
+                    : string.Empty);
+
+            if (string.IsNullOrWhiteSpace(fileName) ||
+                (!fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                 !fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
+            {
+                fileName = $"kcert-manager-v{cleanLatest}-setup.exe";
+            }
+
+            return fileName;
+        }
+
+        private static bool HasValidMagicHeader(string filePath, bool isZip)
+        {
+            try
+            {
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (fs.Length < 4096) return false;
+                byte[] magic = new byte[2];
+                if (fs.Read(magic, 0, 2) < 2) return false;
+                return isZip
+                    ? (magic[0] == 0x50 && magic[1] == 0x4B)
+                    : (magic[0] == 0x4D && magic[1] == 0x5A);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 업데이트 패키지만 백그라운드로 다운로드 및 무결성(SHA-256) 검증하여 스테이징합니다.
+        /// 이미 검증된 동일 버전 파일이 존재하면 재다운로드 없이 즉시 재사용합니다.
+        /// </summary>
+        public static async Task<SelfUpdateResult> DownloadPackageOnlyAsync(
+            AppUpdateInfo info,
+            IProgress<UpdateInstallProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            var cleanLatest = CleanVersion(info.LatestVersion);
+            var downloadUrl = ResolveDownloadUrl(info, cleanLatest);
 
             if (!SelfUpdateValidator.IsTrustedUpdateUrl(downloadUrl))
             {
@@ -432,26 +496,41 @@ namespace KCertManager.Wpf.Services
             try
             {
                 Directory.CreateDirectory(workRoot);
-                if (Directory.Exists(workDir))
-                {
-                    try { Directory.Delete(workDir, true); } catch { }
-                }
                 Directory.CreateDirectory(workDir);
 
-                var fileName = !string.IsNullOrWhiteSpace(info.AssetName)
-                    ? Path.GetFileName(info.AssetName!)
-                    : (Uri.TryCreate(downloadUrl, UriKind.Absolute, out var parsedUri)
-                        ? Path.GetFileName(parsedUri.AbsolutePath)
-                        : string.Empty);
-
-                if (string.IsNullOrWhiteSpace(fileName) ||
-                    (!fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                     !fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
-                {
-                    fileName = $"kcert-manager-v{cleanLatest}-setup.exe";
-                }
-
+                var fileName = ResolvePackageFileName(info, downloadUrl, cleanLatest);
                 var targetFilePath = Path.Combine(workDir, fileName);
+                bool isZip = fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
+                // Reuse already downloaded & validated package when present
+                string? preExpectedSha = SelfUpdateValidator.ParseSha256Value(info.ExpectedSha256);
+                if (File.Exists(targetFilePath) && HasValidMagicHeader(targetFilePath, isZip))
+                {
+                    bool reuseOk = string.IsNullOrEmpty(preExpectedSha) ||
+                                   SelfUpdateValidator.VerifyFileSha256(targetFilePath, preExpectedSha, out _);
+                    if (reuseOk)
+                    {
+                        var len = new FileInfo(targetFilePath).Length;
+                        progress?.Report(new UpdateInstallProgress
+                        {
+                            Percentage = 92,
+                            DownloadedBytes = len,
+                            TotalBytes = len,
+                            Stage = "verifying",
+                            Message = $"이미 다운로드된 패키지({fileName}) 검증 완료"
+                        });
+                        return new SelfUpdateResult
+                        {
+                            Success = true,
+                            ShouldShutdownForInstall = false,
+                            Sha256Verified = !string.IsNullOrEmpty(preExpectedSha),
+                            DownloadedFilePath = targetFilePath,
+                            UpdateLogPath = logPath,
+                            Message = $"v{cleanLatest} 업데이트 패키지 준비 완료"
+                        };
+                    }
+                    try { File.Delete(targetFilePath); } catch { }
+                }
 
                 progress?.Report(new UpdateInstallProgress
                 {
@@ -500,9 +579,10 @@ namespace KCertManager.Wpf.Services
 
                 long totalBytes = response.Content.Headers.ContentLength ?? info.AssetSizeBytes ?? -1L;
                 long downloadedBytes = 0;
+                string tempPartPath = targetFilePath + ".part";
 
                 await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken))
-                await using (var localStream = new FileStream(targetFilePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+                await using (var localStream = new FileStream(tempPartPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
                 {
                     var buffer = new byte[65536];
                     int read;
@@ -546,9 +626,10 @@ namespace KCertManager.Wpf.Services
                     Message = "다운로드된 패키지 형식 및 SHA-256 무결성 검증 중..."
                 });
 
-                var fileInfo = new FileInfo(targetFilePath);
+                var fileInfo = new FileInfo(tempPartPath);
                 if (!fileInfo.Exists || fileInfo.Length < 4096)
                 {
+                    try { File.Delete(tempPartPath); } catch { }
                     return new SelfUpdateResult
                     {
                         Success = false,
@@ -557,35 +638,21 @@ namespace KCertManager.Wpf.Services
                     };
                 }
 
-                // Magic header validation (MZ for .exe, PK for .zip)
-                byte[] magic = new byte[2];
-                await using (var checkFs = new FileStream(targetFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                if (!HasValidMagicHeader(tempPartPath, isZip))
                 {
-                    await checkFs.ReadExactlyAsync(magic.AsMemory(0, 2), cancellationToken);
-                }
-
-                bool isZip = fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-                if (!isZip && !(magic[0] == 0x4D && magic[1] == 0x5A))
-                {
+                    try { File.Delete(tempPartPath); } catch { }
                     return new SelfUpdateResult
                     {
                         Success = false,
                         UpdateLogPath = logPath,
-                        Message = "다운로드된 파일이 유효한 Windows 설치 프로그램(PE .exe) 형식이 아닙니다."
-                    };
-                }
-                if (isZip && !(magic[0] == 0x50 && magic[1] == 0x4B))
-                {
-                    return new SelfUpdateResult
-                    {
-                        Success = false,
-                        UpdateLogPath = logPath,
-                        Message = "다운로드된 파일이 유효한 ZIP 압축 패키지 형식이 아닙니다."
+                        Message = isZip
+                            ? "다운로드된 파일이 유효한 ZIP 압축 패키지 형식이 아닙니다."
+                            : "다운로드된 파일이 유효한 Windows 설치 프로그램(PE .exe) 형식이 아닙니다."
                     };
                 }
 
                 // Real SHA-256 checksum verification (GitHub asset digest or sidecar .sha256 file)
-                string? expectedSha256 = SelfUpdateValidator.ParseSha256Value(info.ExpectedSha256);
+                string? expectedSha256 = preExpectedSha;
                 if (string.IsNullOrEmpty(expectedSha256) &&
                     !string.IsNullOrWhiteSpace(info.Sha256Url) &&
                     SelfUpdateValidator.IsTrustedUpdateUrl(info.Sha256Url))
@@ -605,10 +672,10 @@ namespace KCertManager.Wpf.Services
                 bool shaVerified = false;
                 if (!string.IsNullOrEmpty(expectedSha256))
                 {
-                    bool hashOk = SelfUpdateValidator.VerifyFileSha256(targetFilePath, expectedSha256, out var actualHash);
+                    bool hashOk = SelfUpdateValidator.VerifyFileSha256(tempPartPath, expectedSha256, out var actualHash);
                     if (!hashOk)
                     {
-                        try { File.Delete(targetFilePath); } catch { }
+                        try { File.Delete(tempPartPath); } catch { }
                         return new SelfUpdateResult
                         {
                             Success = false,
@@ -619,11 +686,73 @@ namespace KCertManager.Wpf.Services
                     shaVerified = true;
                 }
 
+                if (File.Exists(targetFilePath)) File.Delete(targetFilePath);
+                File.Move(tempPartPath, targetFilePath);
+
+                return new SelfUpdateResult
+                {
+                    Success = true,
+                    ShouldShutdownForInstall = false,
+                    Sha256Verified = shaVerified,
+                    DownloadedFilePath = targetFilePath,
+                    UpdateLogPath = logPath,
+                    Message = shaVerified
+                        ? $"v{cleanLatest} 패키지 다운로드 및 SHA-256 검증 완료"
+                        : $"v{cleanLatest} 패키지 다운로드 및 형식 검증 완료"
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    UpdateLogPath = logPath,
+                    Message = "사용자에 의해 자동 업데이트가 취소되었습니다."
+                };
+            }
+            catch (Exception ex)
+            {
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    UpdateLogPath = logPath,
+                    Message = $"자동 다운로드 중 오류가 발생했습니다: {ex.Message}"
+                };
+            }
+        }
+
+        /// <summary>
+        /// 이미 다운로드·검증된 업데이트 패키지를 대상으로 무인 셀프 설치 스크립트를 실행하고 재시작을 준비합니다.
+        /// </summary>
+        public static SelfUpdateResult ApplyDownloadedPackageAndPrepareRestart(
+            AppUpdateInfo info,
+            string targetFilePath,
+            bool shaVerified,
+            IProgress<UpdateInstallProgress>? progress = null)
+        {
+            var cleanLatest = CleanVersion(info.LatestVersion);
+            var workRoot = Path.Combine(Path.GetTempPath(), "KCertManager_AutoUpdate");
+            var workDir = Path.GetDirectoryName(targetFilePath) ?? Path.Combine(workRoot, $"v{cleanLatest}");
+            var logPath = Path.Combine(workRoot, "update.log");
+            LastUpdateLogPath = logPath;
+
+            try
+            {
+                if (!File.Exists(targetFilePath))
+                {
+                    return new SelfUpdateResult
+                    {
+                        Success = false,
+                        UpdateLogPath = logPath,
+                        Message = "스테이징된 업데이트 패키지를 찾을 수 없습니다. 다시 다운로드해 주세요."
+                    };
+                }
+
+                bool isZip = targetFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+
                 progress?.Report(new UpdateInstallProgress
                 {
                     Percentage = 95,
-                    DownloadedBytes = downloadedBytes,
-                    TotalBytes = downloadedBytes,
                     Stage = "installing",
                     Message = shaVerified
                         ? "SHA-256 검증 통과! 프로그램을 종료하고 셀프 설치를 시작합니다..."
@@ -674,7 +803,7 @@ namespace KCertManager.Wpf.Services
                     extractedPortableDir);
 
                 // Write UTF-8 with BOM for full Korean path compatibility in Windows PowerShell 5.1
-                await File.WriteAllTextAsync(psScriptPath, psScript, new UTF8Encoding(true), cancellationToken);
+                File.WriteAllText(psScriptPath, psScript, new UTF8Encoding(true));
                 SavePendingUpdateMarker(cleanLatest, GetCurrentVersion());
 
                 Process.Start(new ProcessStartInfo
@@ -689,8 +818,6 @@ namespace KCertManager.Wpf.Services
                 progress?.Report(new UpdateInstallProgress
                 {
                     Percentage = 100,
-                    DownloadedBytes = downloadedBytes,
-                    TotalBytes = downloadedBytes,
                     Stage = "completed",
                     Message = "셀프 업데이트 설치가 시작되었습니다. 완료 후 새 버전이 자동으로 실행됩니다."
                 });
@@ -705,22 +832,13 @@ namespace KCertManager.Wpf.Services
                     Message = "셀프 업데이트 설치가 시작되었습니다."
                 };
             }
-            catch (OperationCanceledException)
-            {
-                return new SelfUpdateResult
-                {
-                    Success = false,
-                    UpdateLogPath = logPath,
-                    Message = "사용자에 의해 자동 업데이트가 취소되었습니다."
-                };
-            }
             catch (Exception ex)
             {
                 return new SelfUpdateResult
                 {
                     Success = false,
                     UpdateLogPath = logPath,
-                    Message = $"자동 다운로드 또는 설치 준비 중 오류가 발생했습니다: {ex.Message}"
+                    Message = $"설치 준비 중 오류가 발생했습니다: {ex.Message}"
                 };
             }
         }

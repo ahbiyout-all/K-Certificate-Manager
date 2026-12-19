@@ -10,7 +10,7 @@
 
 ### 1.1 기본 정보
 - **어셈블리 명칭**: `KCert.Core.dll`
-- **버전**: `v2.6.0` (SemVer 2.0.0 준수)
+- **버전**: `v2.7.0` (SemVer 2.0.0 준수)
 - **대상 프레임워크**: `.NET 10.0` (`net10.0-windows`) 및 `.NET 8.0` (`net8.0-windows`) 멀티 타깃 자동 감지 빌드
 - **네임스페이스**: `KCert.Core.*` (`Parser`, `Discovery`, `Diagnostics`, `Vault`, `HardwareGuard`, `Common`)
 - **저작권 및 개발자**: AhBiYout (CISNet: [http://www.cisnet.co.kr/](http://www.cisnet.co.kr/), 블로그: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/))

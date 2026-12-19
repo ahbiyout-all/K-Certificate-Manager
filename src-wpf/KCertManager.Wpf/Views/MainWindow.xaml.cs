@@ -665,6 +665,21 @@ namespace KCertManager.Wpf.Views
             OpenTrashDialogCore(openConflictBackupsOnly: true);
         }
 
+        public void OpenDiagnosticsFromExternal()
+        {
+            OpenDiagnostics_Click(this, new RoutedEventArgs());
+        }
+
+        public void OpenFolderTreeCleanupFromExternal()
+        {
+            OpenFolderTreeCleanup_Click(this, new RoutedEventArgs());
+        }
+
+        public void OpenTrashConflictBackupsFromExternal()
+        {
+            OpenTrashDialogCore(openConflictBackupsOnly: true);
+        }
+
         private void OpenTrashDialogCore(bool openConflictBackupsOnly)
         {
             try

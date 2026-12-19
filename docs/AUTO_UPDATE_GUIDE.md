@@ -14,13 +14,13 @@
 2. **브라우저/네트워크 캐싱**:
    - GitHub API 응답이 이전 404 상태로 로컬 캐시되어 새 릴리스가 등록된 직후에도 즉시 갱신되지 않는 현상.
 
-### 🛡️ 3계층(3-Tier) 다중 폴백 & 인앱 자동 셀프 설치 엔진 (`v2.1.0 ~ v2.6.0`)
-업데이트 체커는 **3단계 다계층 폴백(Fallback)**과 **타임스탬프 캐시 버스팅(`?_t=Date.now()`)**으로 신규 버전을 즉시 감지하며, 사용자가 업데이트 창에서 확인을 누르면 **GitHub 웹페이지로 이동하지 않고 앱 내부에서 직접 다운로드·검증 후 셀프 설치**를 수행합니다.
+### 🛡️ 3계층(3-Tier) 다중 폴백 & 백그라운드 무음 셀프 업데이트 엔진 (`v2.1.0 ~ v2.7.0`)
+업데이트 체커는 **3단계 다계층 폴백(Fallback)**과 **타임스탬프 캐시 버스팅(`?_t=Date.now()`)**으로 신규 버전을 즉시 감지하며, 사용자가 업데이트 창에서 확인을 누르거나 환경 설정의 **백그라운드 무음 다운로드(기본 ON)** 옵션을 통해 **GitHub 웹페이지로 이동하지 않고 앱 내부에서 직접 다운로드·SHA-256 검증 후 재시작 설치**를 수행합니다.
 
 ```
 [ 1단계: /releases/latest ] ──(404 발생 시 즉시 폴백)──►
 [ 2단계: /releases (전체 릴리스 목록) ] ──(비어있을 시 즉시 폴백)──►
-[ 3단계: /tags (Git 태그 직결 엔드포인트) ] ──► 최신 v2.6.0 태그 및 설치 에셋 즉시 감지!
+[ 3단계: /tags (Git 태그 직결 엔드포인트) ] ──► 최신 v2.7.0 태그 및 설치 에셋(.exe + .sha256) 즉시 감지!
 ```
 
 ---
@@ -29,17 +29,19 @@
 
 ```
 [ 개발자 PC ]
-  │ 1. v2.6.0 태그 및 소스 푸시
-  │ 2. GitHub Actions 자동 빌드 및 릴리스 인스톨러(kcert-manager-v2.6.0-setup.exe) 생성
+  │ 1. v2.7.0 태그 및 소스 푸시
+  │ 2. GitHub Actions 자동 빌드 및 인스톨러(kcert-manager-v2.7.0-setup.exe) + SHA-256 체크섬(.sha256) 생성
   ▼
 [ 사용자 환경 (WPF 데스크톱 & Web) ]
-  │ 1. 앱 시작 1.2초 후 또는 [업데이트 확인] 클릭 시 3-Tier API 비동기 조회
-  │ 2. 새 버전 감지 시 업데이트 알림 창 자동 표시
+  │ 1. 앱 시작 1.2초 후(설정 ON 시) 또는 [지금 업데이트 확인] 클릭 시 3-Tier API 비동기 조회
+  │ 2. (WPF 기본) 백그라운드 조용히 다운로드 + 공식 GitHub HTTPS·SHA-256 무결성 검증
+  │    → 작업 강제 종료 없이 상단 배지('지금 재시작 설치' / '나중에') 표시
   ▼
-[ 확인 (자동 다운로드 · 설치) 클릭 시 ]
-  ├─ (WPF) 1) %TEMP%\KCertManager_AutoUpdate\v2.6.0\ 로 스트리밍 다운로드 + 실시간 진행률 표시
-  ├─ (WPF) 2) PE 실행 파일(MZ) / ZIP(PK) 헤더 및 용량 무결성 검증
+[ 지금 재시작 설치 / 확인 클릭 시 ]
+  ├─ (WPF) 1) %TEMP%\KCertManager_AutoUpdate\v2.7.0\ 스테이징 파일 재확인 (update.log 기록)
+  ├─ (WPF) 2) PE 실행 파일(MZ) / ZIP(PK) 헤더 + Zip Slip 방어 + SHA-256 체크섬(에셋 digest / .sha256) 검증
   ├─ (WPF) 3) 분리 PowerShell 업데이터(apply_self_update.ps1) 실행 → 앱 안전 종료 → /SILENT 무인 설치 → 자동 재시작
+  ├─ (WPF) 4) 재시작 후 self_update_pending.json 기반 완료 토스트 표시 (오류 시 휴대용 백업·롤백 복귀)
   └─ (Web) 스트림 다운로드 → WebCrypto SHA-256 검증 → Cache Storage 갱신 & 설치 버전 상태 즉시 반영
 ```
 
@@ -56,13 +58,18 @@
   - `[확인 (자동 다운로드 · 설치)]` 버튼, 실시간 진행률 프로그레스 바, SHA-256 해시 결과, `[다시 확인]` 기능 제공
 
 ### 2) Windows C# WPF 데스크톱 에디션 (.NET)
+- **`src-wpf/KCert.Core/Common/SelfUpdateValidator.cs`**:
+  - 공식 GitHub HTTPS 호스트 검증, SHA-256 파싱·비교, SemVer 비교, PowerShell 단일 따옴표 이스케이프, Zip Slip 방어 압축 해제 검증
 - **`src-wpf/KCertManager.Wpf/Services/UpdateCheckerService.cs`**:
-  - `CheckForUpdatesAsync()`: 비동기 3-Tier REST 호출 및 `kcert-manager-v*-setup.exe` 에셋 자동 매칭
-  - `DownloadAndInstallAsync()`: 실시간 `IProgress<UpdateInstallProgress>` 스트리밍 다운로드, 바이너리 헤더 검증 및 `apply_self_update.ps1` 무인 설치 스크립트 구동
+  - `GetCurrentVersion()`: 실행 어셈블리 기준 동적 현재 버전 반환
+  - `CheckForUpdatesAsync()`: 비동기 3-Tier REST 호출, `kcert-manager-v*-setup.exe`, 에셋 `digest` 및 `.sha256` 사이드카 자동 매칭
+  - `DownloadPackageOnlyAsync()` / `ApplyDownloadedPackageAndPrepareRestart()` / `DownloadAndInstallAsync()`: 2단계 백그라운드 스테이징(`.part` 원자적 완료, 유효 캐시 재사용), SHA-256 검증, `update.log` 기록, 휴대용 백업·롤백 및 `self_update_pending.json` 완료 마커 처리
+- **`src-wpf/KCertManager.Wpf/Views/SettingsDialog.xaml` / `.xaml.cs` & `Services/SettingsService.cs`**:
+  - 시작 시 자동 확인, 백그라운드 무음 다운로드(기본 ON), 최근 확인 시각, 업데이트 로그 열기, 지금 업데이트 확인, 지금 재시작 설치 제어
 - **`src-wpf/KCertManager.Wpf/Views/UpdateNotificationDialog.xaml` / `.xaml.cs`**:
-  - 새 버전 감지 시 자동 팝업, `[확인 (자동 다운로드 · 설치)]` 클릭 시 진행률/단계 표시 및 실패 시 인라인 재시도 지원
-- **`src-wpf/KCertManager.Wpf/ViewModels/MainViewModel.cs`**:
-  - **시작 시 백그라운드 자동 확인**: UI 렌더링 1.2초 후 `CheckForAppUpdatesAsync(isSilentWhenUpToDate: true)` 실행
+  - 새 버전 감지 시 팝업, `[확인 (자동 다운로드 · 설치)]` 진행률/단계 표시, 활동 로그 기록, `[업데이트 로그 열기]` 버튼 지원
+- **`src-wpf/KCertManager.Wpf/ViewModels/MainViewModel.cs` & `Views/MainWindow.xaml`**:
+  - **시작 시 백그라운드 자동 확인 & 완료 토스트**: `TryConsumeCompletedUpdateVersion()` 완료 안내 후 설정에 따라 백그라운드 다운로드·상단 배지(`HasStagedUpdate`) 표출
   - **대화형 폴백 안전장치**: 다이얼로그 생성 예외 시에도 외부 브라우저를 열지 않고 `DownloadAndInstallAsync`로 직접 셀프 설치 연계
 
 ---
@@ -70,11 +77,11 @@
 ## 🚀 4. GitHub 릴리스 배포 가이드 (Step-by-Step)
 
 1. **Git 태그 및 소스 푸시**:
-   - 최신 소스와 `v2.6.0` 태그를 GitHub에 푸시합니다.
+   - 최신 소스와 `v2.7.0` 태그를 GitHub에 푸시합니다.
 2. **GitHub Releases 발행 확인**:
-   - `.github/workflows/build.yml`이 자동으로 Inno Setup 설치 프로그램(`kcert-manager-v2.6.0-setup.exe`)을 빌드해 Release 에셋으로 첨부합니다.
-   - 수동 발행 시에도 `https://github.com/AhBiYout-all/K-Certificate-Manager/releases/new`에서 `v2.6.0` 태그 선택 후 `kcert-manager-v2.6.0-setup.exe`를 첨부해 Publish 합니다.
-   - Publish 즉시 기존 버전 사용자 앱에서 자동 다운로드 및 무인 셀프 설치가 동작합니다.
+   - `.github/workflows/build.yml`이 자동으로 Inno Setup 설치 프로그램(`kcert-manager-v2.7.0-setup.exe`)과 SHA-256 체크섬 파일(`kcert-manager-v2.7.0-setup.exe.sha256`)을 빌드해 Release 에셋으로 첨부합니다.
+   - 수동 발행 시에도 `https://github.com/AhBiYout-all/K-Certificate-Manager/releases/new`에서 `v2.7.0` 태그 선택 후 두 파일을 함께 첨부해 Publish 합니다.
+   - Publish 즉시 기존 버전 사용자 앱에서 백그라운드 다운로드·SHA-256 검증 및 재시작 셀프 설치가 동작합니다.
 
 ---
 

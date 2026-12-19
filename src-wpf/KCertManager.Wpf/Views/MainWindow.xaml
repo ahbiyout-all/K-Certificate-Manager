@@ -258,7 +258,36 @@
         </Border>
 
         <!-- Main Body -->
-        <Grid Grid.Row="1">
+        <DockPanel Grid.Row="1">
+            <!-- Staged Self-Update Ready Banner (Silent background download completed) -->
+            <Border DockPanel.Dock="Top"
+                    Background="#0B2545" BorderBrush="#38BDF8" BorderThickness="0,0,0,1.5" Padding="18,9"
+                    Visibility="{Binding HasStagedUpdate, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="🚀" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding StagedUpdateBannerText}" FontSize="12.5" FontWeight="SemiBold" Foreground="#E0F2FE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Command="{Binding RestartToApplyUpdateCommand}" Style="{StaticResource SuccessButton}" Padding="12,5" Margin="0,0,6,0"
+                                ToolTip="앱을 종료하고 검증된 새 버전을 자동 설치한 뒤 다시 실행합니다.">
+                            <TextBlock Text="🔄 지금 재시작 설치" FontSize="11.5" FontWeight="Bold"/>
+                        </Button>
+                        <Button Command="{Binding DismissStagedUpdateBannerCommand}" Style="{StaticResource SecondaryButton}" Padding="10,5"
+                                ToolTip="다운로드된 파일은 유지되며, 나중에 설정에서 설치할 수 있습니다.">
+                            <TextBlock Text="나중에" FontSize="11.5"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260"/>
                 <ColumnDefinition Width="*"/>
@@ -1504,7 +1533,8 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Grid>
+            </Grid>
+        </DockPanel>
 
         <!-- Status Bar -->
         <Border Grid.Row="2" Background="{DynamicResource BgDarkBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,0">
@@ -1515,7 +1545,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.6.0', FallbackValue='v2.6.0'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.7.0', FallbackValue='v2.7.0'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding RuntimeInfo}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
                     </Border>
