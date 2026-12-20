@@ -7,7 +7,7 @@
 ## 📌 프로젝트 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.0` (Semantic Versioning: `2.7.0`)
+- **현재 버전**: `v2.7.1` (Semantic Versioning: `2.7.1`)
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -22,8 +22,8 @@
 | 파일명 | 설명 |
 | :--- | :--- |
 | [`VERSIONING_POLICY.md`](./VERSIONING_POLICY.md) | **버전 관리 표준 정책**: SemVer 2.0.0 (MAJOR.MINOR.PATCH) 3단계 분류, 의사결정 트리 및 동기화 체크리스트 |
-| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.7.0**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
-| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.7.0 셀프 업데이트 관리·보안 검증, 통합 점검 메뉴, 충돌 백업 필터, 폴더 트리 정리, Inno Setup 안내 |
+| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.7.1**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
+| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.7.1 WPF 테마·가독성 감사, 셀프 업데이트 관리·보안 검증, 통합 점검 메뉴, 충돌 백업 필터, 폴더 트리 정리, Inno Setup 안내 |
 | [`BLOG_v2.2.0.md`](./BLOG_v2.2.0.md) | **공식 구글 블로그 배포 통합 문서 (아카이브)**: v2.2.0 블로그 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
 | [`BLOGGER_POST_COMPOSE_MODE.md`](./BLOGGER_POST_COMPOSE_MODE.md) | **구글 블로그 전용 원고 [작성 모드 (서식 있는 텍스트)]**: Blogger 에디터에 그대로 복사·붙여넣기하는 서식 지원 마크다운 원고 |
 | [`BLOGGER_POST_HTML_MODE.html`](./BLOGGER_POST_HTML_MODE.html) | **구글 블로그 전용 원고 [HTML 편집 모드]**: Blogger HTML 모드에 즉시 붙여넣기 가능한 반응형 모던 인라인 HTML 원고 |
@@ -39,16 +39,16 @@
 | [`LICENSE.md`](./LICENSE.md) | **소프트웨어 라이선스 & 법적 고지**: 한국어(`LICENSE_KR.txt`)·영어(`LICENSE_EN.txt`) 2종 라이선스 정의, 무상 이용 조건 및 보증 부인 |
 | [`USER_GUIDE.md`](./USER_GUIDE.md) | **사용자 매뉴얼**: 쉬운 일상 표현 UI, 반응형 카드 레이아웃, `Class1` 기관 배지·필터, 2026 동향·RSA 3072-bit, 안전 휴지통 병합/롤백 복구, 드라이브 배색 및 `Engine Debug` 가이드 |
 | [`KOREA_CERT_TRENDS_2026.md`](./KOREA_CERT_TRENDS_2026.md) | **2026 대한민국 인증서·전자서명 동향 가이드**: RSA 3072-bit 상향(2027.02.15), GPKI·EPKI 비액티브엑스 전환, 금융·간편인증 비교, 2026.08.28 모바일 신분증 시행령 안내 |
-| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.7.0/`), Inno Setup(`kcert-manager-v2.7.0-setup.exe` 및 `.sha256`) 안내 |
-| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`build.yml`), v2.7.0 릴리스 배포 파이프라인, SHA-256 체크섬 첨부, 이슈/PR 기여 가이드 |
+| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.7.1/`), Inno Setup(`kcert-manager-v2.7.1-setup.exe` 및 `.sha256`) 안내 |
+| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`build.yml`), v2.7.1 릴리스 배포 파이프라인, SHA-256 체크섬 첨부, 이슈/PR 기여 가이드 |
 | [`AUTO_UPDATE_GUIDE.md`](./AUTO_UPDATE_GUIDE.md) | **자동 업데이트 가이드**: SHA-256 검증 강화, 백그라운드 무음 다운로드 후 재시작 배지 안내(`DownloadPackageOnlyAsync`, `SelfUpdateValidator`, `update.log`, 설정 연동) 명세 |
-| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.7.0 MVVM 아키텍처, 설정 셀프 업데이트·안전 제어, 통합 점검 메뉴, 충돌 백업 필터, 폴더 트리 정리, 4단계 자동 복구 명세 |
-| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, 셀프 업데이트 무결성·스테이징 구조, 폴더 트리 정리, 충돌 백업 카탈로그, 4단계 자동 복구·트랜잭션 휴지통 |
+| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.7.1 전역 테마 스타일 21종·시맨틱 토큰 18종·자동 검증 스크립트, 설정 셀프 업데이트·안전 제어, 통합 점검 메뉴, 충돌 백업 필터, 폴더 트리 정리 |
+| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, 4대 테마 시맨틱 디자인 시스템, 셀프 업데이트 무결성·스테이징 구조, 폴더 트리 정리, 충돌 백업 카탈로그 |
 | [`PURE_CREATIVE_DLL_ARCHITECTURE.md`](./PURE_CREATIVE_DLL_ARCHITECTURE.md) | **순수 창작 DLL 아키텍처 및 세부 동작 원리서**: 100% C# 순수 창작 `KCert.Core.dll` 및 `KCert.Crypto.dll`의 5대 서브시스템, ASN.1 바이너리 파서, PKCS#8 키 분석기, 중복 탐지, PFX 변환 엔진 기술 명세 |
 | [`KCERT_CRYPTO_DLL_SPECIFICATION.md`](./KCERT_CRYPTO_DLL_SPECIFICATION.md) | **KCert.Crypto.dll 순수 창작 암호화 & 전자서명 엔진 기술 명세서**: KISA SEED-128 (RFC 4269), KISA ARIA (RFC 5794), PKCS#8 signPri.key 복호화, VID 영지식 본인확인, RSA-SHA256 전자서명 시뮬레이션 동작 원리 및 기존 DLL 결함 교정 상세서 |
-| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: v2.7.0 코어 엔진(`CertFolderTreeCleaner`, `ConflictBackupCatalog`, `SelfUpdateValidator`, 4단계 자동 복구·안전 휴지통 포함) 종합 설계서 |
-| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 v2.7.0 동작 원리, OID 역해석, 폴더 트리 정리, 충돌 백업 카탈로그, 업데이트 검증, 트랜잭션 격리/복구 명세 |
-| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 209 포함), 보안 감사 및 검증 이력 |
+| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: v2.7.1 코어 엔진(`CertFolderTreeCleaner`, `ConflictBackupCatalog`, `SelfUpdateValidator`, 4단계 자동 복구·안전 휴지통 포함) 종합 설계서 |
+| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 v2.7.1 동작 원리, OID 역해석, 폴더 트리 정리, 충돌 백업 카탈로그, 업데이트 검증, 트랜잭션 격리/복구 명세 |
+| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 210 포함), 보안 감사 및 검증 이력 |
 
 ---
 
@@ -170,6 +170,9 @@
 40. **환경 설정 셀프 업데이트 관리·점검 안전 제어, SHA-256 검증 강화, 통합 점검 메뉴·충돌 백업 필터 & 폴더 트리 정리 (`v2.7.0`, 작업 차수 209)**
     - **WPF 설정 내 셀프 업데이트·안전 제어**: 시작 시 자동 확인, 백그라운드 조용히 다운로드 후 상단 재시작 배지 안내, 최근 확인 시각, 업데이트 로그 열기, 시작 알림, 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일), 점검·정리 바로가기를 추가했습니다.
     - **보안·UX 고도화**: `SelfUpdateValidator` + `.sha256` 사이드카 검증, `update.log`, 휴대용 롤백, 간편 모드 통합 `점검·정리 ▾` 메뉴, 휴지통 `충돌 백업` 필터(`ConflictBackupCatalog`), 잘못된 위치 복구/제거·충돌 선택 대화상자(`ConflictResolutionDialog` / `CertConflictResolutionModal`), 빈 폴더·임시파일·중첩 껍데기 폴더 정리(`CertFolderTreeCleaner`, `folderTreeCleanup.ts`)를 구현했습니다.
+41. **WPF 전수 테마·가독성 감사, 컨텍스트 메뉴·배지·달력 픽스 & 자동 검증 스크립트 (`v2.7.1`, 작업 차수 210)**
+    - **컨텍스트 메뉴 및 배지 가독성 수정**: `App.xaml`에 4대 테마 연동 `ContextMenu`/`MenuItem`/`Separator` 전역 스타일을 추가하고, `MainWindow.xaml`의 `Header StringFormat` 바인딩 오류 3건, 점검 배지(`#0F172A`/주황), 만료 경고 배너(`#FDE68A`) 및 휴지통 흰색 달력 팝업(`TrashCalendarStyle`) 하드코딩을 제거했습니다.
+    - **전역 컨트롤 스타일 21종·시맨틱 토큰 18종 및 자동 검증**: `DatePicker`/`Calendar`, `TextBox`/`PasswordBox`, `TabControl`/`TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem`을 4개 테마와 통합하고, `scripts/check_wpf_theme_safety.py`로 22개 XAML 파일 및 4개 테마 WCAG AA(`>= 4.5:1`) 대비를 자동 점검합니다.
 
 
 

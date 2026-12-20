@@ -1,6 +1,6 @@
 # K-인증서 매니저 C# WPF MVVM 데스크톱 버전 개발 가이드
 
-K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.7.0`)** 아키텍처 및 빌드 가이드입니다.
+K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.7.1`)** 아키텍처 및 빌드 가이드입니다.
 
 ---
 
@@ -88,7 +88,7 @@ KCertManager.sln (솔루션 파일)
 ## ⚡ 2. 핵심 기능 및 기술 구현 특징
 
 1. **모던 일체형 타이틀바 (`WindowChrome`) & 4종 테마**:
-   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.7.0`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
+   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.7.1`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
    - 다크 · 회색 · 화이트 · 베이지 4가지 테마 전환 시 타이틀바부터 하단 상태바까지 완벽 색상 동기화.
    - **다크 테마 시작 즉시 시인성 완벽 보장**: `App.xaml` 정적 리소스에 `AccentTextBrush` 및 `MutedTextBrush`를 선언하고 윈도우 인스턴스화 시점에 `ApplyTheme("dark")`를 3중 사전 주입하여 시작 즉시 검은색 글자로 뭉개지는 현상을 영구 차단.
 2. **일반 사용자 친화적 [간편 모드] vs [상세 모드] 듀얼 UX & 쉬운 표현 UI (v2.1.0)**:
@@ -132,10 +132,14 @@ KCertManager.sln (솔루션 파일)
     - **비표준 폴더 4단계 원자적 자동 복구 (`CertIntegrityDoctor.cs`, `DiagnosticsRepairDialog.xaml(.cs)`)**: 사전 경로/드라이브 검증 ➔ `InspectDestinationConflicts` SHA-256 비교·`RepairConflictBackups` 충돌 백업 병합 ➔ `.kcert_repair.tmp` 스테이징·원자적 스왑·해시 검증 ➔ 롤백을 수행하며, `AmbiguousSystemType`/`AmbiguousTier`(`IsTierAmbiguousForSystem` 동적 검증 포함)/`MissingOrAmbiguousKey` 모호성 게이트 및 수동 오버라이드·공유 폴더 격리를 지원합니다.
     - **단일 트랜잭션 휴지통 격리·날짜 필터 & 만료 배치 중복 오판 해소 (`SafetyTrashManager.cs`, `TrashDialog.xaml(.cs)`, `CertLocationScanner.cs`)**: `MoveBatchToTrash` 2단계 스테이징·해시 검증·전체 롤백, 다중 `class1` 일반 키 과잉 매칭 제한, `RestoreBatch`/`RestoreDetailed`(커스텀 비표준 경로 포함) 충돌 아카이빙 병합 복원·자동 롤백 및 날짜 프리셋/범위 필터를 구현했습니다.
     - **기관(`class1`)·공무원(`GPKI`)·교육(`EPKI`) 위치 오류 진단 및 이동/삭제 권고 (`CertLocationScanner.ValidateCertificatePath`, `MainWindow.xaml`, `MainViewModel.cs`)**: 정책 OID 기반 체계/등급 불일치 감지와 상세 사이드바·진단 창에서의 원클릭 **`표준 폴더로 이동`** / **`삭제 (휴지통)`** 기능을 제공합니다.
-15. **환경 설정 셀프 업데이트·안전 제어, 통합 점검 메뉴, 충돌 백업 필터 & 폴더 트리 정리 (`v2.7.0` 최신)**:
+15. **환경 설정 셀프 업데이트·안전 제어, 통합 점검 메뉴, 충돌 백업 필터 & 폴더 트리 정리 (`v2.7.0`)**:
     - **백그라운드 무음 다운로드 & 상단 재시작 배지 (`UpdateCheckerService.cs`, `SelfUpdateValidator.cs`, `MainWindow.xaml`, `MainViewModel.cs`)**: HTTPS 호스트 및 `.sha256` 검증 강화, `DownloadPackageOnlyAsync` / `ApplyDownloadedPackageAndPrepareRestart` 분리, `update.log` 기록, 휴대용 롤백, `DispatchSafe` 스레드 안전 마샬링.
     - **설정 UI & 안전 기본값 (`SettingsDialog.xaml(.cs)`, `SettingsService.cs`, `CertificateItem.cs`)**: 자동 확인, 무음 다운로드·재시작 안내, 최근 확인 시각, 업데이트 로그 열기, 시작 알림, `KeepConflictBackupsOnEmptyTrash`(기본 ON), `ExpiryWarningDays`(14/30/60/90일), 점검·정리 바로가기.
     - **통합 `점검·정리 ▾` 메뉴 · 충돌 백업 필터 · 폴더 트리 정리 (`ConflictBackupCatalog.cs`, `CertFolderTreeCleaner.cs`, `TrashDialog`, `ConflictResolutionDialog`, `FolderTreeCleanupDialog`)**: 간편 모드 UI 단순화, 휴지통 충돌 백업 전용 필터, 기존·동일 충돌 선택 및 빈 폴더·임시파일·중첩 껍데기 안전 정리 지원.
+16. **전역 테마 적응형 컨트롤 스타일 21종, 시맨틱 토큰 18종 & 자동 검증 (`v2.7.1` 최신)**:
+    - **컨텍스트 메뉴 & 달력/배지 가독성 수정 (`App.xaml`, `MainWindow.xaml`, `TrashDialog.xaml`)**: `ContextMenu`, `MenuItem`(빈 `InputGestureText` 접힘), `Separator` 전역 스타일과 `MenuItem.Header` `TextBlock` 구조로 메뉴 텍스트 누락을 해결하고, 점검 배지(`#0F172A`/주황), 만료 경고 배너(`#FDE68A`), 휴지통 흰색 달력 팝업(`TrashCalendarStyle`)을 제거했습니다.
+    - **시맨틱 브러시 18종 & 전역 컨트롤 스타일 21종 (`MainViewModel.ApplyTheme`)**: `SurfaceInset`, `Info*`, `Success*`, `Warning*`, `Danger*`, `Highlight*`, `BadgeNeutral*` 토큰을 4개 테마(`dark`, `gray`, `beige`, `white`)에 주입하고 `DatePicker`/`Calendar`, `TextBox`/`PasswordBox`, `TabControl`/`TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem`을 통일했으며, 다이얼로그 헤더 카드(`CornerRadius="10"`)와 코드 비하인드 동적 리소스 참조를 정비했습니다.
+    - **자동 테마 안전 검증 (`scripts/check_wpf_theme_safety.py`)**: 22개 XAML 파일 XML/리소스 검증, 21개 전역 스타일, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 명도 대비 쌍, 깨진 `StringFormat` 바인딩 및 금지 색상을 자동 점검합니다.
 
 ---
 
@@ -145,13 +149,13 @@ KCertManager.sln (솔루션 파일)
 - **Windows 10 / 11 (x64 / ARM64)**
 - **.NET 10.0 SDK** 또는 **.NET 8.0 SDK** (Visual Studio 2022 이상)
 
-### 📦 배포 바이너리 및 인스톨러 (`dist/v2.7.0/`)
+### 📦 배포 바이너리 및 인스톨러 (`dist/v2.7.1/`)
 
 | 구분 | 파일명 | 예상 용량 | .NET 런타임 설치 필요 여부 | 특징 및 권장 환경 |
 | :--- | :--- | :--- | :--- | :--- |
-| **정식 설치 마법사** | `kcert-manager-v2.7.0-setup.exe` (+ `.sha256`) | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, SHA-256 검증 셀프 업데이트 지원. |
-| **데스크톱 풀버전** | `KCertManager_v2.7.0.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
-| **라이트 에디션** | `KCertManager-Lite_v2.7.0.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
+| **정식 설치 마법사** | `kcert-manager-v2.7.1-setup.exe` (+ `.sha256`) | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, SHA-256 검증 셀프 업데이트 지원. |
+| **데스크톱 풀버전** | `KCertManager_v2.7.1.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
+| **라이트 에디션** | `KCertManager-Lite_v2.7.1.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
 
 > 💡 **두 파일의 용량이 동일(약 1~2MB)하게 나오는 경우 원인 및 해결책:**
 > - `build.bat` 실행 시 로컬 환경에 `.NET 8 win-x64 런타임 팩`이 캐시되어 있지 않으면, 1차 독립실행형 빌드가 프레임워크 종속 모드로 자동 폴백되어 두 파일이 모두 라이트 버전과 동일한 옵션으로 빌드됩니다.

@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.7.0
+# K-Certificate Manager (K-인증서 매니저) v2.7.1
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.7.0-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.7.1-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,23 +17,25 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.7.0)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.7.1)
 
-> **버전**: `v2.7.0` (Semantic Versioning 2.0.0 MINOR Release)  
+> **버전**: `v2.7.1` (Semantic Versioning 2.0.0 PATCH Release)  
 > **출시일**: 2026-12-19  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.7.0 핵심 업데이트 및 신규 기능
-- **환경 설정 내 셀프 업데이트 관리 & 점검·정리 안전 제어 (WPF)**:
-  - 시작 시 새 버전 자동 확인, **백그라운드 조용히 다운로드 후 상단 배지 재시작 설치 안내**(작업 강제 종료 없음), 최근 확인 시각 표시, 업데이트 로그 열기, 지금 재시작 설치 버튼을 제공합니다.
-  - 시작 시 만료·위치 오류 알림(자동 삭제 없음), 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일) 설정 및 종합 점검·폴더 트리 정리·충돌 백업 복원 바로가기를 통합했습니다.
-- **셀프 업데이트 무결성·보안 하드닝 (`SelfUpdateValidator`, `UpdateCheckerService`, `.github/workflows/build.yml`)**:
-  - 공식 GitHub HTTPS 호스트 검증, `.sha256` 사이드카 파일 자동 생성·배포 및 실제 SHA-256 검증, Zip Slip 방어 압축 해제, PowerShell 단일 따옴표 이스케이프, `update.log` 기록 및 휴대용 백업·롤백 안전장치를 추가했습니다.
-- **통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 전용 필터 (WPF)**:
-  - 간편 모드 상단 툴바의 중복 유지관리 버튼을 단일 `점검·정리 ▾` 드롭다운으로 통합하고, 휴지통 내 `전체` / `충돌 백업` / `일반 삭제` 필터(`ConflictBackupCatalog`) 및 구분·사유 컬럼을 추가했습니다.
-- **잘못된 위치 인증서 복구/제거·충돌 선택 대화상자 & 폴더 트리 구조 정리 (Web & WPF)**:
-  - 상단 툴바와 인증서 카드·목록 모두에서 잘못된 위치 인증서 복구/제거를 실행할 수 있으며, 기존 인증서 충돌 시 **기존 유지 후 비표준본 제거 / 백업 후 덮어쓰기**를 사용자 확인 후 처리합니다(`ConflictResolutionDialog` / `CertConflictResolutionModal`).
-  - 빈 폴더·임시파일·중첩 껍데기 폴더를 안전하게 정리하는 `FolderTreeCleanupDialog` / `FolderTreeCleanupModal` (`CertFolderTreeCleaner`, `folderTreeCleanup.ts`)을 추가했습니다.
+### 🌟 v2.7.1 핵심 업데이트 (WPF 전수 테마·가독성 감사 & 자동 검증)
+- **`점검·정리` 컨텍스트 메뉴 가독성 결함 수정 (WPF)**:
+  - `App.xaml`에 4대 테마 연동 `ContextMenu`, `MenuItem`(빈 단축키 영역 자동 접힘), `Separator` 전역 스타일을 추가하고 `MainWindow.xaml`의 `Header StringFormat` 바인딩 오류 3건을 수정했습니다.
+- **전역 테마 적응형 컨트롤 스타일 21종 & 시맨틱 색상 토큰 18종 도입 (WPF)**:
+  - `DatePicker`/`Calendar` 팝업(휴지통 달력 흰색 하드코딩 제거), `TextBox`/`PasswordBox`, `TabControl`/`TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem`을 4개 테마(다크·그레이·베이지·화이트)에 완벽 연동했습니다.
+  - 점검 이슈 배지(`#0F172A`/주황 가독성 결함), 만료 경고 배너, 다이얼로그 헤더 카드(`CornerRadius="10"`) 및 코드 비하인드 하드코딩 색상을 시맨틱 브러시(`SurfaceInset`, `Info*`, `Success*`, `Warning*`, `Danger*`, `Highlight*`, `BadgeNeutral*`)로 일괄 교체했습니다.
+- **테마 안전·WCAG 명도 대비 자동 검증 스크립트 추가**:
+  - `scripts/check_wpf_theme_safety.py`를 추가해 22개 XAML 파일, 21개 전역 컨트롤 스타일, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 대비 쌍, 미해결 리소스 키, 하드코딩 색상 및 깨진 `StringFormat` 바인딩을 자동 검증합니다.
+
+### ✨ 이전 주요 기능 (v2.7.0)
+- **환경 설정 내 셀프 업데이트 관리 & 점검·정리 안전 제어 (WPF)**: 시작 시 새 버전 자동 확인, 백그라운드 조용히 다운로드 후 상단 배지 재시작 설치 안내, 최근 확인 시각, 업데이트 로그 열기, 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일) 설정.
+- **셀프 업데이트 무결성·보안 하드닝**: `SelfUpdateValidator`, `.sha256` 사이드카 생성·검증, Zip Slip 방어, `update.log` 기록 및 휴대용 롤백 안전장치.
+- **통합 `점검·정리 ▾` 메뉴, 충돌 백업 필터 & 폴더 트리 정리 (Web & WPF)**: 간편 모드 통합 드롭다운, 휴지통 `충돌 백업` 필터(`ConflictBackupCatalog`), 충돌 선택 대화상자 및 빈 폴더·임시파일·중첩 껍데기 폴더 정리.
 
 ---
 
@@ -125,7 +127,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.7.0/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.0-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.7.1/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.1-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
 
 ---
 

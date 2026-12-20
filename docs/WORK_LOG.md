@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.0` (Semantic Versioning 2.0.0 MINOR Release)
+- **현재 버전**: `v2.7.1` (Semantic Versioning 2.0.0 PATCH Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,30 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 210] v2.7.1 WPF 컨텍스트 메뉴 가독성 수정, 전수 테마·가독성 감사, 자동 검증 스크립트 추가 & 문서·버전 동기화 (WPF)
+- **작업 일시**: 2026-12-19 22:00 KST
+- **요청 사항**:
+  - `점검·정리` 컨텍스트 메뉴 글자 안 보임 결함 수정
+  - WPF 데스크톱 앱 전수 테마·가독성 감사(`DatePicker`/`Calendar`, `TextBox`/`TabControl`, `ProgressBar`/`CheckBox`/`Slider`, 배지·버튼·배너 하드코딩 색상) 및 다이얼로그 간격·계층 모던화
+  - 자동 테마 안전 검증 스크립트(`scripts/check_wpf_theme_safety.py`) 추가
+  - `docs/` 폴더 문서 업데이트 및 시맨틱 버전(`v2.7.1`) 철저 동기화
+- **설계 및 구현 내역**:
+  1. **컨텍스트 메뉴 글자 안 보임 결함 수정 (`App.xaml`, `MainWindow.xaml`)**:
+     - `App.xaml`에 4대 테마 연동 `ContextMenu`, `MenuItem`(빈 `InputGestureText` 영역 접힘), `Separator` 전역 스타일 추가.
+     - `MainWindow.xaml`의 `Header="{Binding ..., StringFormat=...}"` 3건을 `<MenuItem.Header><TextBlock Foreground="..."/></MenuItem.Header>` 구조로 수정, `DataGrid.ContextMenu` 삭제 항목 색상을 `{DynamicResource AccentRoseBrush}`로 변경.
+  2. **시맨틱 토큰 18종 & 전역 컨트롤 스타일 21종 (`App.xaml`, `MainViewModel.cs`)**:
+     - `SurfaceInset`, `Info*`, `Success*`, `Warning*`, `Danger*`, `Highlight*`, `BadgeNeutral*` `Color`/`SolidColorBrush` 18종을 `App.xaml` 및 `MainViewModel.ApplyTheme()` 4개 테마(`dark`, `gray`, `beige`, `white`)에 추가.
+     - `CheckBox`, `TextBox`, `PasswordBox`, `Slider`, `ProgressBar`, `TabControl`, `TabItem`, `Expander`, `ListBoxItem`, `Calendar*`, `DatePicker*` 등 총 21개 전역 컨트롤 스타일 통합.
+  3. **전 다이얼로그·배지·배너·코드 비하인드 색상 정리 및 모던화**:
+     - `MainWindow.xaml` 점검 배지(`#0F172A`/주황)·만료 경고 배너(`#FDE68A`), `TrashDialog.xaml` 흰색 `TrashCalendarStyle`·어두운 `#0F172A`/`#0B132B` 패널을 시맨틱 브러시로 교체.
+     - `ConflictResolutionDialog`, `CertificateDetailDialog`, `FolderTreeCleanupDialog` 코드 비하인드 하드코딩 색상을 동적 리소스 참조(`SetResourceReference` / `KindBrush`)로 교체하고 16+ 다이얼로그의 헤더 카드(`CornerRadius="10"`) 및 여백 계층 정비.
+  4. **자동 테마 안전 검증 스크립트 (`scripts/check_wpf_theme_safety.py`)**:
+     - 22개 XAML 파일 XML/리소스 검증, 21개 전역 스타일 확인, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 대비 검사, 깨진 `StringFormat` 바인딩 및 금지 색상 검출 자동화.
+  5. **시맨틱 버전 `v2.7.1` 승격 & 8대 영역·`docs/` 전 문서 동기화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, XAML 기본 버전 표기, `installer.iss`, `build.bat/.cmd/.ps1`, `.github/workflows/build.yml`, `README.md`, `docs/*` 문서를 `v2.7.1` (`2026-12-19`) 기준으로 동기화.
+- **검증 결과**:
+  - `python3 scripts/check_wpf_theme_safety.py` 통과(22개 XAML, 21개 전역 스타일, 4개 테마 15개 대비 쌍 `PASS`), 수정 C# 파일 4개 렉서/중괄호 균형 `OK`, 버전 동기화 전수 감사 완료(Linux 컨테이너 .NET SDK 미탑재로 Windows `dotnet build` 및 렌더링 확인은 CI/Windows 환경 실행 필요).
 
 ### 📝 [작업 차수 209] v2.7.0 환경 설정 셀프 업데이트·점검 안전 제어, SHA-256 검증 강화, 통합 점검 메뉴·충돌 백업 필터 & 폴더 트리 정리 · 문서·버전 동기화 (WPF & Web)
 - **작업 일시**: 2026-12-19 00:25 KST

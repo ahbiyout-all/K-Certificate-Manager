@@ -16,6 +16,26 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.7.1] - 2026-12-19
+**변경 구분**: `PATCH` (WPF `점검·정리` 컨텍스트 메뉴 가독성 결함 수정, 4대 테마 전수 가독성 감사·시맨틱 색상 토큰 18종 및 전역 컨트롤 스타일 21종 도입, 다이얼로그 UI 모던화, 자동 테마 안전·WCAG 대비 검증 스크립트 추가 및 `v2.7.1` 전역 동기화)
+
+#### 🛠️ `점검·정리` 컨텍스트 메뉴 가독성 결함 수정 (WPF: `App.xaml`, `MainWindow.xaml`)
+- **원인 해결**: `App.xaml`의 암시적 `TextBlock` 스타일이 스타일 없는 Windows 기본 팝업(`ContextMenu`, `Calendar`/`DatePicker`)에 밝은 글자색을 강제해 메뉴 텍스트가 안 보이던 문제를 해결했습니다.
+- **전역 메뉴 스타일 및 바인딩 교정**: 4대 테마 연동 `ContextMenu`, `MenuItem`(빈 `InputGestureText` 자동 접힘), 범위 지정 `Separator` 스타일을 신설하고, `MainWindow.xaml`의 `MenuItem.Header` `StringFormat` 무시 오류 3건을 `<MenuItem.Header><TextBlock .../></MenuItem.Header>` 구조로 수정했으며 `DataGrid.ContextMenu` 삭제 항목 색상을 `{DynamicResource AccentRoseBrush}`로 변경했습니다.
+
+#### 🎨 전수 테마·가독성 감사, 시맨틱 토큰 18종 & 전역 컨트롤 스타일 21종 (`App.xaml`, `MainViewModel.cs`, 16+ Views, 3 Code-Behind)
+- **시맨틱 브러시 토큰 18종 추가 (`App.xaml`, `MainViewModel.ApplyTheme`)**: `SurfaceInset`, `InfoSurface/Border/Text`, `SuccessSurface/Border/Text`, `WarningSurface/Border/Text`, `DangerSurface/Border/Text`, `HighlightSurface/Border/Text`, `BadgeNeutralBg/Text` `Color`/`SolidColorBrush`를 4개 테마(`dark`, `gray`, `beige`, `white`)에 일괄 주입했습니다.
+- **전역 컨트롤 스타일 21종 통합**: `CheckBox`, `TextBox`, `PasswordBox`, `Slider`, `ProgressBar`, `TabControl`, `TabItem`, `Expander`, `ListBoxItem`, `CalendarDayButton`, `CalendarButton`, `CalendarItem`, `Calendar`(`ThemedCalendarStyle`), `DatePickerTextBox`, `DatePicker`(기존 `ContextMenu`, `MenuItem`, `Separator`, `ToolTip`, `ComboBox`, `ComboBoxItem`, `DataGridColumnHeader`, `ScrollBar` 포함)를 테마 연동 스타일로 통일했습니다.
+- **주요 가독성 결함 수정 & 다이얼로그 여백·계층 개선**:
+  - `MainWindow.xaml`: 점검 이슈 배지(`#0F172A` on `AccentAmberBrush`, 라이트 테마에서 짙은 갈색 배경으로 가독성 붕괴)와 만료 경고 배너(`#FDE68A`)를 `Warning*`/`Danger*` 토큰으로 교체했습니다.
+  - `TrashDialog.xaml`: 하드코딩된 흰색 `TrashCalendarStyle` 및 어두운 `#0F172A`/`#0B132B` 패널을 전역 테마 달력·시맨틱 브러시로 교체했습니다.
+  - `ConflictResolutionDialog`, `CertificateDetailDialog`, `FolderTreeCleanupDialog`, `SecurityGuideDialog`, `UpdateNotificationDialog`, `DuplicateConflictDialog`, `StartupWorkflowDialog`, `DiagnosticsRepairDialog`, `SettingsDialog`, `OperationCompleteDialog`, `TargetDrivePickerDialog`, `PcToUsbTransferDialog`, `RenewalGuidanceDialog`, `ActivityLogDialog`, `BackupHistoryDialog`, `ExpiredCleanupDialog`, `SearchLocationsDialog`의 하드코딩 색상 및 코드 비하인드 색상을 동적 리소스 참조로 전환하고 헤더 카드(`CornerRadius="10"`)와 여백 계층을 정비했습니다.
+
+#### ✅ 자동 테마 안전·WCAG 명도 대비 검증 스크립트 (`scripts/check_wpf_theme_safety.py`)
+- 22개 XAML 파일의 UTF-8/XML 무결성, 리소스 키 해석, `App.xaml` 내 21개 전역 스타일 존재 여부, `MainViewModel.ApplyTheme()`의 26개 필수 브러시 주입, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 명도 대비 쌍, 깨진 `Header`/`Content` `StringFormat` 바인딩, 흰색 달력 하드코딩 및 금지된 테마 무시 색상을 자동 검사합니다.
+
+---
+
 ### 🚀 [v2.7.0] - 2026-12-19
 **변경 구분**: `MINOR` (환경 설정 셀프 업데이트 관리·점검 안전 제어, SHA-256 검증 강화 무음 백그라운드 셀프 업데이트 엔진, 통합 `점검·정리 ▾` 메뉴 & 휴지통 충돌 백업 전용 필터, 잘못된 위치 복구/제거·충돌 선택·폴더 트리 안전 정리 및 `v2.7.0` 전역 동기화)
 

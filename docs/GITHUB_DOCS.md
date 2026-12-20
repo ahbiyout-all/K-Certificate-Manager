@@ -1,4 +1,4 @@
-# 🐙 GitHub Documentation: K-Certificate Manager (K-인증서 매니저) v2.7.0
+# 🐙 GitHub Documentation: K-Certificate Manager (K-인증서 매니저) v2.7.1
 
 ---
 
@@ -6,8 +6,10 @@
 
 **K-Certificate Manager (K-인증서 매니저)**는 대한민국 공무원 행정전자서명(GPKI/EPKI/MPKI) 및 금융 공동인증서(NPKI)를 자동 탐색하고, PC와 이동식 USB 메모리 간에 양방향으로 안전하게 복사·백업·복원하는 오픈소스 보안 관리 도구입니다.
 
-### 🌟 Key Features in v2.7.0
-1. **Self-Update Management & Maintenance Safety Controls in Settings (`SettingsDialog.xaml(.cs)`, `SettingsService.cs`, `MainWindow.xaml`)**:
+### 🌟 Key Features in v2.7.1
+0. **WPF Theme & Readability Audit + Automated Contrast Gate (`App.xaml`, `MainViewModel.cs`, `scripts/check_wpf_theme_safety.py`)**:
+   - `점검·정리` 컨텍스트 메뉴 가독성 결함 및 `Header StringFormat` 바인딩 오류 3건 수정, 시맨틱 토큰 18종·전역 컨트롤 스타일 21종 도입(`DatePicker`/`Calendar`, `TextBox`/`TabControl`, `ProgressBar`/`CheckBox`/`Slider`), 점검 배지·만료 경고 배너·휴지통 달력 및 16+ 다이얼로그 모던화, 4개 테마 WCAG AA(`>= 4.5:1`) 자동 검증 스크립트 추가.
+1. **Self-Update Management & Maintenance Safety Controls (`SettingsDialog.xaml(.cs)`, `SettingsService.cs`, `MainWindow.xaml`)**:
    - 시작 시 자동 확인, 백그라운드 무음 다운로드 후 상단 재시작 안내 배지(작업 강제 종료 없음), 최근 확인 시각, 업데이트 로그 열기, 지금 재시작 설치, 시작 시 만료·위치 오류 알림(자동 삭제 없음), 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일) 및 점검·정리 바로가기 제공.
 2. **Hardened Self-Update Verification & CI Checksum Sidecar (`SelfUpdateValidator.cs`, `UpdateCheckerService.cs`, `.github/workflows/build.yml`)**:
    - 공식 GitHub HTTPS 호스트 검증, `.sha256` 사이드카 및 에셋 `digest` 기반 실제 SHA-256 검증, Zip Slip 방어, PowerShell 단일 따옴표 이스케이프, `update.log` 기록 및 휴대용 백업·롤백 지원.
@@ -26,7 +28,7 @@
 8. **2026 Korea Cert Trends Guide & RSA 3072-bit Security Posture (`certParser.ts`, `KoreanCertPolicyOids.cs`, `SecurityGuideModal.tsx`, `SecurityGuideDialog.xaml`, `DiagnosticsRepairModal.tsx`, `DiagnosticsRepairDialog.xaml`)**:
    - 오프라인 X.509 ASN.1 파서로 공개키 비트 길이(1024/2048/3072/4096-bit, ECDSA)와 서명 알고리즘을 분석해 `3072-bit 권장` / `2048-bit 전환 대상` / `1024-bit·SHA-1 취약` 3단계 진단 및 `보안강도 점검 (3072-bit)` 탭, 2026 국내 인증 동향·모바일 신분증 8종 안내, 위치 불일치 경고·권고 제공.
 9. **Class1 Institutional Certificate Pairing, Low-Glare Themes & Pure C# Core DLL (`installer.iss`)**:
-   - `C:\GPKI\Certificate\class1` 기관/특수목적 인증서 개인키 페어링·배지·`'CLASS1'` 필터, 저눈부심 회색·베이지 포함 4대 테마, 외부 의존성 0% `KCert.Core.dll`/`KCert.Crypto.dll`, DPAPI/AES-256 보호 보관함, Unpacked Multi-File 설치, 방화벽 자동 등록, `/VERYSILENT /NORESTART` 무인 설치 및 `/dist/v2.7.0/` 분리 출력 지원.
+   - `C:\GPKI\Certificate\class1` 기관/특수목적 인증서 개인키 페어링·배지·`'CLASS1'` 필터, 저눈부심 회색·베이지 포함 4대 테마, 외부 의존성 0% `KCert.Core.dll`/`KCert.Crypto.dll`, DPAPI/AES-256 보호 보관함, Unpacked Multi-File 설치, 방화벽 자동 등록, `/VERYSILENT /NORESTART` 무인 설치 및 `/dist/v2.7.1/` 분리 출력 지원.
 
 ---
 
@@ -50,12 +52,12 @@ npm run build
 # 통합 자동 빌드 스크립트 실행
 .\build.ps1
 
-# 빌드 결과물 (dist/v2.7.0/ 폴더 생성)
+# 빌드 결과물 (dist/v2.7.1/ 폴더 생성)
 # ├── web/           (Vite 프로덕션 번들)
 # ├── win-x64/       (C# WPF 데스크톱 실행 바이너리 KCertManager.exe & Lite)
 # ├── core-dll/      (순수 독립 C# DLL KCert.Core.dll / KCert.Crypto.dll)
 # ├── unpacked/      (클린 무설치 폴더 풀림 구조)
-# └── installer/     (Inno Setup kcert-manager-v2.7.0-setup.exe & .sha256)
+# └── installer/     (Inno Setup kcert-manager-v2.7.1-setup.exe & .sha256)
 ```
 
 ---
@@ -64,12 +66,12 @@ npm run build
 
 - **AppID**: `{{8F5B123A-4C2E-497B-902B-6277D8C7B8E1}}`
 - **Installation Directory**: `{autopf}\K-Certificate Manager` (Unpacked Multi-File)
-- **Silent Install Support**: `kcert-manager-v2.7.0-setup.exe /VERYSILENT /NORESTART`
+- **Silent Install Support**: `kcert-manager-v2.7.1-setup.exe /VERYSILENT /NORESTART`
 - **Firewall Registration (netsh.exe)**:
   - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager"`
-  - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager v2.7.0"`
+  - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager v2.7.1"`
   - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저"`
-  - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저 v2.7.0"`
+  - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저 v2.7.1"`
 
 ---
 

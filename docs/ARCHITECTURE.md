@@ -268,12 +268,22 @@
 
 ---
 
-## 19. 메타데이터 & 개발자
+## 19. WPF 시맨틱 디자인 시스템 & 테마 안전 자동 검증 (`v2.7.1`)
+
+1. **18종 시맨틱 토큰 & 21종 전역 컨트롤 스타일 (`App.xaml`, `MainViewModel.ApplyTheme`)**:
+   - `SurfaceInset`, `InfoSurface/Border/Text`, `SuccessSurface/Border/Text`, `WarningSurface/Border/Text`, `DangerSurface/Border/Text`, `HighlightSurface/Border/Text`, `BadgeNeutralBg/Text` `Color`/`SolidColorBrush`를 4개 테마(`dark`, `gray`, `beige`, `white`)에 동적 주입합니다.
+   - `ContextMenu`, `MenuItem`, `Separator`, `Calendar*`, `DatePicker*`, `TextBox`, `PasswordBox`, `TabControl`, `TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem` 등 21개 전역 컨트롤 스타일을 통해 Windows 기본 Aero 팝업의 암시적 `TextBlock` 색상 누출을 차단합니다.
+2. **자동 테마 안전·WCAG 대비 검증 게이트 (`scripts/check_wpf_theme_safety.py`)**:
+   - XAML XML/리소스 키, 전역 스타일 등록, `ApplyTheme` 필수 브러시 주입, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 대비 쌍, 깨진 `Header`/`Content` `StringFormat` 바인딩, 흰색 달력 하드코딩 및 금지 색상을 정적 검증합니다.
+
+---
+
+## 20. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.7.0` (SemVer 2.0.0)
+- **버전**: `v2.7.1` (SemVer 2.0.0)
 
 
