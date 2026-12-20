@@ -1,6 +1,5 @@
 using System;
 using System.Windows;
-using System.Windows.Media;
 using KCert.Core.Diagnostics;
 
 namespace KCertManager.Wpf.Views
@@ -28,9 +27,9 @@ namespace KCertManager.Wpf.Views
             {
                 TxtHeaderTitle.Text = "🔄 표준 위치에 동일한 인증서가 이미 존재합니다";
                 TxtHeaderSubtitle.Text = "표준 경로에 SHA-256 지문이 같은 인증서가 이미 보관되어 있습니다. 아래 비교를 확인한 뒤 진행 방식을 선택해 주세요.";
-                BannerMatchStatus.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#064E3B")!);
-                BannerMatchStatus.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#10B981")!);
-                TxtMatchStatus.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A7F3D0")!);
+                BannerMatchStatus.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SuccessSurfaceBrush");
+                BannerMatchStatus.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "SuccessBorderBrush");
+                TxtMatchStatus.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SuccessTextBrush");
                 TxtMatchStatus.Text = "✓ SHA-256 해시가 동일한 인증서입니다. 일반적으로 '기존 인증서 유지 후 비표준본 제거'를 권장하며, 필요 시 기존본을 백업한 뒤 덮어쓸 수도 있습니다.";
             }
             else

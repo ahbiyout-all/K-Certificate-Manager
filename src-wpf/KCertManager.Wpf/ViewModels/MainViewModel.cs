@@ -1218,6 +1218,12 @@ namespace KCertManager.Wpf.ViewModels
                 System.Windows.Media.Color copiedRowBg, copiedRowText;
                 System.Windows.Media.Color scrollBarTrack, scrollBarThumb, scrollBarThumbHover;
                 System.Windows.Media.Color toolTipBg, toolTipText, toolTipBorder;
+                System.Windows.Media.Color surfaceInset, badgeNeutralBg, badgeNeutralText;
+                System.Windows.Media.Color infoSurface, infoBorder, infoText;
+                System.Windows.Media.Color successSurface, successBorder, successText;
+                System.Windows.Media.Color warningSurface, warningBorder, warningText;
+                System.Windows.Media.Color dangerSurface, dangerBorder, dangerText;
+                System.Windows.Media.Color highlightSurface, highlightBorder, highlightText;
 
                 if (normalizedTheme == "dark" || normalizedTheme == "pastel-black")
                 {
@@ -1250,6 +1256,25 @@ namespace KCertManager.Wpf.ViewModels
                     toolTipBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1E293B");
                     toolTipText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F8FAFC");
                     toolTipBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#3B82F6");
+
+                    surfaceInset = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#121620");
+                    infoSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0E2240");
+                    infoBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2563EB");
+                    infoText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#93C5FD");
+                    successSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#072E24");
+                    successBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#059669");
+                    successText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6EE7B7");
+                    warningSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#332006");
+                    warningBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D97706");
+                    warningText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FCD34D");
+                    dangerSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#36121C");
+                    dangerBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E11D48");
+                    dangerText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FDA4AF");
+                    highlightSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#24193D");
+                    highlightBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#7C3AED");
+                    highlightText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#C4B5FD");
+                    badgeNeutralBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#262E3F");
+                    badgeNeutralText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CBD5E1");
                 }
                 else if (normalizedTheme == "gray" || normalizedTheme == "pastel-gray")
                 {
@@ -1283,6 +1308,25 @@ namespace KCertManager.Wpf.ViewModels
                     toolTipBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1E293B");
                     toolTipText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EEF2F6");
                     toolTipBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#495667");
+
+                    surfaceInset = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D3DCE6");
+                    infoSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4E2F0");
+                    infoBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2C5F8F");
+                    infoText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#163F6B");
+                    successSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CDE3D9");
+                    successBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1B6B4F");
+                    successText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#12503A");
+                    warningSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EBE0C6");
+                    warningBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A86914");
+                    warningText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#734206");
+                    dangerSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EED4DA");
+                    dangerBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B92B47");
+                    dangerText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#8F1F36");
+                    highlightSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#DDD6EC");
+                    highlightBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#5E4396");
+                    highlightText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#3D286B");
+                    badgeNeutralBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#C7D1DE");
+                    badgeNeutralText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1F2A37");
                 }
                 else if (normalizedTheme == "beige" || normalizedTheme == "pastel-beige")
                 {
@@ -1316,6 +1360,25 @@ namespace KCertManager.Wpf.ViewModels
                     toolTipBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2C2620");
                     toolTipText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F5F1E8");
                     toolTipBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B88228");
+
+                    surfaceInset = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E4DDD0");
+                    infoSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#DEE6EE");
+                    infoBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#35608A");
+                    infoText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1A426B");
+                    successSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#DAE8DE");
+                    successBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#266D4F");
+                    successText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#18543C");
+                    warningSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EFE3C8");
+                    warningBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#AA6B14");
+                    warningText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#754308");
+                    dangerSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F1DAD9");
+                    dangerBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B4324B");
+                    dangerText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#8F2337");
+                    highlightSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E6DDEC");
+                    highlightBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6A4B9C");
+                    highlightText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#442D6B");
+                    badgeNeutralBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#DDD5C5");
+                    badgeNeutralText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2C2620");
                 }
                 else // white (pastel-white, classic)
                 {
@@ -1348,6 +1411,25 @@ namespace KCertManager.Wpf.ViewModels
                     toolTipBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0F172A");
                     toolTipText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFFFFF");
                     toolTipBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2563EB");
+
+                    surfaceInset = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F1F5F9");
+                    infoSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#EFF6FF");
+                    infoBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#3B82F6");
+                    infoText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1E40AF");
+                    successSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#ECFDF5");
+                    successBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#10B981");
+                    successText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#065F46");
+                    warningSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFFBEB");
+                    warningBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D97706");
+                    warningText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#92400E");
+                    dangerSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFF1F2");
+                    dangerBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E11D48");
+                    dangerText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#9F1239");
+                    highlightSurface = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F5F3FF");
+                    highlightBorder = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#7C3AED");
+                    highlightText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#5B21B6");
+                    badgeNeutralBg = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E2E8F0");
+                    badgeNeutralText = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1E293B");
                 }
 
                 res["BgDark"] = bgDark;
@@ -1374,6 +1456,25 @@ namespace KCertManager.Wpf.ViewModels
                 res["ToolTipText"] = toolTipText;
                 res["ToolTipBorder"] = toolTipBorder;
 
+                res["SurfaceInset"] = surfaceInset;
+                res["InfoSurface"] = infoSurface;
+                res["InfoBorder"] = infoBorder;
+                res["InfoText"] = infoText;
+                res["SuccessSurface"] = successSurface;
+                res["SuccessBorder"] = successBorder;
+                res["SuccessText"] = successText;
+                res["WarningSurface"] = warningSurface;
+                res["WarningBorder"] = warningBorder;
+                res["WarningText"] = warningText;
+                res["DangerSurface"] = dangerSurface;
+                res["DangerBorder"] = dangerBorder;
+                res["DangerText"] = dangerText;
+                res["HighlightSurface"] = highlightSurface;
+                res["HighlightBorder"] = highlightBorder;
+                res["HighlightText"] = highlightText;
+                res["BadgeNeutralBg"] = badgeNeutralBg;
+                res["BadgeNeutralText"] = badgeNeutralText;
+
                 res["BgDarkBrush"] = new System.Windows.Media.SolidColorBrush(bgDark);
                 res["BgCardBrush"] = new System.Windows.Media.SolidColorBrush(bgCard);
                 res["BgCardHoverBrush"] = new System.Windows.Media.SolidColorBrush(bgCardHover);
@@ -1399,6 +1500,25 @@ namespace KCertManager.Wpf.ViewModels
                 res["ToolTipBgBrush"] = new System.Windows.Media.SolidColorBrush(toolTipBg);
                 res["ToolTipTextBrush"] = new System.Windows.Media.SolidColorBrush(toolTipText);
                 res["ToolTipBorderBrush"] = new System.Windows.Media.SolidColorBrush(toolTipBorder);
+
+                res["SurfaceInsetBrush"] = new System.Windows.Media.SolidColorBrush(surfaceInset);
+                res["InfoSurfaceBrush"] = new System.Windows.Media.SolidColorBrush(infoSurface);
+                res["InfoBorderBrush"] = new System.Windows.Media.SolidColorBrush(infoBorder);
+                res["InfoTextBrush"] = new System.Windows.Media.SolidColorBrush(infoText);
+                res["SuccessSurfaceBrush"] = new System.Windows.Media.SolidColorBrush(successSurface);
+                res["SuccessBorderBrush"] = new System.Windows.Media.SolidColorBrush(successBorder);
+                res["SuccessTextBrush"] = new System.Windows.Media.SolidColorBrush(successText);
+                res["WarningSurfaceBrush"] = new System.Windows.Media.SolidColorBrush(warningSurface);
+                res["WarningBorderBrush"] = new System.Windows.Media.SolidColorBrush(warningBorder);
+                res["WarningTextBrush"] = new System.Windows.Media.SolidColorBrush(warningText);
+                res["DangerSurfaceBrush"] = new System.Windows.Media.SolidColorBrush(dangerSurface);
+                res["DangerBorderBrush"] = new System.Windows.Media.SolidColorBrush(dangerBorder);
+                res["DangerTextBrush"] = new System.Windows.Media.SolidColorBrush(dangerText);
+                res["HighlightSurfaceBrush"] = new System.Windows.Media.SolidColorBrush(highlightSurface);
+                res["HighlightBorderBrush"] = new System.Windows.Media.SolidColorBrush(highlightBorder);
+                res["HighlightTextBrush"] = new System.Windows.Media.SolidColorBrush(highlightText);
+                res["BadgeNeutralBgBrush"] = new System.Windows.Media.SolidColorBrush(badgeNeutralBg);
+                res["BadgeNeutralTextBrush"] = new System.Windows.Media.SolidColorBrush(badgeNeutralText);
 
                 res[SystemColors.HighlightBrushKey] = new System.Windows.Media.SolidColorBrush(selectedRowBg);
                 res[SystemColors.HighlightTextBrushKey] = new System.Windows.Media.SolidColorBrush(selectedRowText);

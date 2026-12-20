@@ -21,14 +21,14 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Header -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="16,12" Margin="0,0,0,12" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1">
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock x:Name="TxtHeaderTitle" Text="⚠️ 표준 위치에 이미 인증서가 존재합니다" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}"/>
+                    <TextBlock x:Name="TxtHeaderTitle" Text="⚠️ 표준 위치에 이미 인증서가 존재합니다" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}"/>
                     <TextBlock x:Name="TxtHeaderSubtitle" Text="기존 인증서와 이동하려는 비표준 인증서를 비교한 뒤 진행 방식을 선택해 주세요." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <Button Grid.Column="1" Click="BtnCancel_Click" Style="{StaticResource TitleBarCloseButton}" VerticalAlignment="Top" ToolTip="건너뛰기/취소">
@@ -38,8 +38,8 @@
         </Border>
 
         <!-- 2. Identity Match / Conflict Status Strip -->
-        <Border x:Name="BannerMatchStatus" Grid.Row="1" Background="#451A03" BorderBrush="#D97706" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,12">
-            <TextBlock x:Name="TxtMatchStatus" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#FDE68A" TextWrapping="Wrap"/>
+        <Border x:Name="BannerMatchStatus" Grid.Row="1" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+            <TextBlock x:Name="TxtMatchStatus" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"/>
         </Border>
 
         <!-- 3. Side-by-side Metadata Comparison -->
@@ -59,22 +59,22 @@
                     <TextBlock x:Name="TxtExistingValidTo" Text="만료일: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtExistingKeys" Text="키 구성: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtExistingHash" Text="SHA-256: -" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
-                    <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="5" Padding="8,6" Margin="0,8,0,0">
+                    <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
                         <TextBlock x:Name="TxtExistingPath" Text="-" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>
             </Border>
 
             <!-- Incoming Non-Standard Certificate -->
-            <Border Grid.Column="2" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="14" BorderBrush="{DynamicResource AccentAmberBrush}" BorderThickness="1">
+            <Border Grid.Column="2" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="14" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="📂 이동할 비표준 위치 인증서 (원본)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="📂 이동할 비표준 위치 인증서 (원본)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,8"/>
                     <TextBlock x:Name="TxtSourceCn" Text="-" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtSourceIssuer" Text="발급기관: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="TxtSourceValidTo" Text="만료일: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtSourceKeys" Text="키 구성: -" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                     <TextBlock x:Name="TxtSourceHash" Text="SHA-256: -" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource AccentTextBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
-                    <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="5" Padding="8,6" Margin="0,8,0,0">
+                    <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0">
                         <TextBlock x:Name="TxtSourcePath" Text="-" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>

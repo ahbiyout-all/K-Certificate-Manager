@@ -198,9 +198,9 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🛠️" Margin="0,0,4,0"/>
                                 <TextBlock Text="점검·정리" FontWeight="SemiBold"/>
-                                <Border Background="{DynamicResource AccentAmberBrush}" CornerRadius="4" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center"
+                                <Border Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,0" Margin="5,0,0,0" VerticalAlignment="Center"
                                         Visibility="{Binding HasMaintenanceIssues, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="{Binding MaintenanceIssueCount}" FontSize="10" FontWeight="Bold" Foreground="#0F172A"/>
+                                    <TextBlock Text="{Binding MaintenanceIssueCount}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}"/>
                                 </Border>
                                 <TextBlock Text=" ▾" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
@@ -279,7 +279,7 @@
         <DockPanel Grid.Row="1">
             <!-- Staged Self-Update Ready Banner (Silent background download completed) -->
             <Border DockPanel.Dock="Top"
-                    Background="#0B2545" BorderBrush="#38BDF8" BorderThickness="0,0,0,1.5" Padding="18,9"
+                    Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="0,0,0,1.5" Padding="18,9"
                     Visibility="{Binding HasStagedUpdate, Converter={StaticResource BoolToVis}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -289,7 +289,7 @@
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="🚀" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding StagedUpdateBannerText}" FontSize="12.5" FontWeight="SemiBold" Foreground="#E0F2FE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding StagedUpdateBannerText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InfoTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -683,8 +683,8 @@
                                                         <TextBlock Text="{Binding Name}" FontWeight="ExtraBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" Margin="0,0,4,0"/>
                                                         <TextBlock Text="{Binding VolumeLabel, StringFormat='{}[{0}]'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                                         <!-- Storage Port Tag -->
-                                                        <Border Background="#1E3A8A" CornerRadius="3" Padding="4,1">
-                                                            <TextBlock Text="{Binding PhysicalPortDetail}" FontSize="9" Foreground="#93C5FD" FontWeight="SemiBold"/>
+                                                        <Border Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="4,1">
+                                                            <TextBlock Text="{Binding PhysicalPortDetail}" FontSize="9" Foreground="{DynamicResource InfoTextBrush}" FontWeight="SemiBold"/>
                                                         </Border>
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding FormattedFreeSpace}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
@@ -880,12 +880,12 @@
                                 CornerRadius="6" Padding="12,7" Margin="0,0,0,8" BorderThickness="1">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#451A03"/>
-                                    <Setter Property="BorderBrush" Value="#D97706"/>
+                                    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsExpiryCritical}" Value="True">
-                                            <Setter Property="Background" Value="#4C0519"/>
-                                            <Setter Property="BorderBrush" Value="#E11D48"/>
+                                            <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -897,7 +897,18 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="⚠️ " FontSize="12" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding ExpiryBannerMessage}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FDE68A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding ExpiryBannerMessage}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExpiryCritical}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                                     <Button Click="OpenExpiryRenewalGuidance_Click" Style="{StaticResource PrimaryButton}" Padding="10,4" Margin="0,0,6,0">
@@ -1038,8 +1049,8 @@
                                 <DataGridTemplateColumn Header="구분" Width="125" SortMemberPath="CategoryBadgeText" CanUserSort="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Border Background="#1E3A8A" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding CategoryBadgeText}" FontSize="11" Foreground="#93C5FD" FontWeight="SemiBold"/>
+                                            <Border Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left">
+                                                <TextBlock Text="{Binding CategoryBadgeText}" FontSize="11" Foreground="{DynamicResource InfoTextBrush}" FontWeight="SemiBold"/>
                                             </Border>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -1082,9 +1093,9 @@
                                                     </Border>
                                                     <!-- Non-Standard / Misplaced Path Badge -->
                                                     <Border Visibility="{Binding IsCustomPath, Converter={StaticResource BoolToVis}}"
-                                                            Background="#78350F" BorderBrush="#D97706" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center"
+                                                            Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center"
                                                             ToolTip="{Binding LocationNoticeText}">
-                                                        <TextBlock Text="{Binding StandardLocationBadgeText}" FontSize="10" Foreground="#FDE68A" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding StandardLocationBadgeText}" FontSize="10" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold"/>
                                                     </Border>
                                                 </StackPanel>
                                                 <TextBlock Text="{Binding DirectoryPath}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" TextTrimming="CharacterEllipsis" MaxHeight="16" ToolTip="{Binding DirectoryPath}"/>
@@ -1244,8 +1255,8 @@
                                         <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,0,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                                             <StackPanel>
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                    <Border Background="#1E3A8A" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                                                        <TextBlock Text="{Binding SelectedCertificate.CategoryBadgeText}" FontSize="11" FontWeight="Bold" Foreground="#93C5FD"/>
+                                                    <Border Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
+                                                        <TextBlock Text="{Binding SelectedCertificate.CategoryBadgeText}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
                                                     </Border>
                                                     <Border Visibility="{Binding SelectedCertificate.ShowClass1Badge, Converter={StaticResource BoolToVis}}"
                                                             Background="{Binding SelectedCertificate.Class1BadgeBgHex}" BorderBrush="{Binding SelectedCertificate.Class1BadgeBorderHex}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0"
@@ -1428,12 +1439,12 @@
 
                                                 <!-- Misplaced / Non-Standard Path Recommendation Card -->
                                                 <Border Visibility="{Binding SelectedCertificate.IsCustomPath, Converter={StaticResource BoolToVis}}"
-                                                        Background="#451A03" BorderBrush="#D97706" BorderThickness="1" CornerRadius="6" Padding="10,9" Margin="0,0,0,10">
+                                                        Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10,9" Margin="0,0,0,10">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding SelectedCertificate.LocationIssueTitle, StringFormat='{}⚠️ {0}'}" FontSize="11.5" FontWeight="Bold" Foreground="#FDE68A" TextWrapping="Wrap"/>
-                                                        <TextBlock Text="{Binding SelectedCertificate.LocationNoticeText}" FontSize="11" Foreground="#FEF3C7" TextWrapping="Wrap" Margin="0,4,0,6"/>
-                                                        <TextBlock Text="권장 표준 폴더:" FontSize="10.5" FontWeight="Bold" Foreground="#34D399"/>
-                                                        <TextBlock Text="{Binding SelectedCertificate.RecommendedStandardPath}" FontSize="10.5" FontFamily="Consolas" Foreground="#A7F3D0" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                                                        <TextBlock Text="{Binding SelectedCertificate.LocationIssueTitle, StringFormat='{}⚠️ {0}'}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding SelectedCertificate.LocationNoticeText}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                                                        <TextBlock Text="권장 표준 폴더:" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
+                                                        <TextBlock Text="{Binding SelectedCertificate.RecommendedStandardPath}" FontSize="10.5" FontFamily="Consolas" Foreground="{DynamicResource AccentGreenBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
                                                         <StackPanel Orientation="Horizontal">
                                                             <Button Command="{Binding MoveSelectedCertToStandardCommand}" Style="{StaticResource SuccessButton}" Padding="10,5" Margin="0,0,6,0">
                                                                 <TextBlock Text="📁 표준 폴더로 이동" FontSize="11" FontWeight="Bold"/>
@@ -1595,7 +1606,7 @@
 
         <!-- Guided Workflow Overlay Banner -->
         <Border Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Stretch" Panel.ZIndex="90"
-                Margin="16,10,16,0" Background="#0F172A" BorderBrush="#3B82F6" BorderThickness="2" CornerRadius="10" Padding="14,10"
+                Margin="16,10,16,0" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="2" CornerRadius="10" Padding="14,10"
                 Visibility="{Binding IsGuidedWorkflowActive, Converter={StaticResource BoolToVis}}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -1605,11 +1616,11 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#1E3A8A" CornerRadius="6" Padding="8,4" Margin="0,0,10,0">
-                        <TextBlock Text="{Binding GuidedWorkflowTitle}" FontSize="12" FontWeight="Bold" Foreground="#60A5FA"/>
+                    <Border Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding GuidedWorkflowTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
                     </Border>
-                    <TextBlock Text="{Binding GuidedWorkflowStepTitle}" FontSize="13" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Text="{Binding GuidedWorkflowStepDescription}" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding GuidedWorkflowStepTitle}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{Binding GuidedWorkflowStepDescription}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1623,19 +1634,19 @@
 
         <!-- Floating Interactive Toast Notification Bar with SHA-256 Integrity Badge & File Size/Path Info -->
         <Border Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Right" Panel.ZIndex="100"
-                Margin="0,16,24,0" Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="10" Padding="16,12"
+                Margin="0,16,24,0" Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1.5" CornerRadius="10" Padding="16,12"
                 Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVis}}">
             <StackPanel Orientation="Vertical">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⚡" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding ToastMessage}" FontSize="13" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding ToastMessage}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
 
                     <!-- Integrity Badge -->
                     <Border Visibility="{Binding ToastHasIntegrityBadge, Converter={StaticResource BoolToVis}}"
-                            Background="#065F46" BorderBrush="#34D399" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                            Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,12,0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="🛡️" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="파일 손상 없음 (SHA-256)" FontSize="11" FontWeight="Bold" Foreground="#A7F3D0" VerticalAlignment="Center"/>
+                            <TextBlock Text="파일 손상 없음 (SHA-256)" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
@@ -1644,8 +1655,8 @@
 
                 <!-- Detailed File Path & Size Subtext -->
                 <StackPanel Margin="24,6,0,0" Visibility="{Binding ToastFilePath, Converter={StaticResource NotNullToVis}}">
-                    <TextBlock Text="{Binding ToastFilePath, StringFormat='📂 저장 경로: {0}'}" FontSize="11" FontFamily="Consolas" Foreground="#38BDF8"/>
-                    <TextBlock Text="{Binding ToastFileSize, StringFormat='📊 파일 크기: {0}'}" FontSize="11" Foreground="#94A3B8" Margin="0,1,0,0"/>
+                    <TextBlock Text="{Binding ToastFilePath, StringFormat='📂 저장 경로: {0}'}" FontSize="11" FontFamily="Consolas" Foreground="{DynamicResource AccentTextBrush}"/>
+                    <TextBlock Text="{Binding ToastFileSize, StringFormat='📊 파일 크기: {0}'}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,1,0,0"/>
                 </StackPanel>
             </StackPanel>
         </Border>

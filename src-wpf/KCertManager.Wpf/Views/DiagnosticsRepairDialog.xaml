@@ -72,13 +72,13 @@
         </Border>
 
         <!-- 3. Inline Feedback Banner -->
-        <Border x:Name="BannerFeedback" Grid.Row="2" Visibility="Collapsed" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+        <Border x:Name="BannerFeedback" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="TxtFeedbackMessage" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#A7F3D0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TxtFeedbackMessage" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <Button Grid.Column="1" Click="BtnDismissFeedback_Click" Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="8,0,0,0">
                     <TextBlock Text="✕" FontSize="10"/>
                 </Button>
@@ -138,10 +138,10 @@
                                         </Border>
 
                                         <!-- Preserved Primary Row -->
-                                        <Border Background="#0B2E26" Padding="12,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+                                        <Border Background="{DynamicResource SuccessSurfaceBrush}" Padding="12,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding PrimaryLabel}" FontSize="11.5" FontWeight="Bold" Foreground="#34D399"/>
-                                                <TextBlock Text="{Binding PrimaryPath}" FontSize="11" FontFamily="Consolas, Segoe UI" Foreground="#D1FAE5" TextTrimming="CharacterEllipsis" ToolTip="{Binding PrimaryPath}" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding PrimaryLabel}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
+                                                <TextBlock Text="{Binding PrimaryPath}" FontSize="11" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PrimaryPath}" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Border>
 
@@ -232,18 +232,18 @@
 
                                             <!-- Ambiguity / missing-key confirmation notice -->
                                             <Border Visibility="{Binding HasAmbiguityNotice, Converter={StaticResource BoolToVis}}"
-                                                    Background="#2A1D0B" BorderBrush="#D97706" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
-                                                <TextBlock Text="{Binding AmbiguitySummary}" FontSize="11" FontWeight="SemiBold" Foreground="#FCD34D" TextWrapping="Wrap"/>
+                                                    Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding AmbiguitySummary}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"/>
                                             </Border>
 
                                             <!-- Destination SHA-256 conflict / identical-skip notice -->
                                             <Border Visibility="{Binding HasConflictNotice, Converter={StaticResource BoolToVis}}"
-                                                    Background="#13263A" BorderBrush="#2563EB" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
-                                                <TextBlock Text="{Binding ConflictSummary}" FontSize="11" FontWeight="SemiBold" Foreground="#93C5FD" TextWrapping="Wrap"/>
+                                                    Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding ConflictSummary}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource InfoTextBrush}" TextWrapping="Wrap"/>
                                             </Border>
 
                                             <!-- OID verification trace log -->
-                                            <Border Background="{DynamicResource BgDarkBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="8,5" Margin="0,0,0,6">
                                                 <TextBlock Text="{Binding OidVerificationSummary}" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                             </Border>
 

@@ -23,18 +23,18 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="48" Height="48" Background="#1E3A8A" CornerRadius="8" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="46" Height="46" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="📜" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                         <TextBlock x:Name="TxtCategoryBadge" Text="NPKI (금융/공동)" Background="#2563EB" Foreground="White" FontWeight="Bold" FontSize="11" Padding="8,2" Margin="0,0,6,0"/>
-                        <Border x:Name="BorderClass1Badge" Visibility="Collapsed" Background="#312E81" BorderBrush="#6366F1" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
-                            <TextBlock x:Name="TxtClass1Badge" Text="🏛️ CLASS1 · 공무원(GPKI)" Foreground="#C7D2FE" FontWeight="Bold" FontSize="11"/>
+                        <Border x:Name="BorderClass1Badge" Visibility="Collapsed" Background="{DynamicResource HighlightSurfaceBrush}" BorderBrush="{DynamicResource HighlightBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
+                            <TextBlock x:Name="TxtClass1Badge" Text="🏛️ CLASS1 · 공무원(GPKI)" Foreground="{DynamicResource HighlightTextBrush}" FontWeight="Bold" FontSize="11"/>
                         </Border>
-                        <TextBlock x:Name="TxtStorageBadge" Text="💾 USB 이동식 (E:)" Background="#065F46" Foreground="#6EE7B7" FontWeight="Bold" FontSize="11" Padding="8,2" Margin="0,0,6,0"/>
-                        <TextBlock x:Name="TxtStatusBadge" Text="유효함" Background="#065F46" Foreground="#34D399" FontWeight="Bold" FontSize="11" Padding="8,2"/>
+                        <TextBlock x:Name="TxtStorageBadge" Text="💾 USB 이동식 (E:)" Background="{DynamicResource SuccessSurfaceBrush}" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" FontSize="11" Padding="8,2" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="TxtStatusBadge" Text="유효함" Background="{DynamicResource SuccessSurfaceBrush}" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" FontSize="11" Padding="8,2"/>
                     </StackPanel>
                     <TextBlock x:Name="TxtCommonName" Text="인증서 소유자 이름" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     <TextBlock x:Name="TxtIssuer" Text="발급자: yessignCA Class 1" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>

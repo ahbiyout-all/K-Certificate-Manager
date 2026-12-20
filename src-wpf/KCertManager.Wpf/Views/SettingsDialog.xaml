@@ -16,14 +16,14 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="14,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Margin="0,0,0,16">
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="18,14" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Margin="0,0,0,16">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="40" Height="40" Background="#1E3A8A" CornerRadius="8" Margin="0,0,12,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="44" Height="44" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,12,0" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="⚙️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
@@ -228,9 +228,9 @@
                                     <Run Text="{Binding LastUpdateCheckDisplay, Mode=OneWay}"/>
                                 </TextBlock>
                             </StackPanel>
-                            <Border Grid.Column="1" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="8,4" VerticalAlignment="Center"
+                            <Border Grid.Column="1" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" VerticalAlignment="Center"
                                     Visibility="{Binding HasStagedUpdateReady, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="새 버전 설치 준비됨" FontSize="11" FontWeight="Bold" Foreground="#A7F3D0"/>
+                                <TextBlock Text="새 버전 설치 준비됨" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
                             </Border>
                         </Grid>
 

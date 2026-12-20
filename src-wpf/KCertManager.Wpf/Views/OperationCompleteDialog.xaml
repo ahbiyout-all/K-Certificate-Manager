@@ -19,7 +19,7 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Header Banner with Green/Emerald Theme -->
-        <Border Grid.Row="0" Background="#064E3B" CornerRadius="10" Padding="16,14" Margin="0,0,0,12" BorderBrush="#059669" BorderThickness="1.5">
+        <Border Grid.Row="0" Background="{DynamicResource SuccessSurfaceBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1.5">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -28,20 +28,20 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Success Icon -->
-                <Border Width="46" Height="46" Background="#10B981" CornerRadius="10" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="46" Height="46" Background="{DynamicResource AccentGreenBrush}" CornerRadius="10" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="✓" FontSize="26" FontWeight="ExtraBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <!-- Titles -->
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                        <Border Background="#047857" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
-                            <TextBlock Text="작업 완료 (SUCCESS)" FontSize="10.5" FontWeight="ExtraBold" Foreground="#A7F3D0"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                        <Border Background="{DynamicResource AccentGreenBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
+                            <TextBlock Text="작업 완료 (SUCCESS)" FontSize="10.5" FontWeight="ExtraBold" Foreground="White"/>
                         </Border>
-                        <TextBlock Text="🛡️ 파일 손상 없음 확인 (SHA-256)" FontSize="11" FontWeight="SemiBold" Foreground="#6EE7B7" VerticalAlignment="Center"/>
+                        <TextBlock Text="🛡️ 파일 손상 없음 확인 (SHA-256)" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <TextBlock x:Name="TxtTitle" Text="인증서 복사 완료!" FontSize="16" FontWeight="Bold" Foreground="White"/>
-                    <TextBlock x:Name="TxtSubtitle" Text="선택한 인증서를 안전하게 복사했습니다." FontSize="11" Foreground="#D1FAE5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtTitle" Text="인증서 복사 완료!" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock x:Name="TxtSubtitle" Text="선택한 인증서를 안전하게 복사했습니다." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <!-- Close Button -->
@@ -180,8 +180,8 @@
                                     </Border>
 
                                     <!-- Checkmark Badge -->
-                                    <Border Grid.Column="1" Width="20" Height="20" Background="#065F46" CornerRadius="10" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="#6EE7B7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border Grid.Column="1" Width="20" Height="20" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="✓" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
 
                                     <!-- Cert Name and Issuer/Policy -->
@@ -195,8 +195,8 @@
                                     </Grid>
 
                                     <!-- Copy Complete Status Badge -->
-                                    <Border Grid.Column="3" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
-                                        <TextBlock Text="복사 완료 ✓" FontSize="10" FontWeight="ExtraBold" Foreground="#6EE7B7"/>
+                                    <Border Grid.Column="3" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                                        <TextBlock Text="복사 완료 ✓" FontSize="10" FontWeight="ExtraBold" Foreground="{DynamicResource SuccessTextBrush}"/>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -220,8 +220,8 @@
                 </Expander>
             </Border>
 
-            <Border x:Name="BannerEjectStatus" Visibility="Collapsed" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,8,0,0">
-                <TextBlock x:Name="TxtEjectStatus" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="#A7F3D0" TextWrapping="Wrap"/>
+            <Border x:Name="BannerEjectStatus" Visibility="Collapsed" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,8,0,0">
+                <TextBlock x:Name="TxtEjectStatus" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" TextWrapping="Wrap"/>
             </Border>
         </StackPanel>
 
@@ -242,7 +242,7 @@
                     </StackPanel>
                 </Button>
 
-                <Button x:Name="BtnEjectUsb" Visibility="Collapsed" Click="BtnEjectUsb_Click" Background="#92400E" Foreground="#FEF3C7" BorderBrush="#D97706" BorderThickness="1" FontWeight="Bold" Padding="12,7" Cursor="Hand">
+                <Button x:Name="BtnEjectUsb" Visibility="Collapsed" Click="BtnEjectUsb_Click" Background="{DynamicResource WarningSurfaceBrush}" Foreground="{DynamicResource WarningTextBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" FontWeight="Bold" Padding="12,7" Cursor="Hand">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="BtnBorder"
@@ -255,7 +255,7 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="BtnBorder" Property="Background" Value="#78350F"/>
+                                    <Setter TargetName="BtnBorder" Property="Opacity" Value="0.88"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.45"/>
@@ -265,7 +265,7 @@
                     </Button.Template>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="🔌 " FontSize="11"/>
-                        <TextBlock x:Name="TxtEjectUsb" Text="USB 안전 제거" FontSize="11.5" FontWeight="Bold" Foreground="#FEF3C7"/>
+                        <TextBlock x:Name="TxtEjectUsb" Text="USB 안전 제거" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}"/>
                     </StackPanel>
                 </Button>
             </StackPanel>

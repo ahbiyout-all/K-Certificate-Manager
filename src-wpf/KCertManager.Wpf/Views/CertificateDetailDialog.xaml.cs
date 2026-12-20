@@ -45,18 +45,18 @@ namespace KCertManager.Wpf.Views
             TxtStatusBadge.Text = _cert.StatusDisplayText;
             if (_cert.Status == ExpiryStatus.Expired)
             {
-                TxtStatusBadge.Background = TryCreateBrush("#881337", System.Windows.Media.Color.FromRgb(136, 19, 55));
-                TxtStatusBadge.Foreground = TryCreateBrush("#F87171", System.Windows.Media.Color.FromRgb(248, 113, 113));
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.BackgroundProperty, "DangerSurfaceBrush");
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "DangerTextBrush");
             }
             else if (_cert.Status == ExpiryStatus.ExpiringSoon)
             {
-                TxtStatusBadge.Background = TryCreateBrush("#78350F", System.Windows.Media.Color.FromRgb(120, 53, 15));
-                TxtStatusBadge.Foreground = TryCreateBrush("#FBBF24", System.Windows.Media.Color.FromRgb(251, 191, 36));
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.BackgroundProperty, "WarningSurfaceBrush");
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "WarningTextBrush");
             }
             else
             {
-                TxtStatusBadge.Background = TryCreateBrush("#065F46", System.Windows.Media.Color.FromRgb(6, 95, 70));
-                TxtStatusBadge.Foreground = TryCreateBrush("#34D399", System.Windows.Media.Color.FromRgb(52, 211, 153));
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.BackgroundProperty, "SuccessSurfaceBrush");
+                TxtStatusBadge.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SuccessTextBrush");
             }
             
             TxtStorageBadge.Text = _cert.StorageLocationBadge;

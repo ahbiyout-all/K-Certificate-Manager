@@ -21,8 +21,8 @@
             <!-- Header Section -->
             <StackPanel Grid.Row="0" Margin="0,0,0,16">
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <Border Background="#1E3A8A" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
-                        <TextBlock Text="🚀 K-WORKFLOW" FontSize="11" FontWeight="Bold" Foreground="#60A5FA"/>
+                    <Border Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
+                        <TextBlock Text="🚀 K-WORKFLOW" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
                     </Border>
                     <TextBlock Text="시작 작업 선택" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
@@ -51,10 +51,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Height="44" MinWidth="96" Padding="14,0" CornerRadius="22" Background="#1E3A8A" HorizontalAlignment="Left" Margin="0,0,0,12">
+                        <Border Grid.Row="0" Height="44" MinWidth="96" Padding="14,0" CornerRadius="22" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,12">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="💻" FontSize="17" VerticalAlignment="Center"/>
-                                <TextBlock Text="➔" FontSize="13" FontWeight="Bold" Foreground="#93C5FD" Margin="6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="➔" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}" Margin="6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="💾" FontSize="17" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -62,8 +62,8 @@
                         <TextBlock Grid.Row="1" Text="PC ➔ USB 복사" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                         <TextBlock Grid.Row="2" Text="내 PC 인증서를 USB 메모리에 안전하게 복사합니다." FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 
-                        <Border Grid.Row="3" Background="#0F172A" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
-                            <TextBlock Text="⚡ 3단계 안내 복사" FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA" HorizontalAlignment="Center"/>
+                        <Border Grid.Row="3" Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
+                            <TextBlock Text="⚡ 3단계 안내 복사" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource InfoTextBrush}" HorizontalAlignment="Center"/>
                         </Border>
                     </Grid>
                 </Border>
@@ -78,10 +78,10 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" Height="44" MinWidth="96" Padding="14,0" CornerRadius="22" Background="#065F46" HorizontalAlignment="Left" Margin="0,0,0,12">
+                        <Border Grid.Row="0" Height="44" MinWidth="96" Padding="14,0" CornerRadius="22" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,12">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock Text="💾" FontSize="17" VerticalAlignment="Center"/>
-                                <TextBlock Text="➔" FontSize="13" FontWeight="Bold" Foreground="#6EE7B7" Margin="6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="➔" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Margin="6,0" VerticalAlignment="Center"/>
                                 <TextBlock Text="💻" FontSize="17" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -89,8 +89,8 @@
                         <TextBlock Grid.Row="1" Text="USB ➔ PC 가져오기" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                         <TextBlock Grid.Row="2" Text="USB 인증서를 내 PC 표준 폴더로 바로 가져옵니다." FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 
-                        <Border Grid.Row="3" Background="#0F172A" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
-                            <TextBlock Text="📥 바로 가져오기" FontSize="11" FontWeight="SemiBold" Foreground="#34D399" HorizontalAlignment="Center"/>
+                        <Border Grid.Row="3" Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
+                            <TextBlock Text="📥 바로 가져오기" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" HorizontalAlignment="Center"/>
                         </Border>
                     </Grid>
                 </Border>
@@ -105,15 +105,15 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Border Grid.Row="0" MinWidth="44" Height="44" Padding="10,0" CornerRadius="22" Background="#581C87" HorizontalAlignment="Left" Margin="0,0,0,12">
+                        <Border Grid.Row="0" MinWidth="44" Height="44" Padding="10,0" CornerRadius="22" Background="{DynamicResource HighlightSurfaceBrush}" BorderBrush="{DynamicResource HighlightBorderBrush}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,12">
                             <TextBlock Text="🖥️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
 
                         <TextBlock Grid.Row="1" Text="전체 인증서 보기" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                         <TextBlock Grid.Row="2" Text="인증서 목록, 만료일, 드라이브 현황을 한눈에 봅니다." FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
 
-                        <Border Grid.Row="3" Background="#0F172A" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
-                            <TextBlock Text="📊 메인 화면 이동" FontSize="11" FontWeight="SemiBold" Foreground="#A78BFA" HorizontalAlignment="Center"/>
+                        <Border Grid.Row="3" Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,12,0,0">
+                            <TextBlock Text="📊 메인 화면 이동" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource HighlightTextBrush}" HorizontalAlignment="Center"/>
                         </Border>
                     </Grid>
                 </Border>

@@ -76,7 +76,7 @@
         </Border>
 
         <!-- 2. USB Missing Info Tip Banner (Only shows when no USB is plugged in, does NOT block the table!) -->
-        <Border Grid.Row="2" Background="#2A1B0A" BorderBrush="#D97706" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10"
+        <Border Grid.Row="2" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10"
                 Visibility="{Binding HasRemovableUsb, Converter={StaticResource InverseBoolToVis}}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -85,8 +85,8 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="💡" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="연결된 USB가 없어 내 컴퓨터(C:\)가 기본 선택되었습니다." FontWeight="Bold" Foreground="#FDE68A" FontSize="11.5"/>
-                    <TextBlock Text="USB를 꽂은 뒤 우측 [🔄 드라이브 갱신]을 눌러주세요." Foreground="#FEF3C7" FontSize="10.5" Margin="0,2,0,0"/>
+                    <TextBlock Text="연결된 USB가 없어 내 컴퓨터(C:\)가 기본 선택되었습니다." FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}" FontSize="11.5"/>
+                    <TextBlock Text="USB를 꽂은 뒤 우측 [🔄 드라이브 갱신]을 눌러주세요." Foreground="{DynamicResource TextPrimaryBrush}" FontSize="10.5" Margin="0,2,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -248,9 +248,9 @@
                                                 </Border>
                                                 <!-- Duplicate Locations Badge (if duplicate exists) -->
                                                 <Border Visibility="{Binding HasDuplicateLocations, Converter={StaticResource BoolToVis}}"
-                                                        Background="#1E3A8A" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="3" Padding="4,1" VerticalAlignment="Center"
+                                                        Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center"
                                                         ToolTip="{Binding DuplicateLocationsDetails}">
-                                                    <TextBlock Text="{Binding DuplicateBadgeText}" FontSize="9.5" Foreground="#93C5FD" FontWeight="Bold"/>
+                                                    <TextBlock Text="{Binding DuplicateBadgeText}" FontSize="9.5" Foreground="{DynamicResource InfoTextBrush}" FontWeight="Bold"/>
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding DirectoryPath}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" 

@@ -39,12 +39,21 @@ namespace KCertManager.Wpf.Views
             _ => "[빈 폴더]"
         };
 
-        public string KindBrushHex => Candidate.Kind switch
+        public System.Windows.Media.Brush KindBrush
         {
-            FolderCleanupItemKind.TempFile => "#60A5FA",
-            FolderCleanupItemKind.NestedShellFolder => "#FBBF24",
-            _ => "#34D399"
-        };
+            get
+            {
+                string key = Candidate.Kind switch
+                {
+                    FolderCleanupItemKind.TempFile => "InfoTextBrush",
+                    FolderCleanupItemKind.NestedShellFolder => "WarningTextBrush",
+                    _ => "SuccessTextBrush"
+                };
+                if (Application.Current?.TryFindResource(key) is System.Windows.Media.Brush brush)
+                    return brush;
+                return System.Windows.Media.Brushes.SteelBlue;
+            }
+        }
 
         public string SizeDisplay => Candidate.Kind == FolderCleanupItemKind.TempFile
             ? $"{Math.Max(1, Candidate.SizeBytes / 1024)} KB"

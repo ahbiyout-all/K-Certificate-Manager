@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Header -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="16,12" Margin="0,0,0,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -37,10 +37,10 @@
         </Border>
 
         <!-- 2. Safety Guard Notice -->
-        <Border Grid.Row="1" Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10">
             <TextBlock x:Name="TxtSafetyBanner"
                        Text="🛡️ 안전 보호 규칙: NPKI/GPKI/EPKI 루트 폴더, CA/CRL/ROOT, RepairConflictBackups 및 인증서(.der/.key/.pfx)·일반 파일이 들어 있는 폴더는 절대 삭제되지 않습니다."
-                       FontSize="11.5" FontWeight="SemiBold" Foreground="#A7F3D0" TextWrapping="Wrap"/>
+                       FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" TextWrapping="Wrap"/>
         </Border>
 
         <!-- 3. Summary & Controls -->
@@ -71,8 +71,8 @@
         </Border>
 
         <!-- 4. Inline Feedback Banner -->
-        <Border x:Name="BannerFeedback" Grid.Row="3" Visibility="Collapsed" Background="#1E3A8A" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
-            <TextBlock x:Name="TxtFeedback" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#DBEAFE" TextWrapping="Wrap"/>
+        <Border x:Name="BannerFeedback" Grid.Row="3" Visibility="Collapsed" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,10">
+            <TextBlock x:Name="TxtFeedback" Text="" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InfoTextBrush}" TextWrapping="Wrap"/>
         </Border>
 
         <!-- 5. Candidate List / Empty State -->
@@ -100,7 +100,7 @@
 
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding KindLabel}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding KindBrushHex}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding KindLabel}" FontSize="11.5" FontWeight="Bold" Foreground="{Binding KindBrush}" Margin="0,0,8,0"/>
                                             <TextBlock Text="{Binding Candidate.Name}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         </StackPanel>
                                         <TextBlock Text="{Binding Candidate.FullPath}" FontSize="11" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>

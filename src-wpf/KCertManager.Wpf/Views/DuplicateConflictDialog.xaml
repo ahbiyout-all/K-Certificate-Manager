@@ -24,14 +24,14 @@
         </Grid.RowDefinitions>
 
         <!-- 0. Header -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="16,14" Margin="0,0,0,14" BorderBrush="#D97706" BorderThickness="1.5">
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,14" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1.5">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="#78350F" CornerRadius="8" Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Center">
+                <Border Grid.Column="0" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="10" Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
                     <TextBlock Text="🛡️" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
@@ -48,10 +48,10 @@
         </Border>
 
         <!-- 1. Explanation Banner -->
-        <Border Grid.Row="1" Background="#451A03" BorderBrush="#B45309" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+        <Border Grid.Row="1" Background="{DynamicResource WarningSurfaceBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
             <StackPanel>
-                <TextBlock Text="💡 선택 도움말" FontWeight="Bold" Foreground="#FDE68A" FontSize="11.5" Margin="0,0,0,2"/>
-                <TextBlock Text="새로 갱신한 인증서면 [덮어쓰기], 기존 파일을 남기려면 [따로 보관] 또는 [건너뛰기]를 선택하세요." FontSize="11" Foreground="#FEF3C7" TextWrapping="Wrap"/>
+                <TextBlock Text="💡 선택 도움말" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}" FontSize="11.5" Margin="0,0,0,2"/>
+                <TextBlock Text="새로 갱신한 인증서면 [덮어쓰기], 기존 파일을 남기려면 [따로 보관] 또는 [건너뛰기]를 선택하세요." FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 

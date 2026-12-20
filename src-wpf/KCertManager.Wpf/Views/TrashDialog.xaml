@@ -6,32 +6,6 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgDarkBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
-    <Window.Resources>
-        <Style x:Key="TrashCalendarStyle" TargetType="Calendar">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <Style TargetType="DatePicker">
-            <Setter Property="Background" Value="{DynamicResource BgDarkBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="CalendarStyle" Value="{StaticResource TrashCalendarStyle}"/>
-        </Style>
-        <Style TargetType="DatePickerTextBox">
-            <Setter Property="Background" Value="{DynamicResource BgDarkBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Padding" Value="4,2"/>
-        </Style>
-    </Window.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -43,7 +17,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="8" Padding="16" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+        <Border Grid.Row="0" Background="{DynamicResource BgCardBrush}" CornerRadius="10" Padding="18,14" Margin="0,0,0,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -51,13 +25,13 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Width="48" Height="48" Background="#881337" CornerRadius="8" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Width="46" Height="46" Background="{DynamicResource DangerSurfaceBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="🗑️" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="삭제 보관함 (안전 휴지통)" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="삭제한 인증서를 임시 보관하며, 복원 기록은 암호화 보호(AES-256 · DPAPI)로 안전하게 유지됩니다." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="삭제한 인증서를 임시 보관하며, 복원 기록은 암호화 보호(AES-256 · DPAPI)로 안전하게 유지됩니다." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <Button Grid.Column="2" Content="🔥 휴지통 비우기" Style="{StaticResource SecondaryButton}" Click="BtnEmptyTrash_Click" VerticalAlignment="Center"/>
@@ -232,7 +206,7 @@
                 </Grid>
 
                 <!-- Row 2: Real-time Vault Security & Integrity Inspector Banner -->
-                <Border Grid.Row="2" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
+                <Border Grid.Row="2" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -241,11 +215,11 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="🛡️" FontSize="12" Margin="0,0,6,0"/>
-                            <TextBlock Text="이중 암호화 보호 중 (AES-256 · DPAPI)" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8"/>
+                            <TextBlock Text="이중 암호화 보호 중 (AES-256 · DPAPI)" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
                         </StackPanel>
-                        <TextBlock x:Name="TxtVaultDiagnostics" Grid.Column="1" Text="파일 손상 검사 통과 (SHA-256)" FontSize="10" Foreground="#94A3B8" Margin="14,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        <Border Grid.Column="2" Background="#064E3B" BorderBrush="#059669" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                            <TextBlock Text="✓ 암호화 보호 정상" FontSize="9.5" FontWeight="Bold" Foreground="#6EE7B7"/>
+                        <TextBlock x:Name="TxtVaultDiagnostics" Grid.Column="1" Text="파일 손상 검사 통과 (SHA-256)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <Border Grid.Column="2" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                            <TextBlock Text="✓ 암호화 보호 정상" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
                         </Border>
                     </Grid>
                 </Border>
@@ -441,13 +415,13 @@
 
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding CertCommonName}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                            <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                                            <Border Background="{DynamicResource BadgeNeutralBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource BadgeNeutralTextBrush}"/>
                                             </Border>
                                         </StackPanel>
 
-                                        <Border Grid.Column="2" Background="#064E3B" BorderBrush="#059669" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,8,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding StatusBadge}" Foreground="#A7F3D0" FontSize="11" FontWeight="Bold"/>
+                                        <Border Grid.Column="2" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding StatusBadge}" Foreground="{DynamicResource SuccessTextBrush}" FontSize="11" FontWeight="Bold"/>
                                         </Border>
 
                                         <Button Grid.Column="3" Content="💾 USB로 복구" Style="{StaticResource SuccessButton}" Padding="8,4" Click="BtnRestoreRestoredToUsb_Click" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -480,7 +454,7 @@
                                     </Grid>
 
                                     <!-- Row 2: Integrity Verification Status Before & After Restore (복구 전/후 무결성 상태) -->
-                                    <Border Grid.Row="2" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
+                                    <Border Grid.Row="2" Background="{DynamicResource SurfaceInsetBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -490,23 +464,23 @@
 
                                             <!-- Before Restore -->
                                             <StackPanel Grid.Column="0">
-                                                <TextBlock Text="🔒 복구 전 파일 검사" FontSize="10" FontWeight="Bold" Foreground="#38BDF8"/>
-                                                <TextBlock Text="{Binding IntegrityBefore}" FontSize="11" Foreground="#E2E8F0" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="🔒 복구 전 파일 검사" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
+                                                <TextBlock Text="{Binding IntegrityBefore}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
 
                                             <!-- Arrow Divider -->
-                                            <TextBlock Grid.Column="1" Text=" ➔ " FontSize="14" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="8,0"/>
+                                            <TextBlock Grid.Column="1" Text=" ➔ " FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" VerticalAlignment="Center" Margin="8,0"/>
 
                                             <!-- After Restore -->
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Text="⚡ 복구 후 확인" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
-                                                <TextBlock Text="{Binding IntegrityAfter}" FontSize="11" Foreground="#E2E8F0" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="⚡ 복구 후 확인" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
+                                                <TextBlock Text="{Binding IntegrityAfter}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
 
                                     <!-- Row 3: Protected Encrypted Vault Container File Path & Actions -->
-                                    <Border Grid.Row="3" Background="#0B132B" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                    <Border Grid.Row="3" Background="{DynamicResource InfoSurfaceBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -515,13 +489,13 @@
 
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                                    <TextBlock Text="🔒 암호화 백업 파일:" FontSize="11" FontWeight="Bold" Foreground="#38BDF8"/>
-                                                    <Border Background="#064E3B" BorderBrush="#059669" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="8,0,0,0">
-                                                        <TextBlock Text="AES-256 · DPAPI 보호" FontSize="9.5" FontWeight="Bold" Foreground="#6EE7B7"/>
+                                                    <TextBlock Text="🔒 암호화 백업 파일:" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource InfoTextBrush}"/>
+                                                    <Border Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="8,0,0,0">
+                                                        <TextBlock Text="AES-256 · DPAPI 보호" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding EncryptedZipPath}" FontSize="11" FontFamily="Consolas, Courier New, monospace" Foreground="#7DD3FC" ToolTip="{Binding EncryptedZipPath}" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding FormattedCompressedSize, StringFormat='크기: \{0\} (무단 열람 차단)'}" FontSize="10" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding EncryptedZipPath}" FontSize="11" FontFamily="Consolas, Courier New, monospace" Foreground="{DynamicResource AccentTextBrush}" ToolTip="{Binding EncryptedZipPath}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding FormattedCompressedSize, StringFormat='크기: \{0\} (무단 열람 차단)'}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
@@ -550,11 +524,11 @@
         </Border>
 
         <!-- Security Banner -->
-        <Border Grid.Row="4" Background="#064E3B" CornerRadius="6" Padding="12,8" Margin="0,10,0,0">
+        <Border Grid.Row="4" Background="{DynamicResource SuccessSurfaceBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="🛡️" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Center"/>
                 <TextBlock Text="복원 기록은 이중 암호화 보호(AES-256 · DPAPI)로 저장되어 외부 무단 열람을 차단합니다." 
-                           Foreground="#A7F3D0" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
+                           Foreground="{DynamicResource SuccessTextBrush}" FontSize="11.5" FontWeight="Bold" VerticalAlignment="Center"/>
             </StackPanel>
         </Border>
 
