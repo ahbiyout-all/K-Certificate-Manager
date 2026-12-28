@@ -58,6 +58,10 @@ namespace KCertManager.Wpf.Common
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
+            if (value is string str)
+            {
+                return !string.IsNullOrWhiteSpace(str) ? Visibility.Visible : Visibility.Collapsed;
+            }
             return value != null ? Visibility.Visible : Visibility.Collapsed;
         }
 

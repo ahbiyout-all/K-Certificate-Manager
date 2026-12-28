@@ -555,11 +555,9 @@ namespace KCertManager.Wpf.ViewModels
             if (plan.Summary.IsAllSelfCopy)
             {
                 try { System.Media.SystemSounds.Hand.Play(); } catch { }
-                MessageBox.Show(
+                UserFriendlyMessageHelper.ShowWarning(
                     $"선택한 인증서가 이미 {targetDriveName}에 있습니다.\n\n다른 드라이브(USB 메모리 등)를 선택해 주세요.",
-                    "같은 위치 복사 불가",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "같은 위치 복사 불가");
                 return;
             }
 
@@ -612,14 +610,10 @@ namespace KCertManager.Wpf.ViewModels
                     }
                 }
 
+                IsBusy = false;
                 StatusMessage = $"복사 완료 ({targetDriveName}): {selected.Count}건 중 {success}건 성공" +
                                 (skipped > 0 ? $", {skipped}건 건너뜀" : string.Empty) +
                                 (failed > 0 ? $", {failed}건 실패" : string.Empty);
-
-                if (success > 0)
-                {
-                    TransferCompleted?.Invoke();
-                }
 
                 if (failed == 0 && success > 0)
                 {
@@ -673,9 +667,14 @@ namespace KCertManager.Wpf.ViewModels
                     SoundService.PlayErrorSound();
                     string detailText = errorList.Any() ? string.Join("\n", errorList) : "알 수 없는 쓰기 또는 경로 오류가 발생했습니다.";
                     string errMsg = $"{targetDriveName}: {selected.Count}개 중 {success}개 성공, {failed}개 실패" +
-                                    (skipped > 0 ? $", {skipped}개 건너뜀" : string.Empty) +
+                                    (skipped > 0 ? $", {skipped}건 건너뜀" : string.Empty) +
                                     $"\n\n원인:\n{detailText}";
-                    MessageBox.Show(errMsg, "복사 오류 안내", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    UserFriendlyMessageHelper.ShowWarning(errMsg, "복사 오류 안내");
+                }
+
+                if (success > 0)
+                {
+                    TransferCompleted?.Invoke();
                 }
             }
             catch (Exception ex)

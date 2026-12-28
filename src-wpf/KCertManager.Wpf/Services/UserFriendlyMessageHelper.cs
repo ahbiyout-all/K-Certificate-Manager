@@ -12,6 +12,27 @@ namespace KCertManager.Wpf.Services
     /// </summary>
     public static class UserFriendlyMessageHelper
     {
+        public static Window? ResolveEffectiveOwner(Window? explicitOwner = null)
+        {
+            if (explicitOwner != null && explicitOwner.IsVisible)
+            {
+                return explicitOwner;
+            }
+
+            var windows = Application.Current?.Windows.OfType<Window>().Where(w => w != null && w.IsVisible).ToList();
+            if (windows != null && windows.Count > 0)
+            {
+                var active = windows.LastOrDefault(w => w.IsActive);
+                if (active != null) return active;
+
+                var nonMain = windows.LastOrDefault(w => !ReferenceEquals(w, Application.Current?.MainWindow));
+                if (nonMain != null) return nonMain;
+            }
+
+            var mainWindow = Application.Current?.MainWindow;
+            return mainWindow != null && mainWindow.IsVisible ? mainWindow : null;
+        }
+
         /// <summary>
         /// 예외 객체를 친절한 한국어 안내 메시지로 변환하여 에러 대화상자를 띄웁니다.
         /// </summary>
@@ -20,14 +41,11 @@ namespace KCertManager.Wpf.Services
             SoundService.PlayErrorSound();
             var userError = UserFriendlyError.Explain(ex, actionContext);
             var fullMsg = userError.ToFormattedDialogMessage(actionContext);
+            var effectiveOwner = ResolveEffectiveOwner(owner);
 
-            if (owner != null && owner.IsVisible)
+            if (effectiveOwner != null)
             {
-                MessageBox.Show(owner, fullMsg, userError.Title, MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            else if (Application.Current?.MainWindow != null && Application.Current.MainWindow.IsVisible)
-            {
-                MessageBox.Show(Application.Current.MainWindow, fullMsg, userError.Title, MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(effectiveOwner, fullMsg, userError.Title, MessageBoxButton.OK, MessageBoxImage.Error);
             }
             else
             {
@@ -46,13 +64,10 @@ namespace KCertManager.Wpf.Services
                 content += $"\n\n[해결 방법 안내]\n{tip}";
             }
 
-            if (owner != null && owner.IsVisible)
+            var effectiveOwner = ResolveEffectiveOwner(owner);
+            if (effectiveOwner != null)
             {
-                MessageBox.Show(owner, content, title, MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            else if (Application.Current?.MainWindow != null && Application.Current.MainWindow.IsVisible)
-            {
-                MessageBox.Show(Application.Current.MainWindow, content, title, MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(effectiveOwner, content, title, MessageBoxButton.OK, MessageBoxImage.Error);
             }
             else
             {
@@ -71,13 +86,10 @@ namespace KCertManager.Wpf.Services
                 content += $"\n\n[도움말 안내]\n{tip}";
             }
 
-            if (owner != null && owner.IsVisible)
+            var effectiveOwner = ResolveEffectiveOwner(owner);
+            if (effectiveOwner != null)
             {
-                MessageBox.Show(owner, content, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            else if (Application.Current?.MainWindow != null && Application.Current.MainWindow.IsVisible)
-            {
-                MessageBox.Show(Application.Current.MainWindow, content, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(effectiveOwner, content, title, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             else
             {
@@ -90,13 +102,10 @@ namespace KCertManager.Wpf.Services
         /// </summary>
         public static void ShowInfo(string message, string title = "완료 안내", Window? owner = null)
         {
-            if (owner != null && owner.IsVisible)
+            var effectiveOwner = ResolveEffectiveOwner(owner);
+            if (effectiveOwner != null)
             {
-                MessageBox.Show(owner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-            else if (Application.Current?.MainWindow != null && Application.Current.MainWindow.IsVisible)
-            {
-                MessageBox.Show(Application.Current.MainWindow, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(effectiveOwner, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
@@ -117,18 +126,19 @@ namespace KCertManager.Wpf.Services
             string? guideTip = null,
             Window? owner = null)
         {
+            var effectiveOwner = ResolveEffectiveOwner(owner);
             try
             {
                 // 복사/백업 완료 알림음 확실하게 재생
                 SoundService.PlayCompletionSound();
 
-                var dialog = new OperationCompleteDialog(title, subtitle, count, sourcePath, targetPath, items, guideTip, owner);
+                var dialog = new OperationCompleteDialog(title, subtitle, count, sourcePath, targetPath, items, guideTip, effectiveOwner);
                 return dialog.ShowDialog();
             }
             catch
             {
                 // UI 스레드 문제 등으로 대화상자 생성 실패 시 fallback
-                ShowInfo($"{title}\n\n{subtitle}", title, owner);
+                ShowInfo($"{title}\n\n{subtitle}", title, effectiveOwner);
                 return true;
             }
         }

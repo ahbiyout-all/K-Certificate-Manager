@@ -503,11 +503,9 @@ namespace KCertManager.Wpf.ViewModels
             if (initialPlan.Summary.IsAllSelfCopy)
             {
                 try { System.Media.SystemSounds.Hand.Play(); } catch { }
-                MessageBox.Show(
+                UserFriendlyMessageHelper.ShowWarning(
                     $"선택한 인증서가 이미 내 컴퓨터({selectedDriveShort})의 같은 폴더에 있습니다.\n\n다른 인증서나 저장 위치를 선택해 주세요.",
-                    "같은 위치 복사 불가",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    "같은 위치 복사 불가");
                 return;
             }
 
@@ -544,9 +542,10 @@ namespace KCertManager.Wpf.ViewModels
                 };
 
                 var dupDialog = new DuplicateConflictDialog(duplicateConflicts, targetDriveModel);
-                if (Application.Current?.MainWindow != null && Application.Current.MainWindow.IsVisible)
+                var effectiveOwner = UserFriendlyMessageHelper.ResolveEffectiveOwner();
+                if (effectiveOwner != null)
                 {
-                    dupDialog.Owner = Application.Current.MainWindow;
+                    dupDialog.Owner = effectiveOwner;
                 }
 
                 if (dupDialog.ShowDialog() != true)

@@ -506,8 +506,8 @@ namespace KCertManager.Wpf.Services
                     DeleteReason = !string.IsNullOrEmpty(r.DeleteReason) ? r.DeleteReason : "사용자 선택 복원 (암호화 보관)",
                     IntegrityBefore = !string.IsNullOrEmpty(r.IntegrityBefore) ? r.IntegrityBefore : "암호화 보관함 파일 손상 검사 통과 (SHA-256)",
                     IntegrityAfter = !string.IsNullOrEmpty(r.IntegrityAfter) ? r.IntegrityAfter : "원래 위치 복원 및 암호화 사본 저장 완료",
-                    StatusBadge = "🔒 암호화 압축 보관 완료",
-                    IsZipEncrypted = true,
+                    StatusBadge = archiveExists ? "🔒 암호화 압축 보관 완료" : "⚠️ 복원 이력 보존 (암호화 사본 없음)",
+                    IsZipEncrypted = archiveExists && r.IsZipEncrypted,
                     EncryptionLevel = !string.IsNullOrEmpty(r.EncryptionLevel) ? r.EncryptionLevel : "Windows 사용자 암호화(DPAPI) + AES-256",
                     CompressedSizeBytes = r.CompressedSizeBytes
                 });

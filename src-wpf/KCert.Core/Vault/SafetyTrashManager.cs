@@ -1001,6 +1001,7 @@ namespace KCert.Core.Vault
                     string zipPath = string.Empty;
                     long compressedSize = 0;
                     bool zipCreatedDuringAttempt = false;
+                    bool packSucceeded = false;
                     string archivesDir = Path.Combine(_restoredVaultRoot, "Archives");
                     try
                     {
@@ -1011,18 +1012,25 @@ namespace KCert.Core.Vault
                         }
 
                         string zipFileName = $"{item.Id}_encrypted_vault.zip.dat";
-                        zipPath = Path.Combine(archivesDir, zipFileName);
-                        bool preExistedZip = File.Exists(zipPath);
+                        string candidateZipPath = Path.Combine(archivesDir, zipFileName);
+                        bool preExistedZip = File.Exists(candidateZipPath);
                         string vaultPassword = "KCert_Protected_Vault_Pass_2026_" + item.Id;
 
-                        var packRes = CertVaultPacker.Pack(fullQuarantined, vaultPassword, zipPath, item.RelativeSubPath);
-                        if (packRes.IsSuccess)
+                        var packRes = CertVaultPacker.Pack(fullQuarantined, vaultPassword, candidateZipPath, item.RelativeSubPath);
+                        if (packRes.IsSuccess && File.Exists(candidateZipPath))
                         {
+                            packSucceeded = true;
+                            zipPath = candidateZipPath;
                             compressedSize = packRes.VaultSizeBytes;
-                            zipCreatedDuringAttempt = !preExistedZip && File.Exists(zipPath);
+                            zipCreatedDuringAttempt = !preExistedZip;
                         }
                     }
-                    catch { }
+                    catch
+                    {
+                        packSucceeded = false;
+                        zipPath = string.Empty;
+                        compressedSize = 0;
+                    }
 
                     // 2. 안전 병합 복원 + 기존 충돌 파일 아카이빙 + 원자적 스테이징 (.kcert_restore_tmp) + 실패 시 롤백
                     bool originalDirPreExisted = Directory.Exists(fullOriginal);
@@ -1245,9 +1253,11 @@ namespace KCert.Core.Vault
                             Category = item.Category,
                             NotAfter = item.NotAfter,
                             EncryptedZipPath = zipPath,
-                            IsZipEncrypted = true,
+                            IsZipEncrypted = packSucceeded,
                             CompressedSizeBytes = compressedSize,
-                            EncryptionLevel = "AES-256-GCM + ZIP 압축 + DPAPI 이중 암호화",
+                            EncryptionLevel = packSucceeded
+                                ? "AES-256-GCM + ZIP 압축 + DPAPI 이중 암호화"
+                                : "암호화 사본 미생성 (원본 복원 이력만 보존)",
                             DeleteReason = !string.IsNullOrWhiteSpace(item.DeleteReason)
                                 ? $"{item.DeleteReason} → 안전 복구 완료"
                                 : "사용자 선택 복구 및 특수 보관소 암호화 압축 보관",
@@ -1255,7 +1265,9 @@ namespace KCert.Core.Vault
                             IntegrityAfter = integrityAfter,
                             StatusMessage = hadConflictArchive
                                 ? "🔒 병합 복원 완료 (기존 충돌 파일 별도 보관)"
-                                : "🔒 암호화 압축 파일(.zip.dat) 보관 완료"
+                                : (packSucceeded
+                                    ? "🔒 암호화 압축 파일(.zip.dat) 보관 완료"
+                                    : "⚠️ 원래 위치 복원 완료 (암호화 사본 미생성)")
                         };
 
                         var restoredList = LoadRestoredIndexInternal();
@@ -1266,7 +1278,9 @@ namespace KCert.Core.Vault
 
                     string successMsg = hadConflictArchive
                         ? $"인증서를 원래 위치({fullOriginal})로 병합 복원했으며, 기존 충돌 파일 {conflictBackedUpFiles.Count}개는 안전 백업 폴더({conflictArchiveDir})에 별도 보관했습니다."
-                        : "인증서가 원래 위치로 안전하게 복원되었으며, 보호 보관소에 AES-256 암호화 사본 및 이력이 저장되었습니다.";
+                        : (packSucceeded
+                            ? "인증서가 원래 위치로 안전하게 복원되었으며, 보호 보관소에 AES-256 암호화 사본 및 이력이 저장되었습니다."
+                            : "인증서가 원래 위치로 복원되었으나, 보호 보관소 암호화 사본 생성은 완료되지 않았습니다.");
 
                     return new RestoreItemResult
                     {

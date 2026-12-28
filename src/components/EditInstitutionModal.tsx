@@ -53,8 +53,10 @@ export const EditInstitutionModal: React.FC<EditInstitutionModalProps> = ({
 
   const [aliasesInput, setAliasesInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
+    setConfirmReset(false);
     if (institution) {
       setFormData({ ...institution });
       setAliasesInput((institution.aliases || []).join(', '));
@@ -122,8 +124,6 @@ export const EditInstitutionModal: React.FC<EditInstitutionModalProps> = ({
       badgeBg,
     }));
   };
-
-  const [confirmReset, setConfirmReset] = useState(false);
 
   const sanitizedTestUrl = sanitizeUrl(formData.portalUrl);
   const isTestableUrl = Boolean(sanitizedTestUrl && sanitizedTestUrl !== 'https://' && sanitizedTestUrl !== 'http://');

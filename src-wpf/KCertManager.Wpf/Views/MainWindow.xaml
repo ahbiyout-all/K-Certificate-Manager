@@ -168,6 +168,7 @@
                                 ToolTip="중복·폴더 점검, 잘못된 위치 복구·제거, 폴더 트리 정리, 만료 인증서 정리, 충돌 백업 복원">
                             <Button.ContextMenu>
                                 <ContextMenu Placement="Bottom"
+                                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
                                              Background="{DynamicResource BgCardBrush}"
                                              Foreground="{DynamicResource TextPrimaryBrush}"
                                              BorderBrush="{DynamicResource BorderBrush}">
@@ -1574,7 +1575,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.7.1', FallbackValue='v2.7.1'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.7.2', FallbackValue='v2.7.2'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding RuntimeInfo}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
                     </Border>
@@ -1656,7 +1657,9 @@
                 <!-- Detailed File Path & Size Subtext -->
                 <StackPanel Margin="24,6,0,0" Visibility="{Binding ToastFilePath, Converter={StaticResource NotNullToVis}}">
                     <TextBlock Text="{Binding ToastFilePath, StringFormat='📂 저장 경로: {0}'}" FontSize="11" FontFamily="Consolas" Foreground="{DynamicResource AccentTextBrush}"/>
-                    <TextBlock Text="{Binding ToastFileSize, StringFormat='📊 파일 크기: {0}'}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,1,0,0"/>
+                    <TextBlock Text="{Binding ToastFileSize, StringFormat='📊 파일 크기: {0}'}"
+                               Visibility="{Binding ToastFileSize, Converter={StaticResource NotNullToVis}}"
+                               FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,1,0,0"/>
                 </StackPanel>
             </StackPanel>
         </Border>

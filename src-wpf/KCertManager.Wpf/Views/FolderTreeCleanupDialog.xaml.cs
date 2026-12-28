@@ -132,7 +132,7 @@ namespace KCertManager.Wpf.Views
             }
             catch (Exception ex)
             {
-                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 구조 검사");
+                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 구조 검사", this);
             }
         }
 
@@ -169,7 +169,7 @@ namespace KCertManager.Wpf.Views
             }
             catch (Exception ex)
             {
-                UserFriendlyMessageHelper.ShowError(ex, "검사 폴더 추가");
+                UserFriendlyMessageHelper.ShowError(ex, "검사 폴더 추가", this);
             }
         }
 
@@ -247,7 +247,7 @@ namespace KCertManager.Wpf.Views
             }
             catch (Exception ex)
             {
-                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 정리 실행");
+                UserFriendlyMessageHelper.ShowError(ex, "인증서 폴더 트리 정리 실행", this);
             }
         }
 

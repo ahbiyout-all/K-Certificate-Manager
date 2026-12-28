@@ -73,7 +73,7 @@ namespace KCertManager.Wpf.Views
                 Title = "감사 로그 파일 저장"
             };
 
-            if (sfd.ShowDialog() == true)
+            if (sfd.ShowDialog(this) == true)
             {
                 try
                 {
@@ -90,7 +90,7 @@ namespace KCertManager.Wpf.Views
 
         private void BtnClearLogs_Click(object sender, RoutedEventArgs e)
         {
-            var confirm = MessageBox.Show("메모리 상의 작업 로그를 초기화하시겠습니까?\n(디스크의 영구 감사 파일은 보존됩니다)", "로그 비우기", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var confirm = MessageBox.Show(this, "메모리 상의 작업 로그를 초기화하시겠습니까?\n(디스크의 영구 감사 파일은 보존됩니다)", "로그 비우기", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (confirm == MessageBoxResult.Yes)
             {
                 ActivityLogService.Instance.Clear();

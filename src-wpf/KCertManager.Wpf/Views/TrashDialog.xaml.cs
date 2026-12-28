@@ -761,6 +761,10 @@ namespace KCertManager.Wpf.Views
                         }
                         tempDirToDelete = tempDir;
                     }
+                    else if (System.IO.Directory.Exists(tempDir))
+                    {
+                        try { System.IO.Directory.Delete(tempDir, true); } catch { }
+                    }
                 }
 
                 if (string.IsNullOrEmpty(tempDirToDelete) && !System.IO.Directory.Exists(sourceToCopy))
@@ -889,6 +893,8 @@ namespace KCertManager.Wpf.Views
 
         private async void BtnRestoreSelected_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
             var selected = _items.Where(x => x != null && x.IsSelected).ToList();
             if (!selected.Any()) return;
 
@@ -996,10 +1002,19 @@ namespace KCertManager.Wpf.Views
                     $"• {firstTip}\n• 복원되지 않은 항목은 휴지통에 안전하게 유지됩니다.",
                     this);
             }
+            }
+            catch (Exception outerEx)
+            {
+                IsEnabled = true;
+                Mouse.OverrideCursor = null;
+                UserFriendlyMessageHelper.ShowError(outerEx, "선택한 인증서 복원", this);
+            }
         }
 
         private async void BtnRestoreAll_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
             var itemsToRestore = _items.Where(x => x != null).ToList();
             if (itemsToRestore.Count == 0)
             {
@@ -1124,10 +1139,19 @@ namespace KCertManager.Wpf.Views
                     $"• {firstTip}\n• 실패한 항목은 휴지통에 안전하게 유지됩니다.",
                     this);
             }
+            }
+            catch (Exception outerEx)
+            {
+                IsEnabled = true;
+                Mouse.OverrideCursor = null;
+                UserFriendlyMessageHelper.ShowError(outerEx, "휴지통 전체 일괄 복원", this);
+            }
         }
 
         private async void BtnRestoreItem_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
             if (sender is Button btn && btn.DataContext is TrashItem item)
             {
                 RestoreItemResult? res = null;
@@ -1217,6 +1241,13 @@ namespace KCertManager.Wpf.Views
                         tip,
                         this);
                 }
+            }
+            }
+            catch (Exception outerEx)
+            {
+                IsEnabled = true;
+                Mouse.OverrideCursor = null;
+                UserFriendlyMessageHelper.ShowError(outerEx, "개별 인증서 복원", this);
             }
         }
 

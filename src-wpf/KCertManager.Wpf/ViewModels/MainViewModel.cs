@@ -214,8 +214,8 @@ namespace KCertManager.Wpf.ViewModels
                         });
                     }
 
-                    // 새 버전 업데이트 팝업이 표시되지 않은 일반 최신 상태인 경우에만 시작 작업 선택 창 다이얼로그 안내
-                    if (!hasUpdate && !DontShowStartupWorkflowAgain)
+                    // 새 버전 업데이트 팝업이 표시되지 않은 경우에만 시작 작업 선택 창 다이얼로그 안내
+                    if (!_didShowUpdateDialogLastCheck && !DontShowStartupWorkflowAgain)
                     {
                         DispatchSafe(() =>
                         {
@@ -533,6 +533,7 @@ namespace KCertManager.Wpf.ViewModels
         }
 
         private bool _isUpdateCheckRunning;
+        private bool _didShowUpdateDialogLastCheck;
         public bool IsUpdateCheckRunning
         {
             get => _isUpdateCheckRunning;
@@ -1715,7 +1716,7 @@ namespace KCertManager.Wpf.ViewModels
 
                 var parts = new List<string>();
                 if (critical.Count > 0) parts.Add($"7일 이내 긴급 {critical.Count}건");
-                if (warning.Count > 0) parts.Add($"30일 이내 임박 {warning.Count}건");
+                if (warning.Count > 0) parts.Add($"{ExpiryWarningDays}일 이내 임박 {warning.Count}건");
                 if (expired.Count > 0) parts.Add($"만료 {expired.Count}건");
 
                 if (parts.Count == 0) return string.Empty;
@@ -1788,42 +1789,17 @@ namespace KCertManager.Wpf.ViewModels
 
                 if (customPaths != null)
                 {
-                    var normalizedCustom = customPaths
-                        .Where(p => !string.IsNullOrWhiteSpace(p))
-                        .Select(p => SafeGetFullPath(p)?.TrimEnd('\\', '/') ?? p.Trim())
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-
                     var normalizedDefaults = CertLocationScanner.GetStandardRoots()
                         .Where(p => !string.IsNullOrWhiteSpace(p))
                         .Select(p => SafeGetFullPath(p)?.TrimEnd('\\', '/') ?? p.Trim())
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-                    bool matchesDefaultsExactly =
-                        normalizedCustom.Count == normalizedDefaults.Count &&
-                        normalizedCustom.All(p => normalizedDefaults.Contains(p));
-
-                    _customSearchPaths = matchesDefaultsExactly ? new List<string>() : normalizedCustom;
-                }
-
-                // 사용자 지정 경로(또는 필터링된 표준 경로)가 실제로 기본값과 다른 경우 해당 경로로 집중 탐색
-                if (_customSearchPaths.Count > 0)
-                {
-                    var list = await Task.Run(() => _scannerService.ScanCertificates(_customSearchPaths, ct), ct);
-                    if (scanGen != _scanGeneration || ct.IsCancellationRequested) return;
-
-                    AttachCertEvents(list);
-                    await DispatchUpdateCertificatesAsync(list, scanGen);
-
-                    await DispatchSafeAsync(() =>
-                    {
-                        if (scanGen == _scanGeneration)
-                        {
-                            IsBusy = false;
-                            StatusMessage = $"총 {TotalCount}개 인증서를 찾았습니다.";
-                        }
-                    });
-                    return;
+                    _customSearchPaths = customPaths
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .Select(p => SafeGetFullPath(p)?.TrimEnd('\\', '/') ?? p.Trim())
+                        .Where(p => !string.IsNullOrWhiteSpace(p) && !normalizedDefaults.Contains(p))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                 }
 
                 // =========================================================================
@@ -1845,9 +1821,15 @@ namespace KCertManager.Wpf.ViewModels
                 });
 
                 // =========================================================================
-                // [1단계 Drive Fast-Pass]: 준비된 로컬 보조 및 이동식 USB 드라이브 루트 표준 경로 병렬 탐색
+                // [1단계 Drive Fast-Pass + 사용자 추가 폴더]: 준비된 로컬 보조, USB 루트, 사용자 지정 폴더 병렬 탐색
                 // =========================================================================
                 var fastDriveList = await _scannerService.ScanFastPassAsync(ct);
+                if (scanGen != _scanGeneration || ct.IsCancellationRequested) return;
+
+                var customSnapshot = _customSearchPaths.ToList();
+                var customScanList = customSnapshot.Count > 0
+                    ? await Task.Run(() => _scannerService.ScanCertificates(customSnapshot, ct), ct)
+                    : new List<CertificateItem>();
                 if (scanGen != _scanGeneration || ct.IsCancellationRequested) return;
 
                 var mergedFastMap = new Dictionary<string, CertificateItem>(StringComparer.OrdinalIgnoreCase);
@@ -1859,7 +1841,7 @@ namespace KCertManager.Wpf.ViewModels
                         mergedFastMap[key] = item;
                     }
                 }
-                foreach (var item in fastDriveList)
+                foreach (var item in fastDriveList.Concat(customScanList))
                 {
                     var key = SafeGetFullPath(item.DerFilePath);
                     if (!string.IsNullOrEmpty(key) && !mergedFastMap.ContainsKey(key))
@@ -1875,7 +1857,9 @@ namespace KCertManager.Wpf.ViewModels
                 await DispatchSafeAsync(() =>
                 {
                     if (scanGen != _scanGeneration) return;
-                    StatusMessage = $"표준 인증서 {mergedFastList.Count}개 표시됨 (추가 폴더 확인 중...)";
+                    StatusMessage = customSnapshot.Count > 0
+                        ? $"인증서 {mergedFastList.Count}개 표시됨 (사용자 폴더 {customSnapshot.Count}개 포함 · 추가 폴더 확인 중...)"
+                        : $"표준 인증서 {mergedFastList.Count}개 표시됨 (추가 폴더 확인 중...)";
                 });
 
                 // =========================================================================
@@ -2366,7 +2350,7 @@ namespace KCertManager.Wpf.ViewModels
             }
             else if (res.IsLockedByOtherProcess)
             {
-                var ask = MessageBox.Show(
+                var ask = ShowOwnedMessageBox(
                     $"{res.Message}\n\nWindows 기본 '하드웨어 안전하게 제거' 창을 열어 분리하시겠습니까?",
                     "USB 안전 제거 안내",
                     MessageBoxButton.YesNo,
@@ -2379,8 +2363,16 @@ namespace KCertManager.Wpf.ViewModels
             }
             else
             {
-                MessageBox.Show(res.Message, "USB 안전 제거 안내", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowOwnedMessageBox(res.Message, "USB 안전 제거 안내", MessageBoxButton.OK, MessageBoxImage.Information);
             }
+        }
+
+        private static MessageBoxResult ShowOwnedMessageBox(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
+        {
+            var owner = UserFriendlyMessageHelper.ResolveEffectiveOwner();
+            return owner != null
+                ? MessageBox.Show(owner, message, title, buttons, icon)
+                : MessageBox.Show(message, title, buttons, icon);
         }
 
         private async Task QuickBackupToDriveAsync(DriveItem? drive)
@@ -2388,7 +2380,7 @@ namespace KCertManager.Wpf.ViewModels
             if (drive == null) return;
             if (drive.IsCdRom)
             {
-                MessageBox.Show(
+                ShowOwnedMessageBox(
                     "선택하신 드라이브는 CD/DVD-ROM(읽기 전용 매체)이므로 백업이나 복사를 진행할 수 없습니다.\n\n" +
                     "로컬 디스크(C:, D: 등) 또는 USB 메모리를 대상 드라이브로 선택해 주세요.",
                     "CD-ROM 기록 불가", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -2400,7 +2392,7 @@ namespace KCertManager.Wpf.ViewModels
 
             if (!selected.Any())
             {
-                MessageBox.Show(
+                ShowOwnedMessageBox(
                     "복사 또는 백업할 인증서 행을 클릭하거나 체크박스를 1개 이상 선택해 주세요.",
                     "선택된 인증서 없음",
                     MessageBoxButton.OK,
@@ -2434,7 +2426,7 @@ namespace KCertManager.Wpf.ViewModels
 
             if (!selected.Any())
             {
-                MessageBox.Show(
+                ShowOwnedMessageBox(
                     "복사 또는 백업할 인증서 행을 클릭하거나 체크박스를 1개 이상 선택해 주세요.",
                     "선택된 인증서 없음",
                     MessageBoxButton.OK,
@@ -2884,7 +2876,7 @@ namespace KCertManager.Wpf.ViewModels
 
             if (!list.Any())
             {
-                MessageBox.Show("현재 표시된 목록에 복사할 인증서가 없습니다.", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowOwnedMessageBox("현재 표시된 목록에 복사할 인증서가 없습니다.", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -2922,7 +2914,7 @@ namespace KCertManager.Wpf.ViewModels
 
             if (!toDelete.Any())
             {
-                MessageBox.Show("삭제할 인증서를 선택해주세요.", "선택된 인증서 없음", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowOwnedMessageBox("삭제할 인증서를 선택해주세요.", "선택된 인증서 없음", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -2930,7 +2922,7 @@ namespace KCertManager.Wpf.ViewModels
                 ? $"[{toDelete[0].CommonName}] 인증서를 휴지통으로 옮기시겠습니까?\n(휴지통에서 언제든 복원 가능)"
                 : $"선택한 인증서 {toDelete.Count}개를 휴지통으로 옮기시겠습니까?\n(휴지통에서 언제든 복원 가능)";
 
-            var confirm = MessageBox.Show(promptMsg, "인증서 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var confirm = ShowOwnedMessageBox(promptMsg, "인증서 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
 
             try
@@ -3020,7 +3012,7 @@ namespace KCertManager.Wpf.ViewModels
                         cert.DirectoryPath,
                         diag.CanonicalSubPath,
                         string.Join(" / ", diag.AmbiguityReasons));
-                    var openDlg = MessageBox.Show(
+                    var openDlg = ShowOwnedMessageBox(
                         $"[{cert.CommonName}] 인증서의 체계(NPKI/GPKI/EPKI) 또는 등급(class1/class2)이 자동 확정되지 않아 단건 자동 이동을 보류했습니다.\n\n" +
                         $"• 안내: {string.Join(" ", diag.AmbiguityReasons)}\n\n" +
                         $"[잘못된 폴더 자동 복구] 창을 열어 체계·등급을 직접 선택한 뒤 복구하시겠습니까?",
@@ -3162,7 +3154,7 @@ namespace KCertManager.Wpf.ViewModels
                         ? "\n• 주의: 개인키(.key) 누락 또는 매칭 불명확 상태입니다 (공개키 파일 중심 이동)."
                         : string.Empty;
 
-                    var confirm = MessageBox.Show(
+                    var confirm = ShowOwnedMessageBox(
                         $"[{cert.CommonName}] 인증서를 권장 표준 폴더로 안전 이동하시겠습니까?\n\n" +
                         $"• 진단 사유: {cert.LocationIssueTitle}\n" +
                         $"• 현재 위치: {cert.DirectoryPath}\n" +
@@ -3283,7 +3275,7 @@ namespace KCertManager.Wpf.ViewModels
                 ? $"\n• 위치 진단: {cert.LocationIssueTitle}"
                 : string.Empty;
 
-            var confirm = MessageBox.Show(
+            var confirm = ShowOwnedMessageBox(
                 $"[{cert.CommonName}] 인증서를 휴지통으로 옮기시겠습니까?{reasonLine}\n(휴지통에서 언제든 원래 위치로 복원 가능)",
                 "인증서 삭제 확인",
                 MessageBoxButton.YesNo,
@@ -3348,7 +3340,7 @@ namespace KCertManager.Wpf.ViewModels
                 var expired = _allCertificates.Where(x => x.Status == ExpiryStatus.Expired).ToList();
                 if (!expired.Any())
                 {
-                    MessageBox.Show("현재 시스템에 만료된 인증서가 없습니다.", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ShowOwnedMessageBox("현재 시스템에 만료된 인증서가 없습니다.", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
 
@@ -3582,6 +3574,7 @@ namespace KCertManager.Wpf.ViewModels
         {
             if (IsUpdateCheckRunning) return false;
             IsUpdateCheckRunning = true;
+            _didShowUpdateDialogLastCheck = false;
 
             if (!isSilentWhenUpToDate)
             {
@@ -3604,6 +3597,7 @@ namespace KCertManager.Wpf.ViewModels
                     {
                         _isStagedUpdateBannerDismissed = false;
                         OnPropertyChanged(nameof(HasStagedUpdate));
+                        _didShowUpdateDialogLastCheck = true;
                         await DispatchSafeAsync(() => ExecuteRestartToApplyStagedUpdate());
                         return true;
                     }
@@ -3648,6 +3642,7 @@ namespace KCertManager.Wpf.ViewModels
                     StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨";
 
                     bool runFallbackSelfUpdate = false;
+                    _didShowUpdateDialogLastCheck = true;
                     await DispatchSafeAsync(() =>
                     {
                         try
@@ -3661,7 +3656,7 @@ namespace KCertManager.Wpf.ViewModels
                         catch
                         {
                             // Fallback if dialog creation fails: execute silent self-update directly without opening GitHub
-                            var res = MessageBox.Show(
+                            var res = ShowOwnedMessageBox(
                                 $"새 버전(v{info.LatestVersion})이 있습니다. (현재: v{info.CurrentVersion})\n\n확인 시 앱에서 바로 다운받아 자동 설치합니다.",
                                 "새 버전 업데이트",
                                 MessageBoxButton.YesNo,
@@ -3682,7 +3677,7 @@ namespace KCertManager.Wpf.ViewModels
                         else if (!selfRes.Success)
                         {
                             await DispatchSafeAsync(() =>
-                                MessageBox.Show(selfRes.Message, "자동 업데이트 오류", MessageBoxButton.OK, MessageBoxImage.Warning));
+                                ShowOwnedMessageBox(selfRes.Message, "자동 업데이트 오류", MessageBoxButton.OK, MessageBoxImage.Warning));
                         }
                     }
                     return true;
@@ -3694,7 +3689,7 @@ namespace KCertManager.Wpf.ViewModels
                         StatusMessage = $"현재 버전(v{info.CurrentVersion})이 최신 버전입니다.";
                         await DispatchSafeAsync(() =>
                         {
-                            MessageBox.Show(
+                            ShowOwnedMessageBox(
                                 $"현재 최신 버전(v{info.CurrentVersion})을 사용 중입니다.",
                                 "업데이트 확인",
                                 MessageBoxButton.OK,
@@ -3715,7 +3710,7 @@ namespace KCertManager.Wpf.ViewModels
                     StatusMessage = "업데이트 확인 실패";
                     await DispatchSafeAsync(() =>
                     {
-                        MessageBox.Show($"업데이트 확인 중 오류가 발생했습니다:\n{ex.Message}", "업데이트 확인", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        ShowOwnedMessageBox($"업데이트 확인 중 오류가 발생했습니다:\n{ex.Message}", "업데이트 확인", MessageBoxButton.OK, MessageBoxImage.Warning);
                     });
                 }
                 return false;

@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.7.1
+# K-Certificate Manager (K-인증서 매니저) v2.7.2
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.7.1-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.7.2-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,20 +17,27 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.7.1)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.7.2)
 
-> **버전**: `v2.7.1` (Semantic Versioning 2.0.0 PATCH Release)  
-> **출시일**: 2026-12-19  
+> **버전**: `v2.7.2` (Semantic Versioning 2.0.0 PATCH Release)  
+> **출시일**: 2026-12-28  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.7.1 핵심 업데이트 (WPF 전수 테마·가독성 감사 & 자동 검증)
+### 🌟 v2.7.2 핵심 업데이트 (기능 무결성 결함 4건 교정 & 2단계 단위 테스트 확장)
+- **Web 모달 안정성 및 드라이브 하이라이트 결함 수정 (`EditInstitutionModal.tsx`, `UsbDiagnosticModal.tsx`)**:
+  - `EditInstitutionModal`에서 조건부 `return null` 이전에 `useState` 훅을 배치하고 열림 상태에 맞춰 `confirmReset`을 초기화해 React Hooks 호출 순서 위반 크래시를 수정했습니다.
+  - `UsbDiagnosticModal`에서 선택 드라이브 문자열 대소문자·형식을 정규화(`isSelected`)하고 이펙트 가드를 단순화해 대상 드라이브 하이라이트 누락을 해소했습니다.
+- **WPF 시작 워크플로·휴지통 복원 아카이브 정합성 수정 (`MainViewModel.cs`, `SafetyTrashManager.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`)**:
+  - 백그라운드 무음 업데이트 다운로드만 수행된 경우(`_didShowUpdateDialogLastCheck`)에도 시작 시 작업 선택 창(`ShowStartupWorkflowDialog`)이 정상 표시되도록 보완했습니다.
+  - `.zip.dat` 암호화 아카이브 생성 실패 시 실제 파일 유무(`ArchiveFileExists`)에 따라 무결성 검증 버튼(`BtnVerifyArchive`)을 정확히 비활성화하고, 복원/해제 실패 시 임시 디렉터리(`tempDir`)를 안전하게 정리하도록 개선했습니다.
+- **2단계 핵심·확장 시나리오 단위 테스트 구축 (`npm test`, 총 46개 테스트 전수 통과)**:
+  - 1단계 핵심 시나리오 10종(`tests/coreScenariosPhase1.test.ts`: 드라이브 필터/정렬, 자가복사, SemVer, 3-Tier 업데이트, 보호 복원 보관소, URL/발급기관 방어, 통합 전송 계획, 경로 세그먼트 정화)과 2단계 확장 시나리오 10종(`tests/expandedScenariosPhase2.test.ts`: 8종 오류 파서, RSA-3072/ECDSA DER 파싱, 스트림 전송·실패 전이, USB→PC 충돌 결정, WMI/재시도 엔진, 비표준 경로 5종)을 추가해 총 46개 테스트 케이스가 CI/로컬에서 자동 검증됩니다.
+
+### ✨ 직전 주요 업데이트 (v2.7.1: WPF 전수 테마·가독성 감사 & 자동 검증)
 - **`점검·정리` 컨텍스트 메뉴 가독성 결함 수정 (WPF)**:
   - `App.xaml`에 4대 테마 연동 `ContextMenu`, `MenuItem`(빈 단축키 영역 자동 접힘), `Separator` 전역 스타일을 추가하고 `MainWindow.xaml`의 `Header StringFormat` 바인딩 오류 3건을 수정했습니다.
 - **전역 테마 적응형 컨트롤 스타일 21종 & 시맨틱 색상 토큰 18종 도입 (WPF)**:
-  - `DatePicker`/`Calendar` 팝업(휴지통 달력 흰색 하드코딩 제거), `TextBox`/`PasswordBox`, `TabControl`/`TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem`을 4개 테마(다크·그레이·베이지·화이트)에 완벽 연동했습니다.
-  - 점검 이슈 배지(`#0F172A`/주황 가독성 결함), 만료 경고 배너, 다이얼로그 헤더 카드(`CornerRadius="10"`) 및 코드 비하인드 하드코딩 색상을 시맨틱 브러시(`SurfaceInset`, `Info*`, `Success*`, `Warning*`, `Danger*`, `Highlight*`, `BadgeNeutral*`)로 일괄 교체했습니다.
-- **테마 안전·WCAG 명도 대비 자동 검증 스크립트 추가**:
-  - `scripts/check_wpf_theme_safety.py`를 추가해 22개 XAML 파일, 21개 전역 컨트롤 스타일, 4개 테마 × 15개 WCAG AA(`>= 4.5:1`) 대비 쌍, 미해결 리소스 키, 하드코딩 색상 및 깨진 `StringFormat` 바인딩을 자동 검증합니다.
+  - `DatePicker`/`Calendar`, `TextBox`/`PasswordBox`, `TabControl`/`TabItem`, `ProgressBar`, `CheckBox`, `Slider`, `Expander`, `ListBoxItem`을 4개 테마(다크·그레이·베이지·화이트)에 연동하고 `scripts/check_wpf_theme_safety.py` 자동 검증을 추가했습니다.
 
 ### ✨ 이전 주요 기능 (v2.7.0)
 - **환경 설정 내 셀프 업데이트 관리 & 점검·정리 안전 제어 (WPF)**: 시작 시 새 버전 자동 확인, 백그라운드 조용히 다운로드 후 상단 배지 재시작 설치 안내, 최근 확인 시각, 업데이트 로그 열기, 휴지통 비우기 시 충돌 백업 자동 보존(기본 ON), 만료 임박 기준 일수(14/30/60/90일) 설정.
@@ -127,7 +134,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.7.1/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.1-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.7.2/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.2-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
 
 ---
 

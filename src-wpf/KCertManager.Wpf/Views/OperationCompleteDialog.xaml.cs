@@ -139,7 +139,7 @@ namespace KCertManager.Wpf.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"클립보드 복사 중 오류: {ex.Message}", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, $"클립보드 복사 중 오류: {ex.Message}", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -239,7 +239,7 @@ namespace KCertManager.Wpf.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"대상 폴더 열기 실패: {ex.Message}", "오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(this, $"대상 폴더 열기 실패: {ex.Message}", "오류", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -292,6 +292,7 @@ namespace KCertManager.Wpf.Views
             else if (res.IsLockedByOtherProcess)
             {
                 var ask = MessageBox.Show(
+                    this,
                     $"{res.Message}\n\nWindows 기본 '하드웨어 안전하게 제거' 창을 열어 분리하시겠습니까?",
                     "USB 안전 제거 안내",
                     MessageBoxButton.YesNo,
@@ -304,7 +305,7 @@ namespace KCertManager.Wpf.Views
             }
             else
             {
-                MessageBox.Show(res.Message, "USB 안전 제거 안내", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, res.Message, "USB 안전 제거 안내", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
     }

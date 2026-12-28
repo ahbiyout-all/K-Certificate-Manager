@@ -16,6 +16,29 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.7.2] - 2026-12-28
+**변경 구분**: `PATCH` (Web·WPF 기능 무결성 점검 및 4대 결함 수정, 1·2단계 단위 테스트 시나리오 20종 확장 구축(총 46개 테스트), 및 `v2.7.2` 전역 시맨틱 버전 동기화)
+
+#### 🛠️ Web·WPF 기능 점검 및 결함 4건 수정
+- **Web 발급기관 편집 모달 훅 순서 위반 크래시 수정 (`src/components/EditInstitutionModal.tsx`)**:
+  - `if (!isOpen) return null;` 조기 반환 아래에 위치하던 `confirmReset` `useState` 훅을 조건문 위로 이동하고, 모달 열림/대상 변경 시 `useEffect`에서 `confirmReset` 상태를 안전하게 초기화해 React Rules of Hooks 예외를 제거했습니다.
+- **USB 진단 모달 드라이브 하이라이트 정규화 (`src/components/UsbDiagnosticModal.tsx`)**:
+  - 드라이브 문자 형식 차이(대소문자·콜론/슬래시 포함 여부)로 선택 강조가 누락되지 않도록 `isSelected` 비교를 정규화하고 불필요한 `useEffect` 가드를 단순화했습니다.
+- **WPF 백그라운드 업데이트 다운로드 시 시작 작업 선택 창 누락 수정 (`src-wpf/KCertManager.Wpf/ViewModels/MainViewModel.cs`)**:
+  - `_didShowUpdateDialogLastCheck` 상태 플래그를 추가해 실제로 업데이트 알림 팝업을 띄운 경우에만 시작 워크플로 창을 건너뛰고, 조용한 백그라운드 패키징 완료 시에는 `ShowStartupWorkflowDialog()`가 정상 실행되도록 교정했습니다.
+- **WPF 안전 휴지통 아카이브 검증 및 임시 폴더 정리 정교화 (`SafetyTrashManager.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`)**:
+  - `.zip.dat` 암호화 백업 생성이 실패했을 때 파일 존재 여부를 정직하게 반영하도록 개선하고, `ArchiveFileExists` 바인딩을 연동해 실파일이 없을 때 `BtnVerifyArchive`(무결성 검증 버튼)를 자동 비활성화했습니다.
+  - 아카이브 해제(`Unpack`) 실패 시 생성된 임시 작업 디렉터리(`tempDir`)를 `finally`/예외 처리 경로에서 확실히 정리하도록 보완했습니다.
+
+#### 🧪 1·2단계 시나리오 기반 단위 테스트 확장 (`tests/`, `npm test` 46/46 통과)
+- **1단계 핵심 시나리오 (`tests/coreScenariosPhase1.test.ts`, `Phase1-T1` ~ `Phase1-T10`)**:
+  - 드라이브 필터링(CD-ROM/가상/클라우드 제외), 정렬 우선순위, 자가복사 차단(`isSameDriveSelfCopy`), SemVer 비교, 3-Tier GitHub 업데이트 API 폴백(`releases/latest` ➔ `releases` ➔ `tags`), 셀프 업데이트 버전 비교, UTF-8 보호 복원 보관소 암호화/마이그레이션, URL·발급기관 저장소 CRUD·프로토타입 오염 방어, 통합 전송 계획(`buildTransferPlan`) 분류, 경로 세그먼트 정화(`..` 제거) 검증.
+- **2단계 확장 시나리오 (`tests/expandedScenariosPhase2.test.ts`, `Phase2-E1` ~ `Phase2-E10`)**:
+  - 8종 I/O·권한 오류 한국어 분류(`errorHandler`), 2027 KISA 암호 강도 판정(`classifyCryptoPosture`), 합성 X.509 DER RSA-3072·ECDSA P-256 키 비트 길이 및 UTCTime 파싱, `executeTransferPlan`(`MEMORY_SYNC`/`FILE_SYSTEM_STREAM` KM 4파일 계측 및 직접 쓰기 실패 시 `FAILED` 상태 전이), USB→PC 역방향 충돌 결정(`overwrite`/`skip`/`archive_old`), `backupService` 위임 함수, USB WMI 진단·가상 마운트, USB I/O 자동 재시도 엔진, `certPathUtils` 비표준 경로 5종 판별 검증.
+- **전체 자동 검증 게이트 통과**: 기존 `autoRepairEngine.test.ts`(14), `conflictAndTreeCleanup.test.ts`(4), `oidLoggingAndRepairScenarios.test.ts`(8)와 합산 총 **46개 테스트 전수 통과**(`npm test`), TypeScript 정적 검사(`tsc --noEmit`), Vite 프로덕션 빌드(`npm run build`) 및 WPF 테마 안전 검증(`scripts/check_wpf_theme_safety.py`) 확인 완료.
+
+---
+
 ### 🚀 [v2.7.1] - 2026-12-19
 **변경 구분**: `PATCH` (WPF `점검·정리` 컨텍스트 메뉴 가독성 결함 수정, 4대 테마 전수 가독성 감사·시맨틱 색상 토큰 18종 및 전역 컨트롤 스타일 21종 도입, 다이얼로그 UI 모던화, 자동 테마 안전·WCAG 대비 검증 스크립트 추가 및 `v2.7.1` 전역 동기화)
 

@@ -499,7 +499,7 @@
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                <Button Content="🔍 파일 검사" Style="{StaticResource SecondaryButton}" Padding="8,4" Click="BtnVerifyArchive_Click" Margin="0,0,6,0" ToolTip="암호화 백업 파일 손상 여부 검사"/>
+                                                <Button Content="🔍 파일 검사" Style="{StaticResource SecondaryButton}" Padding="8,4" Click="BtnVerifyArchive_Click" IsEnabled="{Binding ArchiveFileExists}" Margin="0,0,6,0" ToolTip="암호화 백업 파일 손상 여부 검사"/>
                                                 <Button Content="📁 보관 폴더" Style="{StaticResource SecondaryButton}" Padding="8,4" Click="BtnOpenItemVaultFolder_Click" ToolTip="암호화 보관 폴더 열기"/>
                                             </StackPanel>
                                         </Grid>

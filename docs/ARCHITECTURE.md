@@ -278,12 +278,22 @@
 
 ---
 
-## 20. 메타데이터 & 개발자
+## 20. 기능 안정화 · 아카이브 무결성 & 2단계 단위 테스트 검증 (`v2.7.2`)
+
+1. **Web·WPF 수명주기 및 아카이브 상태 정확성 (`EditInstitutionModal`, `UsbDiagnosticModal`, `MainViewModel`, `SafetyTrashManager`)**:
+   - `EditInstitutionModal.tsx`에서 `useState` 훅을 조건부 반환 위로 이동해 훅 순서 불변성을 보장하고, `UsbDiagnosticModal.tsx`에서 드라이브 강조 비교를 정규화했습니다.
+   - WPF `MainViewModel`의 `_didShowUpdateDialogLastCheck`로 백그라운드 무음 업데이트 패키징과 시작 워크플로 창 표출 간 간섭을 분리했으며, `SafetyTrashManager`·`TrashDialog`에서 `.zip.dat` 실파일 존재 여부(`ArchiveFileExists`) 기반 검증 버튼 제어 및 `Unpack` 실패 시 `tempDir` 정리를 강제했습니다.
+2. **2단계 핵심·확장 시나리오 단위 테스트 체계 (`tests/*.test.ts`, 총 46/46 통과)**:
+   - 기존 `autoRepairEngine.test.ts`(14), `conflictAndTreeCleanup.test.ts`(4), `oidLoggingAndRepairScenarios.test.ts`(8)에 더해 `coreScenariosPhase1.test.ts`(10) 및 `expandedScenariosPhase2.test.ts`(10)를 구축하여 `npm test`로 46개 시나리오를 자동 회귀 검증합니다.
+
+---
+
+## 21. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.7.1` (SemVer 2.0.0)
+- **버전**: `v2.7.2` (SemVer 2.0.0)
 
 

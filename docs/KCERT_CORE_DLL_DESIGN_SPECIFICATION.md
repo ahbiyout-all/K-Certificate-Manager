@@ -1,7 +1,7 @@
 # KCert.Core.dll 주요 설계 사양서 (Core Design Specification)
 
 > **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)  
-> **핵심 컴포넌트**: `KCert.Core.dll` (v2.7.1 / Pure C# Managed Engine)  
+> **핵심 컴포넌트**: `KCert.Core.dll` (v2.7.2 / Pure C# Managed Engine)  
 > **개발자**: AhBiYout (CISNet: [http://www.cisnet.co.kr/](http://www.cisnet.co.kr/), 블로그: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/))  
 > **대상 프레임워크**: `.NET 8.0` (`net8.0-windows`) & `.NET 10.0` (`net10.0-windows`) 멀티 타깃  
 > **의존성 규격**: 외부 서드파티 라이브러리 참조 0개 (**Zero Third-Party Dependency**, Pure C# Managed Implementation)  
@@ -125,7 +125,7 @@
 | **`CertBundleSecurityEngine`**| `ExportToPfx(string der, string key, string pfx, string pass)`<br/>`ExtractDerFromPfx(string pfx, string pass, string outDir)` | - 분리형 한국 인증서(`signCert.der` + `signPri.key`)를 국제 표준 PKCS#12 (`.pfx` / `.p12`) 포맷으로 결합 내보내기 (`KCert.Crypto` 복호화 연동).<br/>- PFX 번들에서 공개키 및 개인키를 무손실 분리 추출. |
 | **`CertVaultPacker`** | `Pack(IEnumerable<string> certDirs, string vaultPath, string pass)`<br/>`Unpack(string vaultPath, string pass, string targetRoot)` | PBKDF2(100,000회 스트레칭) 및 AES-256-GCM 인증 암호화 기반 보안 금고(`.kcertpack`) 패키징 및 복원. |
 | **`UnifiedTransferEngine`** | `UnifiedTransferPlanner.BuildPlan(...)`<br/>`UnifiedTransferExecutor.ExecutePlan(...)` | PC↔USB 4대 전송 방향을 Plan(사전 검증/미리보기) ➔ Execute(원자적 실행) 2단계 파이프라인으로 통합하고 공유 폴더 `class1|class2` 선별 전송 및 `_backup_` 아카이빙 제공. |
-| **`SafetyTrashManager`** | `MoveBatchToTrash(IEnumerable<TrashMoveRequest>)`<br/>`MoveToTrash(...)` / `RestoreBatch(...)`<br/>`RestoreDetailed(string trashId)`<br/>`DeletePermanently(...)` / `EmptyTrashWithResult()` | 단일 트랜잭션 스테이징·SHA-256 기록·원자적 매니페스트 커밋(실패 시 전체 롤백), 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원·자동 롤백, 비표준 사용자 정의 폴더 복원 허용(`IsSafeCustomCertificateFile`), `ReadOnly|Hidden` 속성 해제 및 `.corrupt_*.bak` 보존. |
+| **`SafetyTrashManager`** | `MoveBatchToTrash(IEnumerable<TrashMoveRequest>)`<br/>`MoveToTrash(...)` / `RestoreBatch(...)`<br/>`RestoreDetailed(string trashId)`<br/>`DeletePermanently(...)` / `EmptyTrashWithResult()` | 단일 트랜잭션 스테이징·SHA-256 기록·원자적 매니페스트 커밋(실패 시 전체 롤백), 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원·자동 롤백, 비표준 사용자 정의 폴더 복원 허용(`IsSafeCustomCertificateFile`), `.zip.dat` 아카이브 생성·해제 실패 시 실재 상태 보고 및 임시 디렉터리 정리, `ReadOnly|Hidden` 속성 해제 및 `.corrupt_*.bak` 보존. |
 
 ### 2.5 HardwareGuard 서브시스템 (`KCert.Core.HardwareGuard`)
 

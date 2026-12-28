@@ -96,9 +96,6 @@ export const UsbDiagnosticModal: React.FC<UsbDiagnosticModalProps> = ({
         const prevKey = normalizeDriveKey(prev);
         const matchesDrive = drives.some(d => normalizeDriveKey(d.letter) === prevKey);
         const matchesReport = nextReports.some(r => normalizeDriveKey(r.driveLetter) === prevKey);
-        if (!justOpened && (matchesDrive || matchesReport)) {
-          return prev;
-        }
         if (matchesDrive || matchesReport) {
           return prev;
         }
@@ -344,7 +341,7 @@ export const UsbDiagnosticModal: React.FC<UsbDiagnosticModalProps> = ({
                 </div>
 
                 {reports.map((report) => {
-                  const isSelected = selectedDriveLetter === report.driveLetter;
+                  const isSelected = normalizeDriveKey(selectedDriveLetter) === normalizeDriveKey(report.driveLetter);
                   const isUsb = report.busType === 'USB';
                   
                   return (

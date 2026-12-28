@@ -484,6 +484,7 @@ namespace KCertManager.Wpf.Views
                 if (usbDrives.Count == 0)
                 {
                     var result = MessageBox.Show(
+                        this,
                         "현재 컴퓨터에 연결된 USB 이동식 드라이브가 없습니다.\n\n" +
                         "• 인증서가 저장된 USB 메모리를 PC에 꽂은 후 다시 'USB ➔ PC 넣기'를 눌러주세요.\n" +
                         "• 방금 USB를 꽂으셨다면 Windows 인식(2~3초) 후 다시 시도해주세요.\n\n" +
@@ -498,29 +499,26 @@ namespace KCertManager.Wpf.Views
                     }
                 }
 
+                bool hasTransferred = false;
                 var dialog = new UsbTransferDialog
                 {
                     Owner = this
                 };
                 if (dialog.DataContext is UsbTransferViewModel vm)
                 {
-                    vm.TransferCompleted += () =>
-                    {
-                        _ = Dispatcher.InvokeAsync(async () =>
-                        {
-                            if (ViewModel != null)
-                            {
-                                await ViewModel.RefreshCertificatesAsync();
-                            }
-                        });
-                    };
+                    vm.TransferCompleted += () => hasTransferred = true;
                 }
                 dialog.ShowDialog();
-                _ = ViewModel?.RefreshCertificatesAsync();
+                if (hasTransferred && ViewModel != null)
+                {
+                    _ = ViewModel.RefreshDrivesAsync();
+                    _ = ViewModel.RefreshCertificatesAsync();
+                }
             }
             catch (System.Exception ex)
             {
                 MessageBox.Show(
+                    this,
                     $"USB 가져오기 창을 실행하는 중 안내:\n\n{ex.Message}\n\nUSB 연결 상태를 확인 후 다시 시도해 주세요.",
                     "안내",
                     MessageBoxButton.OK,
@@ -629,7 +627,7 @@ namespace KCertManager.Wpf.Views
             };
             if (dialog.ShowDialog() == true)
             {
-                var paths = dialog.ActivePaths;
+                var paths = dialog.CustomPaths;
                 _ = ViewModel?.RefreshCertificatesAsync(paths);
             }
         }
@@ -979,9 +977,16 @@ namespace KCertManager.Wpf.Views
 
         private async void BtnRowRepairToStandard_Click(object sender, RoutedEventArgs e)
         {
-            if (ViewModel != null && sender is Button btn && btn.DataContext is CertificateItem item)
+            try
             {
-                await ViewModel.MoveCertToStandardAsync(item);
+                if (ViewModel != null && sender is Button btn && btn.DataContext is CertificateItem item)
+                {
+                    await ViewModel.MoveCertToStandardAsync(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "표준 폴더로 인증서 이동", this);
             }
         }
 
@@ -1011,9 +1016,16 @@ namespace KCertManager.Wpf.Views
 
         private async void ContextMenuRepairToStandard_Click(object sender, RoutedEventArgs e)
         {
-            if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+            try
             {
-                await ViewModel.MoveCertToStandardAsync(item);
+                if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+                {
+                    await ViewModel.MoveCertToStandardAsync(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                UserFriendlyMessageHelper.ShowError(ex, "표준 폴더로 인증서 이동", this);
             }
         }
 

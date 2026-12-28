@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.1` (Semantic Versioning 2.0.0 PATCH Release)
+- **현재 버전**: `v2.7.2` (Semantic Versioning 2.0.0 PATCH Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,26 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 211] v2.7.2 Web·WPF 기능 무결성 점검 결함 4건 수정, 1·2단계 단위 테스트 확장 구축 & 문서·버전 동기화 (Web & WPF)
+- **작업 일시**: 2026-12-28 02:30 KST
+- **요청 사항**:
+  - 정상 동작하지 않는 기능 전수 점검 및 발견 결함 수정
+  - 테스트 시나리오 작성 후 1단계 단위 테스트 진행, 이어서 2단계 확장 시나리오 단위 테스트 진행
+  - `docs/` 폴더 문서 업데이트 및 시맨틱 버전(`v2.7.2`) 철저 동기화
+- **설계 및 구현 내역**:
+  1. **Web·WPF 전수 기능 점검 및 4대 결함 수정**:
+     - `src/components/EditInstitutionModal.tsx`: 조기 `return null` 하위에 있던 `confirmReset` `useState` 훅을 상단으로 이동하고 `useEffect`에서 초기화해 React Rules of Hooks 런타임 크래시 해소.
+     - `src/components/UsbDiagnosticModal.tsx`: 드라이브 키 대소문자/포맷 정규화(`isSelected`) 및 `useEffect` 가드 단순화로 선택 드라이브 하이라이트 정합화.
+     - `src-wpf/KCertManager.Wpf/ViewModels/MainViewModel.cs`: `_didShowUpdateDialogLastCheck` 추적 플래그 도입으로 무음 백그라운드 다운로드 후에도 시작 워크플로 창(`ShowStartupWorkflowDialog`) 정상 표출 보장.
+     - `src-wpf/KCert.Core/Vault/SafetyTrashManager.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`: `.zip.dat` 암호화 백업 생성 실패 시 정확한 상태 반영, `ArchiveFileExists` 바인딩 기반 `BtnVerifyArchive` 활성 제어, `Unpack` 실패 시 임시 폴더(`tempDir`) 정리.
+  2. **1·2단계 단위 테스트 시나리오 확장 구축 (`tests/`)**:
+     - `tests/coreScenariosPhase1.test.ts` (`Phase1-T1` ~ `Phase1-T10`, 10건): 드라이브 필터링/정렬, 자가복사, SemVer, 3-Tier 업데이트 폴백, 보호 복원 보관소, URL/발급기관 CRUD 방어, 통합 전송 계획, 경로 세그먼트 정화 검증.
+     - `tests/expandedScenariosPhase2.test.ts` (`Phase2-E1` ~ `Phase2-E10`, 10건): 8종 오류 파서, 2027 암호 강도·DER RSA-3072/ECDSA 키 파싱, 스트림 전송·오류 전이, USB→PC 충돌 결정, `backupService` 위임, WMI 진단·재시도 엔진, 비표준 경로 5종 검증.
+  3. **시맨틱 버전 `v2.7.2` 승격 & 8대 영역·`docs/` 전 문서 동기화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, XAML 기본 버전 표기, `installer.iss`, `build.bat/.cmd/.ps1`, `.github/workflows/build.yml`, `README.md`, `docs/*` 문서를 `v2.7.2` (`2026-12-28`) 기준으로 동기화.
+- **검증 결과**:
+  - `npm test` 46/46 전수 통과(`coreScenariosPhase1` 10건 + `expandedScenariosPhase2` 10건 + 기존 26건), `tsc --noEmit`(`npm run lint`), Vite 프로덕션 빌드(`npm run build`), `python3 scripts/check_wpf_theme_safety.py` 통과(Linux 컨테이너 .NET SDK 미탑재로 Windows `dotnet build` 및 WPF UI 실행 확인은 CI/Windows 환경 실행 필요).
 
 ### 📝 [작업 차수 210] v2.7.1 WPF 컨텍스트 메뉴 가독성 수정, 전수 테마·가독성 감사, 자동 검증 스크립트 추가 & 문서·버전 동기화 (WPF)
 - **작업 일시**: 2026-12-19 22:00 KST

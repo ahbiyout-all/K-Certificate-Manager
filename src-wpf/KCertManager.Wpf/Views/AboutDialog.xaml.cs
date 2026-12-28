@@ -38,25 +38,33 @@ namespace KCertManager.Wpf.Views
             if (PanelLicenseEn != null)
                 PanelLicenseEn.Visibility = (mode == "en" || mode == "both") ? Visibility.Visible : Visibility.Collapsed;
 
-            var activeBg = new SolidColorBrush(ColorConverter.ConvertFromString("#2563EB") is Color c1 ? c1 : Colors.RoyalBlue);
-            var inactiveBg = new SolidColorBrush(ColorConverter.ConvertFromString("#1E293B") is Color c2 ? c2 : Colors.DarkSlateGray);
+            Brush ResolveBrush(string key, Brush fallback) =>
+                (Application.Current?.TryFindResource(key) as Brush) ?? fallback;
+
+            var activeBg = ResolveBrush("AccentBlueBrush", Brushes.RoyalBlue);
+            var inactiveBg = ResolveBrush("BgDarkBrush", Brushes.Transparent);
             var activeFg = Brushes.White;
-            var inactiveFg = new SolidColorBrush(ColorConverter.ConvertFromString("#CBD5E1") is Color c3 ? c3 : Colors.LightGray);
+            var inactiveFg = ResolveBrush("TextSecondaryBrush", Brushes.Gray);
+            var activeBorder = activeBg;
+            var inactiveBorder = ResolveBrush("BorderBrush", Brushes.SlateGray);
 
             if (BtnLangBoth != null)
             {
                 BtnLangBoth.Background = mode == "both" ? activeBg : inactiveBg;
                 BtnLangBoth.Foreground = mode == "both" ? activeFg : inactiveFg;
+                BtnLangBoth.BorderBrush = mode == "both" ? activeBorder : inactiveBorder;
             }
             if (BtnLangKr != null)
             {
                 BtnLangKr.Background = mode == "kr" ? activeBg : inactiveBg;
                 BtnLangKr.Foreground = mode == "kr" ? activeFg : inactiveFg;
+                BtnLangKr.BorderBrush = mode == "kr" ? activeBorder : inactiveBorder;
             }
             if (BtnLangEn != null)
             {
                 BtnLangEn.Background = mode == "en" ? activeBg : inactiveBg;
                 BtnLangEn.Foreground = mode == "en" ? activeFg : inactiveFg;
+                BtnLangEn.BorderBrush = mode == "en" ? activeBorder : inactiveBorder;
             }
         }
 

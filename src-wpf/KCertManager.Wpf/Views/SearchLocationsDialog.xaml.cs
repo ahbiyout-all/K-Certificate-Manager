@@ -16,6 +16,7 @@ namespace KCertManager.Wpf.Views
     {
         private ObservableCollection<SearchPathItem> _paths = new();
         public List<string> ActivePaths => _paths.Where(p => p.IsEnabled).Select(p => p.Path).ToList();
+        public List<string> CustomPaths => _paths.Where(p => p.IsCustom && p.IsEnabled).Select(p => p.Path).ToList();
 
         public SearchLocationsDialog(IEnumerable<string>? currentCustomPaths = null)
         {
@@ -73,12 +74,12 @@ namespace KCertManager.Wpf.Views
                 Title = "인증서 탐색 대상 폴더 추가"
             };
 
-            if (dlg.ShowDialog() == true)
+            if (dlg.ShowDialog(this) == true)
             {
                 var folder = dlg.FolderName;
                 if (_paths.Any(x => x.Path.Equals(folder, StringComparison.OrdinalIgnoreCase)))
                 {
-                    MessageBox.Show("이미 목록에 존재하는 폴더입니다.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(this, "이미 목록에 존재하는 폴더입니다.", "안내", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
 
