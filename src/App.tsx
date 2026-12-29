@@ -41,13 +41,9 @@ import { UsbDetectedPromptModal } from './components/UsbDetectedPromptModal';
 import { UsbDetectedBanner } from './components/UsbDetectedBanner';
 import { AppActivityLogModal } from './components/AppActivityLogModal';
 import { LicenseModal } from './components/LicenseModal';
-import { CoreSpecModal } from './components/CoreSpecModal';
-import { UsbDiagnosticModal } from './components/UsbDiagnosticModal';
-import { DesktopAppModal } from './components/DesktopAppModal';
 import { RenewalGuidanceModal } from './components/RenewalGuidanceModal';
 import { UpdateModal } from './components/UpdateModal';
 import { StartupWorkflowModal, WorkflowType } from './components/StartupWorkflowModal';
-import { GuidedWorkflowOverlay } from './components/GuidedWorkflowOverlay';
 import { SettingsModal } from './components/SettingsModal';
 import { OperationCompleteModal, OperationCompleteData } from './components/OperationCompleteModal';
 import { DiagnosticsRepairModal } from './components/DiagnosticsRepairModal';
@@ -65,7 +61,6 @@ import {
   InteractiveConflictItem,
   isIdenticalCertPair,
   PathRepairCandidate,
-  prepareSafeUsbEject,
 } from './utils/certDiagnostics';
 import {
   executeVirtualFolderCleanup,
@@ -95,10 +90,7 @@ import { isCertificateExpired } from './utils/certParser';
 import { getStoredActivityLogs, logActivity, clearAllActivityLogs, formatCurrentTimestamp } from './utils/activityLogger';
 import {
   createRepairTraceId,
-  ENGINE_DEBUG_CHANGED_EVENT,
-  getEngineDebugEnabled,
   recordOidVerificationLog,
-  setEngineDebugEnabled,
 } from './utils/engineDebug';
 import { 
   CheckCircle2, 
@@ -210,17 +202,15 @@ export default function App() {
   const [promptUsbCerts, setPromptUsbCerts] = useState<UsbDetectedCert[]>([]);
   const [targetUsbLetterForModal, setTargetUsbLetterForModal] = useState<string | undefined>(undefined);
   const [isDismissedUsbBanner, setIsDismissedUsbBanner] = useState(false);
-  const [isUsbDiagnosticModalOpen, setIsUsbDiagnosticModalOpen] = useState(false);
   const [isActivityLogModalOpen, setIsActivityLogModalOpen] = useState(false);
   const [isLicenseModalOpen, setIsLicenseModalOpen] = useState(false);
-  const [isCoreSpecModalOpen, setIsCoreSpecModalOpen] = useState(false);
-  const [isDesktopAppModalOpen, setIsDesktopAppModalOpen] = useState(false);
   const [isRenewalModalOpen, setIsRenewalModalOpen] = useState(false);
   const [certsForRenewalModal, setCertsForRenewalModal] = useState<CertificateItem[]>([]);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isStartupWorkflowOpen, setIsStartupWorkflowOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isPreviewBannerDismissed, setIsPreviewBannerDismissed] = useState(false);
   const [isOperationCompleteOpen, setIsOperationCompleteOpen] = useState(false);
   const [operationCompleteData, setOperationCompleteData] = useState<OperationCompleteData | null>(null);
   const [dontShowStartupAgain, setDontShowStartupAgain] = useState<boolean>(() => {
@@ -230,29 +220,6 @@ export default function App() {
       return false;
     }
   });
-  const [engineDebugEnabled, setEngineDebugEnabledState] = useState<boolean>(() =>
-    getEngineDebugEnabled()
-  );
-
-  useEffect(() => {
-    const handleEngineDebugChange = (e: Event) => {
-      const customEvent = e as CustomEvent<boolean>;
-      if (typeof customEvent.detail === 'boolean') {
-        setEngineDebugEnabledState(customEvent.detail);
-      } else {
-        setEngineDebugEnabledState(getEngineDebugEnabled());
-      }
-    };
-    window.addEventListener(ENGINE_DEBUG_CHANGED_EVENT, handleEngineDebugChange);
-    return () => {
-      window.removeEventListener(ENGINE_DEBUG_CHANGED_EVENT, handleEngineDebugChange);
-    };
-  }, []);
-
-  const handleToggleEngineDebug = useCallback((val: boolean) => {
-    setEngineDebugEnabledState(val);
-    setEngineDebugEnabled(val);
-  }, []);
   const [activeWorkflow, setActiveWorkflow] = useState<WorkflowType | null>(null);
 
   const handleToggleDontShowStartupAgain = (val: boolean) => {
@@ -363,7 +330,6 @@ export default function App() {
       virtualTempFiles: [],
     };
   });
-  const [ejectedDriveIds, setEjectedDriveIds] = useState<string[]>([]);
   const [lastScanTime, setLastScanTime] = useState('오늘 14:02');
   const [recentlyCopiedIds, setRecentlyCopiedIds] = useState<string[]>([]);
   const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
@@ -697,23 +663,6 @@ export default function App() {
 
     certificatesRef.current = nextCertificates;
     setCertificates(nextCertificates);
-  };
-
-  // Add custom path
-  const handleAddCustomPath = (pathStr: string) => {
-    const newPath: SearchPath = {
-      id: `custom-path-${Date.now()}`,
-      name: `사용자 정의 경로 (${pathStr})`,
-      path: pathStr,
-      type: 'custom',
-      exists: true,
-      enabled: true,
-      description: '사용자가 직접 등록한 인증서 탐색 위치',
-      countFound: 1,
-    };
-
-    setSearchPaths(prev => [...prev, newPath]);
-    showToast(`경로 [${pathStr}]가 성공적으로 등록되었습니다.`);
   };
 
   // Add custom scanned certificates from File System API or Folder upload
@@ -1428,12 +1377,12 @@ export default function App() {
   const handleStartRepairWithConflictPrompt = (
     candidates: PathRepairCandidate[],
     trashSourceAfterCopy: boolean
-  ) => {
-    if (!candidates || candidates.length === 0) return;
+  ): 'empty' | 'executed' | 'pending_conflict' => {
+    if (!candidates || candidates.length === 0) return 'empty';
     const conflictItems = buildInteractiveConflictItems(candidates, certificatesRef.current);
     if (conflictItems.length === 0) {
       executeRepairFolders(candidates, trashSourceAfterCopy);
-      return;
+      return 'executed';
     }
 
     setPendingConflictPrompt({
@@ -1443,6 +1392,7 @@ export default function App() {
       currentIndex: 0,
       decisions: {},
     });
+    return 'pending_conflict';
   };
 
   const handleResolveInteractiveConflict = (
@@ -1637,33 +1587,6 @@ export default function App() {
     playSuccessChime();
     showToast(`🧹 ${result.summary}`);
     return result;
-  };
-
-  const handleEjectUsb = (driveTarget: string) => {
-    const res = prepareSafeUsbEject(driveTarget, availableDrives);
-    const ejectedLetter = extractDriveLetterFromPathOrLabel(res.driveLetter);
-    const matched = availableDrives.find(
-      d =>
-        (ejectedLetter && extractDriveLetterFromPathOrLabel(d.letter) === ejectedLetter) ||
-        d.letter.toUpperCase().startsWith(res.driveLetter.toUpperCase()) ||
-        d.id === driveTarget
-    );
-    if (matched) {
-      setEjectedDriveIds(prev => (prev.includes(matched.id) ? prev : [...prev, matched.id]));
-    }
-
-    const newLog = logActivity({
-      category: 'SYSTEM',
-      level: 'INFO',
-      action: `${res.driveLetter} USB 안전 제거 준비`,
-      details: res.message,
-      source: res.driveLetter,
-      target: '안전 분리 대기',
-      count: 1,
-    });
-    setActivityLogs(prev => [newLog, ...prev]);
-    showToast(`🔌 ${res.statusTitle} — Windows 트레이 '하드웨어 안전하게 제거'를 눌러 분리하세요.`);
-    return res;
   };
 
   const handleUndoDelete = (undoneTrashItems: TrashItem[], restoredCerts: CertificateItem[]) => {
@@ -2558,12 +2481,9 @@ export default function App() {
         onRefresh={() => handleRefresh()}
         onOpenSecurityGuide={() => setIsSecurityModalOpen(true)}
         onOpenUsbToPc={() => setIsUsbToPcModalOpen(true)}
-        onOpenDesktopApp={() => setIsDesktopAppModalOpen(true)}
-        onOpenUsbDiagnostic={() => setIsUsbDiagnosticModalOpen(true)}
         onOpenTrash={() => setIsTrashModalOpen(true)}
         onOpenActivityLogs={() => setIsActivityLogModalOpen(true)}
         onOpenLicense={() => setIsLicenseModalOpen(true)}
-        onOpenCoreSpec={() => setIsCoreSpecModalOpen(true)}
         onOpenRenewalGuidance={() => handleOpenRenewalGuidance()}
         onCheckUpdates={handleManualCheckUpdates}
         onOpenPaths={() => setActiveNavTab(prev => (prev === 'paths' ? 'copy' : 'paths'))}
@@ -2592,6 +2512,30 @@ export default function App() {
         onOpenFolderTreeCleanup={() => setIsFolderTreeCleanupOpen(true)}
         folderCleanupCount={folderCleanupScan.items.length}
       />
+
+      {!isPreviewBannerDismissed && (
+        <div
+          className="px-4 py-1.5 flex items-center justify-between gap-3 text-[11px] shrink-0"
+          style={{
+            backgroundColor: 'var(--wpf-bg-dark)',
+            borderBottom: '1px solid var(--wpf-border)',
+            color: 'var(--wpf-text-secondary)',
+          }}
+        >
+          <span className="truncate">
+            <strong style={{ color: 'var(--wpf-accent-text)' }}>레이아웃 미리보기:</strong> 이 웹 화면은 Windows WPF 앱(<span className="font-mono">src-wpf/</span>)의 UI·테마·모달 구성을 확인하는 용도이며, 실제 인증서 탐색·복사·USB 작업은 WPF 앱에서 수행합니다.
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsPreviewBannerDismissed(true)}
+            className="p-0.5 rounded hover:opacity-80 cursor-pointer shrink-0"
+            style={{ color: 'var(--wpf-text-secondary)' }}
+            aria-label="미리보기 안내 닫기"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* ROW 1: 2-Column Main Body (Left 260px Sidebar + Main Workspace) */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
@@ -2794,7 +2738,6 @@ export default function App() {
               <SearchLocationsPanel
                 searchPaths={searchPaths}
                 onTogglePath={handleTogglePath}
-                onAddCustomPath={handleAddCustomPath}
                 onCustomScannedCerts={handleCustomScannedCerts}
                 isScanning={isScanning}
                 onNotify={(msg) => showToast(msg)}
@@ -2852,9 +2795,6 @@ export default function App() {
                 if (driveLetter) setTargetUsbLetterForModal(driveLetter);
                 setIsUsbToPcModalOpen(true);
               }}
-              onOpenUsbDiagnostic={() => setIsUsbDiagnosticModalOpen(true)}
-              onEjectDrive={(drive) => handleEjectUsb(drive.letter)}
-              ejectedDriveIds={ejectedDriveIds}
             />
           )}
 
@@ -3120,27 +3060,6 @@ export default function App() {
         onClose={() => setIsActivityLogModalOpen(false)}
         logs={activityLogs}
         onClearLogs={handleClearActivityLogs}
-        engineDebugEnabled={engineDebugEnabled}
-      />
-
-      {/* KCert.Core.dll Pure Creative Core Specification Modal */}
-      <CoreSpecModal
-        isOpen={isCoreSpecModalOpen}
-        onClose={() => setIsCoreSpecModalOpen(false)}
-      />
-
-      {/* USB Volume Serial Number & WMI Diagnostic Modal */}
-      <UsbDiagnosticModal
-        isOpen={isUsbDiagnosticModalOpen}
-        onClose={() => setIsUsbDiagnosticModalOpen(false)}
-        drives={availableDrives}
-        onDrivesUpdated={(newDrives) => setAvailableDrives(newDrives)}
-      />
-
-      {/* C# .NET 8 WPF Desktop App Native Information Modal */}
-      <DesktopAppModal
-        isOpen={isDesktopAppModalOpen}
-        onClose={() => setIsDesktopAppModalOpen(false)}
       />
 
       {/* Batch Certificate Renewal Guidance & Authority Portal Link Modal */}
@@ -3161,28 +3080,6 @@ export default function App() {
         }}
         updateInfo={updateInfo}
         onRecheck={handleManualCheckUpdates}
-        onUpdateInstalled={(newVersion, sha256) => {
-          setUpdateInfo(prev =>
-            prev
-              ? {
-                  ...prev,
-                  hasUpdate: false,
-                  currentVersion: newVersion,
-                  latestVersion: newVersion,
-                }
-              : prev
-          );
-          playSuccessChime();
-          showToast(`🚀 v${newVersion} 자동 다운로드 및 설치 완료!`);
-          const newLog = logActivity({
-            category: 'SYSTEM',
-            level: 'SUCCESS',
-            action: `자동 업데이트 설치 완료 (v${newVersion})`,
-            details: `앱 내 패키지 다운로드 · 파일 손상 검사(${(sha256 || '').slice(0, 16) || 'VERIFIED'}...) · 설치 완료`,
-            count: 1,
-          });
-          setActivityLogs(prev => [newLog, ...prev]);
-        }}
         isChecking={isCheckingUpdates}
       />
 
@@ -3197,65 +3094,6 @@ export default function App() {
         recentMode={activeWorkflow}
       />
 
-      {/* Guided Step-by-Step Workflow Motion Overlay */}
-      {(() => {
-        const guidedSelectedCerts = selectedVisibleCertificates;
-        const guidedTargetDrive =
-          (selectedDriveId ? availableDrives.find(d => d.id === selectedDriveId) : undefined) ||
-          availableDrives.find(d => d.type === 'removable' || d.busType === 'USB') ||
-          availableDrives[0];
-        const guidedIsSelfCopy = activeWorkflow === 'pc_to_usb' && guidedTargetDrive && guidedSelectedCerts.length > 0 && guidedSelectedCerts.every(c => isSameDriveSelfCopy(c, guidedTargetDrive));
-        
-        const guidedPathErrorNotice = guidedIsSelfCopy
-          ? `선택한 ${guidedSelectedCerts.length}개 인증서가 이미 ${guidedTargetDrive.letter} (${guidedTargetDrive.name}) 드라이브에 있어 같은 위치로 복사할 수 없습니다. 다른 드라이브를 선택해 주세요.`
-          : null;
-
-        const guidedTargetLetter = guidedTargetDrive
-          ? extractDriveLetterFromPathOrLabel(guidedTargetDrive.letter)
-          : null;
-        const guidedDuplicateCount = guidedTargetDrive && guidedTargetLetter && guidedSelectedCerts.length > 0
-          ? guidedSelectedCerts.filter(c =>
-              !isSameDriveSelfCopy(c, guidedTargetDrive) &&
-              certificates.some(other => {
-                if (other.id === c.id) return false;
-                const otherDrive = extractDriveLetterFromPathOrLabel(other.sourceLocation) || extractDriveLetterFromPathOrLabel(other.sourceDrive);
-                if (otherDrive !== guidedTargetLetter) return false;
-                const shaMatch =
-                  Boolean(c.files?.sha256 && other.files?.sha256) &&
-                  (c.files?.sha256 || '').length >= 12 &&
-                  c.files?.sha256 === other.files?.sha256;
-                const serialIssuerMatch =
-                  Boolean(c.serialNumber && other.serialNumber) &&
-                  c.serialNumber === other.serialNumber &&
-                  c.issuer === other.issuer;
-                const catNameIssuerMatch =
-                  c.category === other.category &&
-                  c.name === other.name &&
-                  c.issuer === other.issuer;
-                return shaMatch || serialIssuerMatch || catNameIssuerMatch;
-              })
-            ).length
-          : 0;
-
-        const guidedDuplicateNotice = guidedDuplicateCount > 0
-          ? `대상 드라이브(${guidedTargetDrive.letter})에 같은 인증서 ${guidedDuplicateCount}건이 이미 있습니다. 덮어쓰기 또는 건너뛰기를 선택해 주세요.`
-          : null;
-
-        return (
-          <GuidedWorkflowOverlay
-            workflowType={activeWorkflow}
-            onCloseWorkflow={() => setActiveWorkflow(null)}
-            selectedCertCount={selectedVisibleCertificates.length}
-            availableUsbCount={availableDrives.filter(d => d.type === 'removable' || d.busType === 'USB').length}
-            onOpenBackupModal={() => handleOpenGeneralBackupModal()}
-            onOpenUsbToPcModal={() => setIsUsbToPcModalOpen(true)}
-            onSelectAllCerts={handleSelectAll}
-            pathErrorNotice={guidedPathErrorNotice}
-            duplicateNotice={guidedDuplicateNotice}
-          />
-        );
-      })()}
-
       {/* Environment & Sound Settings Modal (SuccessChime ON/OFF & Volume Slider) */}
       <SettingsModal
         isOpen={isSettingsModalOpen}
@@ -3266,8 +3104,6 @@ export default function App() {
         onToggleAppViewMode={handleToggleAppViewMode}
         dontShowStartupAgain={dontShowStartupAgain}
         onToggleDontShowStartupAgain={handleToggleDontShowStartupAgain}
-        engineDebugEnabled={engineDebugEnabled}
-        onToggleEngineDebug={handleToggleEngineDebug}
       />
 
       {/* 중복 인증서 정리 & 비표준 폴더 자동 복구 모달 */}
@@ -3333,7 +3169,6 @@ export default function App() {
           setIsOperationCompleteOpen(false);
           handleNavTabSelect('history');
         }}
-        onEjectUsb={(driveHint) => handleEjectUsb(driveHint)}
       />
     </div>
   );

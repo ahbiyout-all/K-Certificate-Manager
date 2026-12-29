@@ -23,19 +23,22 @@ namespace KCertManager.Wpf.Views
         {
             InitializeComponent();
             _viewModel = new PcToUsbTransferViewModel(certs, drives ?? mainVm?.AvailableTargetDrives);
-            _viewModel.TransferCompleted += () =>
-            {
-                DialogResult = true;
-                Close();
-            };
+            _viewModel.TransferCompleted += ViewModel_TransferCompleted;
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             Loaded += (s, e) => UpdateDriveCardBorder();
             Closed += (s, e) =>
             {
+                _viewModel.TransferCompleted -= ViewModel_TransferCompleted;
                 _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
                 _viewModel.Dispose();
             };
             DataContext = _viewModel;
+        }
+
+        private void ViewModel_TransferCompleted()
+        {
+            DialogResult = true;
+            Close();
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)

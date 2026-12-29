@@ -158,6 +158,15 @@ export const TargetDrivePickerModal: React.FC<TargetDrivePickerModalProps> = ({
 
           {/* Physical Drives Grid */}
           <div className="grid grid-cols-1 gap-2.5 max-h-64 overflow-y-auto pr-1">
+            {physicalDrives.length === 0 && (
+              <div className="p-6 text-center rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                <HardDrive className="w-6 h-6 mx-auto text-slate-400" />
+                <p className="font-bold">연결된 물리 디스크 또는 USB 드라이브가 없습니다.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  USB 메모리를 연결한 뒤 다시 열어 주세요.
+                </p>
+              </div>
+            )}
             {physicalDrives.map(drive => {
               const isSelected = drive.id === selectedId;
               const isRemovable = drive.type === 'removable' || drive.busType === 'USB';

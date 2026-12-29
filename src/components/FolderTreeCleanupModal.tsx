@@ -128,11 +128,26 @@ export const FolderTreeCleanupModal: React.FC<FolderTreeCleanupModalProps> = ({
     if (!scanResult || selectedIds.size === 0) return;
 
     if (realFsPlan) {
-      const res = await executeDirectoryHandleCleanup(realFsPlan, selectedIds);
-      setLastResult(res);
-      onRealFsCleanupDone?.(res);
-      setRealFsPlan(null);
-      runVirtualRescan();
+      try {
+        setIsScanningDisk(true);
+        const cleanedRoot = realFsPlan.scanResult.scannedRoots[0] || '선택 폴더';
+        const res = await executeDirectoryHandleCleanup(realFsPlan, selectedIds);
+        setLastResult(res);
+        onRealFsCleanupDone?.(res);
+        setRealFsPlan(null);
+        runVirtualRescan();
+        setDiskScanNotice(
+          res.errorCount > 0 || res.skippedCount > 0
+            ? `실제 디스크 [${cleanedRoot}] 정리 완료 (건너뜀 ${res.skippedCount}건 · 오류 ${res.errorCount}건) · 가상 작업 공간 목록으로 전환되었습니다.`
+            : `실제 디스크 [${cleanedRoot}] 정리 완료 · 가상 작업 공간 목록으로 전환되었습니다.`
+        );
+      } catch {
+        setDiskScanNotice(
+          '실제 디스크 폴더 정리 중 권한이 해제되었거나 오류가 발생했습니다. 폴더를 다시 선택해 주세요.'
+        );
+      } finally {
+        setIsScanningDisk(false);
+      }
       return;
     }
 
@@ -263,6 +278,19 @@ export const FolderTreeCleanupModal: React.FC<FolderTreeCleanupModalProps> = ({
               </button>
             </div>
           </div>
+
+          {!realFsPlan && (
+            <div
+              className="px-3.5 py-2.5 rounded-[6px] text-xs leading-relaxed"
+              style={{
+                backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#F59E0B',
+              }}
+            >
+              <strong>가상 미리보기 모드:</strong> 현재 표시된 항목은 실제 PC 파일이 아닌 웹 작업 공간 기준 시뮬레이션 결과입니다. 실제 폴더를 정리하려면 오른쪽 위 <strong>[로컬/USB 폴더 직접 선택]</strong>을 사용하세요.
+            </div>
+          )}
 
           {diskScanNotice && (
             <div
@@ -462,7 +490,11 @@ export const FolderTreeCleanupModal: React.FC<FolderTreeCleanupModalProps> = ({
               className="px-4 py-2 rounded-[6px] bg-[#059669] hover:bg-[#047857] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {selectedIds.size > 0 ? <Trash2 className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
-              <span>선택 항목 안전 정리 실행 ({selectedIds.size})</span>
+              <span>
+                {realFsPlan
+                  ? `선택 항목 실제 정리 실행 (${selectedIds.size})`
+                  : `가상 정리 미리보기 실행 (${selectedIds.size})`}
+              </span>
             </button>
           </div>
         </div>

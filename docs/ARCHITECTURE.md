@@ -288,12 +288,23 @@
 
 ---
 
-## 21. 메타데이터 & 개발자
+## 21. 자아성찰 심층 감사 결함 수정 & WPF 중심 아키텍처 정비 (`v2.7.3`)
+
+1. **WPF 스레드 마샬링·종료 안정성·사운드 설정 준수 (`MainViewModel.cs`, `ActivityLogService.cs`, `PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)**:
+   - `MainViewModel.CheckForAppUpdatesAsync` 내부 백그라운드 스레드에서 직접 갱신되던 `IsUpdateCheckRunning`, `StatusMessage`, `HasStagedUpdate` 속성을 `DispatchSafe`/`DispatchSafeAsync`로 UI 스레드에 안전 마샬링하고 `PlayTestSound`의 잔여 `start` 분기를 제거했습니다.
+   - `ActivityLogService`의 `Log()`, `Clear()`, `ExportLogsToText()`가 `!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished`를 검사하도록 개선해 WPF 종료 중 `Dispatcher` 호출 예외·교착을 방지했습니다.
+   - `PcToUsbTransferViewModel` 및 `UsbTransferViewModel`의 자가 복사 차단 경고가 `SystemSounds.Hand.Play()`를 직접 호출해 음소거/볼륨 설정을 우회하던 결함을 `SoundService.PlayErrorSound()` 통합으로 교정했습니다.
+2. **WPF 주력 집중 & 웹 레이아웃 미리보기 역할 분리 (`src/components/Header.tsx`, `src/App.tsx`, `index.html`)**:
+   - Windows 네이티브 C# WPF(`src-wpf/`)를 유일한 실사용 데스크톱 제품으로 집중 고도화하고, 웹 앱(`src/`)은 WPF 화면 구조·테마·모달 배치를 시각적으로 점검하는 **WPF 레이아웃 미리보기**로 역할을 정립했습니다.
+
+---
+
+## 22. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.7.2` (SemVer 2.0.0)
+- **버전**: `v2.7.3` (SemVer 2.0.0)
 
 

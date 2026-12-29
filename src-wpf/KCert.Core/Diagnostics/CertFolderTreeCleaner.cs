@@ -397,9 +397,23 @@ namespace KCert.Core.Diagnostics
             FolderTreeScanResult scanResult,
             IEnumerable<string>? selectedPaths = null)
         {
-            HashSet<string>? selectedSet = selectedPaths != null
-                ? new HashSet<string>(selectedPaths.Select(p => Path.GetFullPath(p).TrimEnd('\\', '/')), StringComparer.OrdinalIgnoreCase)
-                : null;
+            HashSet<string>? selectedSet = null;
+            if (selectedPaths != null)
+            {
+                selectedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var rawPath in selectedPaths)
+                {
+                    if (string.IsNullOrWhiteSpace(rawPath)) continue;
+                    try
+                    {
+                        selectedSet.Add(Path.GetFullPath(rawPath).TrimEnd('\\', '/'));
+                    }
+                    catch
+                    {
+                        // Skip invalid path strings safely
+                    }
+                }
+            }
 
             bool IsSelected(string p)
             {
@@ -488,6 +502,7 @@ namespace KCert.Core.Diagnostics
 
             string summary = $"빈 폴더 {deletedEmpty}개 · 중첩 껍데기 {deletedNested}개 · 임시 파일 {deletedTemp}개 정리 완료";
             if (skipped > 0) summary += $" (비어있지 않거나 보호된 항목 {skipped}건 건너뜀)";
+            if (errors > 0) summary += $" · 오류 {errors}건";
 
             System.Diagnostics.Trace.WriteLine(
                 $"[KCert.TreeCleanup][{scanResult.TraceId}] {summary} | 오류={errors}");

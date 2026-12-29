@@ -1379,6 +1379,18 @@ export function stopUsbDriveWatcher(): void {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+  if (osFileWatcherBroadcastChannel) {
+    try {
+      osFileWatcherBroadcastChannel.close();
+    } catch {}
+    osFileWatcherBroadcastChannel = null;
+  }
+  if (activeFileSystemObserver) {
+    try {
+      activeFileSystemObserver.disconnect();
+    } catch {}
+    activeFileSystemObserver = null;
+  }
 }
 
 // ==============================================================================

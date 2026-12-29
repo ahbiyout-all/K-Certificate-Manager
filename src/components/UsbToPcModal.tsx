@@ -38,7 +38,6 @@ import {
 } from '../utils/unifiedTransferEngine';
 import { parseUserFriendlyError } from '../utils/userFriendlyError';
 import { playCompletionSound, playErrorSound } from '../utils/audioFeedback';
-import { SuccessCelebration } from './SuccessCelebration';
 import { getDriveBadgeStyle } from '../utils/driveBadgeUtils';
 import { CopyErrorAlertModal, CopyErrorContext } from './CopyErrorAlertModal';
 import { extractDriveLetterChar } from '../utils/driveColors';
@@ -126,7 +125,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
   const [logs, setLogs] = useState<string[]>([]);
   const [importResult, setImportResult] = useState<UsbImportResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showCelebration, setShowCelebration] = useState(false);
   const [copyErrorModalInfo, setCopyErrorModalInfo] = useState<CopyErrorContext | null>(null);
 
   // Column width resizing state for detected certificates table (번호/선택/구분/인증서 명칭/발급기관/유효기간/보관 경로)
@@ -271,7 +269,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
       setProgress(0);
       setLogs([]);
       setErrorMessage(null);
-      setShowCelebration(false);
       setCopyErrorModalInfo(null);
 
       const unsubscribe = subscribeUsbDriveChanges((event) => {
@@ -314,6 +311,50 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
     setDetectedCerts(certs);
     setSelectedCertIds(certs.map(c => c.id));
   };
+
+  const selectedCerts = useMemo(
+    () => detectedCerts.filter(c => selectedCertIds.includes(c.id)),
+    [detectedCerts, selectedCertIds]
+  );
+
+  const transferPlan = useMemo<TransferPlan | null>(() => {
+    if (!isOpen || selectedCerts.length === 0) return null;
+    return buildTransferPlan({
+      sources: selectedCerts,
+      targetDrive: {
+        driveLetter: cleanTargetPcDrive,
+        driveName: selectedTargetDriveObj?.name || `${cleanTargetPcDrive} (로컬 디스크)`,
+        isRemovable: false,
+        isSystemDrive: cleanTargetPcDrive === 'C:',
+        targetUsername,
+      },
+      existingCertificates,
+      conflictStrategy: duplicateStrategy,
+      targetUsername,
+      restrictConflictScanToPcOnly: true,
+      selfCopyByExactPathOnly: true,
+    });
+  }, [isOpen, selectedCerts, cleanTargetPcDrive, selectedTargetDriveObj, targetUsername, existingCertificates, duplicateStrategy]);
+
+  const conflictCertIdSet = useMemo(() => {
+    if (!isOpen || detectedCerts.length === 0) return new Set<string>();
+    const fullPreview = buildTransferPlan({
+      sources: detectedCerts,
+      targetDrive: {
+        driveLetter: cleanTargetPcDrive,
+        driveName: selectedTargetDriveObj?.name || `${cleanTargetPcDrive} (로컬 디스크)`,
+        isRemovable: false,
+        isSystemDrive: cleanTargetPcDrive === 'C:',
+        targetUsername,
+      },
+      existingCertificates,
+      conflictStrategy: duplicateStrategy,
+      targetUsername,
+      restrictConflictScanToPcOnly: true,
+      selfCopyByExactPathOnly: true,
+    });
+    return new Set(fullPreview.conflictItems.map(item => item.source.id));
+  }, [isOpen, detectedCerts, cleanTargetPcDrive, selectedTargetDriveObj, targetUsername, existingCertificates, duplicateStrategy]);
 
   if (!isOpen) return null;
 
@@ -401,7 +442,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
       '[초기화] USB ➔ 컴퓨터(PC) 통합 전송 엔진 프로세스 준비 중...',
     ]);
     setErrorMessage(null);
-    // 복사 시작음 제거 요구사항 반영 (playStartSound 제거)
 
     try {
       await new Promise(r => setTimeout(r, 400));
@@ -440,7 +480,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
       setImportResult(res);
       if (res.importedCount + res.updatedCount > 0) {
         playCompletionSound();
-        setShowCelebration(true);
       }
 
       // Trigger success callback to add to main certificates list
@@ -488,7 +527,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
 
   const handleReset = () => {
     setImportResult(null);
-    setShowCelebration(false);
     setProgress(0);
     setLogs([]);
     setErrorMessage(null);
@@ -499,50 +537,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
     setDetectedCerts(initialUsb);
     setSelectedCertIds(initialUsb.map(c => c.id));
   };
-
-  const selectedCerts = useMemo(
-    () => detectedCerts.filter(c => selectedCertIds.includes(c.id)),
-    [detectedCerts, selectedCertIds]
-  );
-
-  const transferPlan = useMemo<TransferPlan | null>(() => {
-    if (!isOpen || selectedCerts.length === 0) return null;
-    return buildTransferPlan({
-      sources: selectedCerts,
-      targetDrive: {
-        driveLetter: cleanTargetPcDrive,
-        driveName: selectedTargetDriveObj?.name || `${cleanTargetPcDrive} (로컬 디스크)`,
-        isRemovable: false,
-        isSystemDrive: cleanTargetPcDrive === 'C:',
-        targetUsername,
-      },
-      existingCertificates,
-      conflictStrategy: duplicateStrategy,
-      targetUsername,
-      restrictConflictScanToPcOnly: true,
-      selfCopyByExactPathOnly: true,
-    });
-  }, [isOpen, selectedCerts, cleanTargetPcDrive, selectedTargetDriveObj, targetUsername, existingCertificates, duplicateStrategy]);
-
-  const conflictCertIdSet = useMemo(() => {
-    if (!isOpen || detectedCerts.length === 0) return new Set<string>();
-    const fullPreview = buildTransferPlan({
-      sources: detectedCerts,
-      targetDrive: {
-        driveLetter: cleanTargetPcDrive,
-        driveName: selectedTargetDriveObj?.name || `${cleanTargetPcDrive} (로컬 디스크)`,
-        isRemovable: false,
-        isSystemDrive: cleanTargetPcDrive === 'C:',
-        targetUsername,
-      },
-      existingCertificates,
-      conflictStrategy: duplicateStrategy,
-      targetUsername,
-      restrictConflictScanToPcOnly: true,
-      selfCopyByExactPathOnly: true,
-    });
-    return new Set(fullPreview.conflictItems.map(item => item.source.id));
-  }, [isOpen, detectedCerts, cleanTargetPcDrive, selectedTargetDriveObj, targetUsername, existingCertificates, duplicateStrategy]);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 animate-fadeIn">
@@ -593,7 +587,6 @@ export const UsbToPcModal: React.FC<UsbToPcModalProps> = ({
           {importResult ? (
             /* Result View */
             <div className="space-y-5 relative">
-              <SuccessCelebration active={showCelebration} onComplete={() => setShowCelebration(false)} />
               <div className="p-5 bg-gradient-to-b from-emerald-50 to-teal-50/40 rounded-2xl border-2 border-emerald-300 text-center shadow-lg shadow-emerald-500/10 relative overflow-hidden animate-scaleIn">
                 <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-300 shadow-inner relative">
                   <div className="absolute inset-0 rounded-2xl bg-emerald-400/20 animate-ping" />

@@ -554,7 +554,7 @@ namespace KCertManager.Wpf.ViewModels
             // 0. 자가 복사(동일 위치 복사) 사전 전체 검증
             if (plan.Summary.IsAllSelfCopy)
             {
-                try { System.Media.SystemSounds.Hand.Play(); } catch { }
+                SoundService.PlayErrorSound();
                 UserFriendlyMessageHelper.ShowWarning(
                     $"선택한 인증서가 이미 {targetDriveName}에 있습니다.\n\n다른 드라이브(USB 메모리 등)를 선택해 주세요.",
                     "같은 위치 복사 불가");

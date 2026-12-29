@@ -1,9 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useRef } from 'react';
 import {
   Menu,
-  Volume1,
-  VolumeX,
-  Play,
   Settings,
   Rocket,
   RefreshCw,
@@ -21,13 +18,6 @@ import {
 import { AppTheme } from '../types';
 import { THEME_OPTIONS } from '../data/themes';
 import { BRANDING_ASSETS } from '../data/brandingAssets';
-import {
-  getSoundSettings,
-  saveSoundSettings,
-  playTestChime,
-  SoundSettings,
-  SOUND_SETTINGS_CHANGED_EVENT,
-} from '../utils/audioFeedback';
 
 interface HeaderProps {
   totalCount: number;
@@ -39,12 +29,9 @@ interface HeaderProps {
   onRefresh: () => void;
   onOpenSecurityGuide: () => void;
   onOpenUsbToPc?: () => void;
-  onOpenDesktopApp?: () => void;
-  onOpenUsbDiagnostic?: () => void;
   onOpenTrash?: () => void;
   onOpenActivityLogs?: () => void;
   onOpenLicense?: () => void;
-  onOpenCoreSpec?: () => void;
   onOpenRenewalGuidance?: () => void;
   onCheckUpdates?: () => void;
   onOpenPaths?: () => void;
@@ -97,77 +84,12 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenFolderTreeCleanup,
   folderCleanupCount = 0,
 }) => {
-  const [soundSettings, setSoundSettings] = useState<SoundSettings>(getSoundSettings);
-  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
-  const volumeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerScrollRef = useRef<HTMLDivElement>(null);
 
   const handleHeaderWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (headerScrollRef.current && e.deltaY !== 0) {
       headerScrollRef.current.scrollLeft += e.deltaY;
     }
-  };
-
-  useEffect(() => {
-    const handleSettingsChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<SoundSettings>;
-      if (customEvent.detail) {
-        setSoundSettings(customEvent.detail);
-      }
-    };
-    window.addEventListener(SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
-    return () => {
-      window.removeEventListener(SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
-      if (volumeDebounceRef.current) {
-        clearTimeout(volumeDebounceRef.current);
-        volumeDebounceRef.current = null;
-      }
-      if (previewTimerRef.current) {
-        clearTimeout(previewTimerRef.current);
-        previewTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  const handleToggleSound = () => {
-    const newEnabled = !soundSettings.enabled;
-    const newVol = newEnabled && soundSettings.volume === 0 ? 40 : soundSettings.volume;
-    const updated = saveSoundSettings({ enabled: newEnabled, volume: newVol });
-    setSoundSettings(updated);
-    if (newEnabled) {
-      playTestChime(updated.volume);
-    }
-  };
-
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const parsed = parseInt(e.target.value, 10);
-    const val = Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed));
-    const newEnabled = val > 0;
-    const updated = saveSoundSettings({ volume: val, enabled: newEnabled });
-    setSoundSettings(updated);
-
-    if (volumeDebounceRef.current) {
-      clearTimeout(volumeDebounceRef.current);
-    }
-    volumeDebounceRef.current = setTimeout(() => {
-      volumeDebounceRef.current = null;
-      if (val > 0) {
-        playTestChime(val);
-      }
-    }, 150);
-  };
-
-  const handlePreviewChime = () => {
-    setIsPlayingPreview(true);
-    playTestChime(soundSettings.enabled ? soundSettings.volume : 40);
-    if (previewTimerRef.current) {
-      clearTimeout(previewTimerRef.current);
-    }
-    previewTimerRef.current = setTimeout(() => {
-      previewTimerRef.current = null;
-      setIsPlayingPreview(false);
-    }, 500);
   };
 
   const normalizedTheme =
@@ -242,12 +164,25 @@ export const Header: React.FC<HeaderProps> = ({
           />
         </div>
 
-        <h1
-          className="text-[15px] font-bold tracking-tight whitespace-nowrap select-none"
-          style={{ color: 'var(--wpf-text-primary)' }}
-        >
-          K-인증서 매니저
-        </h1>
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <h1
+            className="text-[15px] font-bold tracking-tight whitespace-nowrap select-none"
+            style={{ color: 'var(--wpf-text-primary)' }}
+          >
+            K-인증서 매니저
+          </h1>
+          <span
+            className="hidden sm:inline-block px-1.5 py-0.5 rounded-[4px] text-[10px] font-bold select-none"
+            style={{
+              backgroundColor: 'var(--wpf-bg-dark)',
+              border: '1px solid var(--wpf-border)',
+              color: 'var(--wpf-text-secondary)',
+            }}
+            title="Windows WPF 데스크톱 앱(src-wpf/) 화면 구성 미리보기"
+          >
+            WPF 레이아웃 미리보기
+          </span>
+        </div>
       </div>
 
       {/* Right Scrollable Header Action Bar (Matches WPF Grid.Column="1" HeaderScrollViewer) */}
@@ -319,56 +254,6 @@ export const Header: React.FC<HeaderProps> = ({
                 title="드라이브 상세 정보와 전체 도구 표시"
               >
                 상세 모드
-              </button>
-            </div>
-          )}
-
-          {/* Sound Volume Bar (Matches WPF ShowHeaderSoundBar) */}
-          {soundSettings.showHeaderSoundBar && (
-            <div
-              className="wpf-native flex items-center gap-1.5 px-2 py-1 rounded-[6px] shrink-0"
-              style={{
-                backgroundColor: 'var(--wpf-bg-dark)',
-                border: '1px solid var(--wpf-border)',
-              }}
-              title="복사 성공 알림음 볼륨 조절 및 음소거 토글"
-            >
-              <button
-                type="button"
-                onClick={handleToggleSound}
-                className="wpf-btn-secondary wpf-native px-1.5 py-0.5 cursor-pointer"
-                title="성공 알림음 켜기/끄기"
-              >
-                {soundSettings.enabled && soundSettings.volume > 0 ? (
-                  <Volume1 className="w-3.5 h-3.5" style={{ color: 'var(--wpf-accent-text)' }} />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5" style={{ color: 'var(--wpf-accent-rose)' }} />
-                )}
-              </button>
-              <span className="text-[11px] hidden xl:inline whitespace-nowrap" style={{ color: 'var(--wpf-text-secondary)' }}>
-                알림음:
-              </span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={soundSettings.enabled ? soundSettings.volume : 0}
-                onChange={handleVolumeChange}
-                className="wpf-native w-14 h-1 rounded cursor-pointer accent-[#2563EB]"
-              />
-              <span
-                className="text-[11px] font-bold w-8 text-right tabular-nums hidden xl:inline"
-                style={{ color: 'var(--wpf-accent-text)' }}
-              >
-                {soundSettings.enabled ? soundSettings.volume : 0}%
-              </span>
-              <button
-                type="button"
-                onClick={handlePreviewChime}
-                className="wpf-btn-secondary wpf-native px-1.5 py-0.5 cursor-pointer"
-                title="성공 알림음 미리듣기"
-              >
-                <Play className={`w-3 h-3 ${isPlayingPreview ? 'text-[#2563EB]' : ''}`} />
               </button>
             </div>
           )}

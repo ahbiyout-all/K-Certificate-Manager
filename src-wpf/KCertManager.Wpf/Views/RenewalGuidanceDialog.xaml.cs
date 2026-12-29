@@ -124,20 +124,6 @@ namespace KCertManager.Wpf.Views
                     CallCenter = "1566-2119",
                     Description = "무역, 관세청 통관, 관세, 수출입, 전자입찰 특화 사업자 인증서 갱신 센터",
                     Notice = "수출입 무역업체 필수 인증서 갱신을 지원하며, 2027.02.15 RSA 3072-bit 적용 대상입니다."
-                },
-                new()
-                {
-                    Id = "INIPASS",
-                    Name = "이니텍 기업·레거시 전자인증 (Inipass)",
-                    ShortName = "이니텍 Inipass",
-                    Category = "BANK",
-                    CategoryLabel = "기업·금융 레거시 연계",
-                    PortalName = "Inipass 공식 포털",
-                    PortalUrl = "https://www.inipass.com",
-                    MenuGuide = "기존 기업·금융 사설인증 연계 고객 유지 및 이관 안내",
-                    CallCenter = "1566-4119",
-                    Description = "기존 금융·기업 사설·레거시 연계 인증 유지 안내",
-                    Notice = "기존 기업/금융 고객 전용 유지·이관 안내 대상입니다. 신규 개인 공동인증서 발급은 5대 공동인증기관 또는 주거래 은행 금융인증서를 이용하세요."
                 }
             };
 
@@ -161,9 +147,8 @@ namespace KCertManager.Wpf.Views
                     bool isCrosscertIssuer = issuerText.Contains("crosscert") || issuerText.Contains("한국전자인증");
                     bool isSignkoreaIssuer = issuerText.Contains("signkorea") || issuerText.Contains("코스콤");
                     bool isTradesignIssuer = issuerText.Contains("tradesign") || issuerText.Contains("한국무역정보통신");
-                    bool isInipassIssuer = issuerText.Contains("inipass") || issuerText.Contains("이니텍");
 
-                    bool hasExplicitOtherNpkiCa = isKicaIssuer || isCrosscertIssuer || isSignkoreaIssuer || isTradesignIssuer || isInipassIssuer;
+                    bool hasExplicitOtherNpkiCa = isKicaIssuer || isCrosscertIssuer || isSignkoreaIssuer || isTradesignIssuer;
                     bool hasExplicitAnyNpkiCa = isYessignIssuer || hasExplicitOtherNpkiCa;
 
                     if (inst.Id == "GPKI")
@@ -197,10 +182,6 @@ namespace KCertManager.Wpf.Views
                         isMatch = isTradesignIssuer ||
                                   (!hasExplicitAnyNpkiCa && policyText.Contains("무역")) ||
                                   (!hasExplicitAnyNpkiCa && !hasExplicitIssuer && (holderText.Contains("tradesign") || holderText.Contains("한국무역정보통신") || holderText.Contains("무역")));
-                    }
-                    else if (inst.Id == "INIPASS")
-                    {
-                        isMatch = isInipassIssuer || (!hasExplicitAnyNpkiCa && !hasExplicitIssuer && (holderText.Contains("inipass") || holderText.Contains("이니텍")));
                     }
                     else if (inst.Id == "YESSIGN")
                     {

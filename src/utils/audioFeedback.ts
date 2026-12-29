@@ -11,8 +11,7 @@
 
 export interface SoundSettings {
   enabled: boolean;        // 사운드 피드백 전체 사용 여부 (기본: true)
-  volume: number;         // 마스터 볼륨 백분율 (0 ~ 100, 기본: 40)
-  playOnStart: boolean;   // 시작음 사용 여부 (기본: true)
+  volume: number;         // 마스터 볼륨 백분율 (0 ~ 100, 기본: 50)
   playOnComplete: boolean;// 완료음 사용 여부 (기본: true)
   playOnError: boolean;   // 오류음 사용 여부 (기본: true)
   showHeaderSoundBar: boolean; // 헤더 상단 사운드 가로 소리조절바 표시 여부 (기본: false)
@@ -23,7 +22,7 @@ export interface SoundOptions {
   force?: boolean; // ignore enabled toggle (for preview/testing)
 }
 
-export type SoundPhase = 'start' | 'complete' | 'error' | 'ping';
+export type SoundPhase = 'complete' | 'error' | 'ping';
 
 const STORAGE_KEY = 'kcert_sound_settings';
 export const SOUND_SETTINGS_CHANGED_EVENT = 'kcert_sound_settings_changed';
@@ -31,7 +30,6 @@ export const SOUND_SETTINGS_CHANGED_EVENT = 'kcert_sound_settings_changed';
 export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
   enabled: true,
   volume: 50,
-  playOnStart: false, // 사용자의 요청으로 복사 시작음 영구 비활성화
   playOnComplete: true,
   playOnError: true,
   showHeaderSoundBar: false,
@@ -103,7 +101,6 @@ export function getSoundSettings(): SoundSettings {
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_SOUND_SETTINGS.enabled,
       volume: typeof parsed.volume === 'number' ? Math.max(0, Math.min(100, Math.round(parsed.volume))) : DEFAULT_SOUND_SETTINGS.volume,
-      playOnStart: false, // 복사 시작음 영구 비활성화
       playOnComplete: typeof parsed.playOnComplete === 'boolean' ? parsed.playOnComplete : true,
       playOnError: typeof parsed.playOnError === 'boolean' ? parsed.playOnError : true,
       showHeaderSoundBar: typeof parsed.showHeaderSoundBar === 'boolean' ? parsed.showHeaderSoundBar : false,
@@ -121,7 +118,6 @@ export function saveSoundSettings(partial: Partial<SoundSettings>): SoundSetting
   const updated: SoundSettings = {
     enabled: typeof partial.enabled === 'boolean' ? partial.enabled : current.enabled,
     volume: typeof partial.volume === 'number' ? Math.max(0, Math.min(100, Math.round(partial.volume))) : current.volume,
-    playOnStart: false, // 시작음은 항상 비활성 유지
     playOnComplete: typeof partial.playOnComplete === 'boolean' ? partial.playOnComplete : current.playOnComplete,
     playOnError: typeof partial.playOnError === 'boolean' ? partial.playOnError : current.playOnError,
     showHeaderSoundBar: typeof partial.showHeaderSoundBar === 'boolean' ? partial.showHeaderSoundBar : current.showHeaderSoundBar,
@@ -135,15 +131,6 @@ export function saveSoundSettings(partial: Partial<SoundSettings>): SoundSetting
     console.debug('[AudioFeedback] Failed to save sound settings:', e);
   }
   return updated;
-}
-
-/**
- * 1. 시작음 (Start Sound)
- * 사용자의 명시적 요청에 따라 복사 시작음은 영구 제거되었습니다. (No-op)
- */
-export function playStartSound(_options?: SoundOptions): void {
-  // 복사 시작음 제거 요구사항 반영
-  return;
 }
 
 /**
@@ -407,9 +394,7 @@ export function playTestSound(phase: SoundPhase = 'complete', testVolumePercent?
     force: true,
   };
 
-  if (phase === 'start') {
-    playStartSound(options);
-  } else if (phase === 'complete') {
+  if (phase === 'complete') {
     playCompletionSound(options);
   } else if (phase === 'error') {
     playErrorSound(options);

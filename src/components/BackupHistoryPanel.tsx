@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, HardDrive, CheckCircle2, ShieldAlert, FileText, Clock, ArrowUpRight } from 'lucide-react';
+import { History, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 import { BackupHistoryItem } from '../types';
 
 interface BackupHistoryPanelProps {
@@ -59,32 +59,59 @@ export const BackupHistoryPanel: React.FC<BackupHistoryPanelProps> = ({
       </div>
 
       <div className="divide-y divide-slate-100">
-        {history.map((item, index) => (
-          <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs group">
-            <div className="flex items-start gap-2.5">
-              <span className="mt-1.5 w-5 text-center font-mono font-bold text-[10px] text-slate-400 shrink-0">{index + 1}</span>
-              <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 border border-emerald-200">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="font-semibold text-slate-900 flex items-center gap-2">
-                  <span>{item.targetDisk}</span>
-                  <span className="text-[11px] font-normal px-2 py-0.2 bg-emerald-100 text-emerald-800 rounded">
-                    무결성 100% 정상
-                  </span>
-                </div>
-                <div className="text-slate-500 mt-0.5">
-                  포함된 사용자 ({item.certificatesCount}명): <span className="font-medium text-slate-700">{item.certNames.join(', ')}</span>
-                </div>
-              </div>
-            </div>
+        {history.map((item, index) => {
+          const isSuccess = item.status !== 'failed';
+          const isVerified = isSuccess && Boolean(item.hashCheckPassed);
+          const badgeClass = !isSuccess
+            ? 'bg-rose-100 text-rose-800'
+            : isVerified
+              ? 'bg-emerald-100 text-emerald-800'
+              : 'bg-amber-100 text-amber-800';
+          const badgeLabel = !isSuccess
+            ? '복사 실패'
+            : isVerified
+              ? 'SHA-256 검증 통과'
+              : '무결성 미검증';
 
-            <div className="flex items-center gap-2 text-slate-400 text-[11px] shrink-0 sm:self-center">
-              <Clock className="w-3.5 h-3.5" />
-              <span>{item.timestamp}</span>
+          return (
+            <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs group">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-1.5 w-5 text-center font-mono font-bold text-[10px] text-slate-400 shrink-0">{index + 1}</span>
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 border ${
+                    !isSuccess
+                      ? 'bg-rose-50 text-rose-600 border-rose-200'
+                      : isVerified
+                        ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                        : 'bg-amber-50 text-amber-600 border-amber-200'
+                  }`}
+                >
+                  {isVerified ? (
+                    <CheckCircle2 className="w-4 h-4" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4" />
+                  )}
+                </div>
+                <div>
+                  <div className="font-semibold text-slate-900 flex items-center gap-2">
+                    <span>{item.targetDisk}</span>
+                    <span className={`text-[11px] font-normal px-2 py-0.2 rounded ${badgeClass}`}>
+                      {badgeLabel}
+                    </span>
+                  </div>
+                  <div className="text-slate-500 mt-0.5">
+                    포함된 사용자 ({item.certificatesCount}명): <span className="font-medium text-slate-700">{item.certNames.join(', ')}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-slate-400 text-[11px] shrink-0 sm:self-center">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{item.timestamp}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

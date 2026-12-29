@@ -16,12 +16,26 @@ namespace KCertManager.Wpf.Services
         private static byte[]? _cachedErrorWav;
         private static int _cachedErrorVolume = -1;
 
-        /// <summary>
-        /// 복사 시작음 제거 요구사항에 따라 시작음은 재생하지 않습니다. (No-op)
-        /// </summary>
-        public static void PlayStartSound()
+        private static readonly object _playerLock = new();
+        private static SoundPlayer? _activePlayer;
+        private static MemoryStream? _activeStream;
+
+        private static void PlayWavAsync(byte[] wavBytes)
         {
-            // 사용자의 요청으로 복사 시작음은 영구 제거되었습니다.
+            lock (_playerLock)
+            {
+                try
+                {
+                    _activePlayer?.Stop();
+                }
+                catch { }
+                _activePlayer?.Dispose();
+                _activeStream?.Dispose();
+
+                _activeStream = new MemoryStream(wavBytes, writable: false);
+                _activePlayer = new SoundPlayer(_activeStream);
+                _activePlayer.Play();
+            }
         }
 
         /// <summary>
@@ -37,10 +51,7 @@ namespace KCertManager.Wpf.Services
                 int volume = Math.Max(1, Math.Min(100, settings.SoundVolume));
                 byte[] wavBytes = GetOrCreateChimeWav(volume);
 
-                // SoundPlayer를 통해 Windows 기본 오디오 장치로 직접 비동기 재생
-                using var ms = new MemoryStream(wavBytes);
-                using var player = new SoundPlayer(ms);
-                player.Play();
+                PlayWavAsync(wavBytes);
             }
             catch
             {
@@ -61,9 +72,7 @@ namespace KCertManager.Wpf.Services
                 int volume = Math.Max(1, Math.Min(100, settings.SoundVolume));
                 byte[] wavBytes = GetOrCreateErrorWav(volume);
 
-                using var ms = new MemoryStream(wavBytes);
-                using var player = new SoundPlayer(ms);
-                player.Play();
+                PlayWavAsync(wavBytes);
             }
             catch
             {

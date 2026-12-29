@@ -629,10 +629,15 @@ export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> =
                     </div>
                     <div>
                       <div className="text-[10.5px]" style={{ color: 'var(--wpf-text-secondary)' }}>
-                        개인키 ({cert.files.keyName}):
+                        개인키 ({cert.files.hasKey ? cert.files.keyName || '키 파일' : '없음'}):
                       </div>
-                      <div className="font-mono" style={{ color: 'var(--wpf-text-primary)' }}>
-                        {cert.files.keySize.toLocaleString()} bytes
+                      <div
+                        className="font-mono"
+                        style={{ color: cert.files.hasKey ? 'var(--wpf-text-primary)' : 'var(--wpf-accent-amber, #d97706)' }}
+                      >
+                        {cert.files.hasKey
+                          ? `${(cert.files.keySize ?? 0).toLocaleString()} bytes`
+                          : '미포함 (0 bytes)'}
                       </div>
                     </div>
                   </div>

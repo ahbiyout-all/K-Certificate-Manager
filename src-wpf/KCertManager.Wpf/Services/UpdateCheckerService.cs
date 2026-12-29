@@ -17,8 +17,8 @@ namespace KCertManager.Wpf.Services
     public class AppUpdateInfo
     {
         public bool HasUpdate { get; set; }
-        public string CurrentVersion { get; set; } = "2.7.2";
-        public string LatestVersion { get; set; } = "2.7.2";
+        public string CurrentVersion { get; set; } = "2.7.3";
+        public string LatestVersion { get; set; } = "2.7.3";
         public string ReleaseName { get; set; } = string.Empty;
         public string ReleaseNotes { get; set; } = string.Empty;
         public string ReleaseUrl { get; set; } = "https://github.com/AhBiYout-all/K-Certificate-Manager/releases";
@@ -58,7 +58,7 @@ namespace KCertManager.Wpf.Services
     {
         private const string GITHUB_REPO = "AhBiYout-all/K-Certificate-Manager";
         private const string INNO_APP_ID_REG_KEY = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F5B123A-4C2E-497B-902B-6277D8C7B8E1}_is1";
-        public const string CURRENT_VERSION = "2.7.2";
+        public const string CURRENT_VERSION = "2.7.3";
         public static string LastUpdateLogPath { get; private set; } = Path.Combine(
             Path.GetTempPath(), "KCertManager_AutoUpdate", "update.log");
 
@@ -676,11 +676,13 @@ namespace KCertManager.Wpf.Services
                     if (!hashOk)
                     {
                         try { File.Delete(tempPartPath); } catch { }
+                        string expectedPreview = expectedSha256.Length > 12 ? expectedSha256.Substring(0, 12) : expectedSha256;
+                        string actualPreview = (actualHash ?? string.Empty).Length > 12 ? actualHash!.Substring(0, 12) : (actualHash ?? string.Empty);
                         return new SelfUpdateResult
                         {
                             Success = false,
                             UpdateLogPath = logPath,
-                            Message = $"다운로드 파일의 SHA-256 무결성 검증에 실패했습니다.\n(기대: {expectedSha256.Substring(0, 12)}... / 실제: {actualHash.Substring(0, 12)}...)"
+                            Message = $"다운로드 파일의 SHA-256 무결성 검증에 실패했습니다.\n(기대: {expectedPreview}... / 실제: {actualPreview}...)"
                         };
                     }
                     shaVerified = true;

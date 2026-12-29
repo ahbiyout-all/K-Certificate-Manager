@@ -77,30 +77,9 @@
                                        Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0"/>
                         </Grid>
 
-                        <!-- Header Sound Bar Toggle CheckBox -->
-                        <Grid Margin="0,4,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="상단 알림음 조절바 표시" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="화면 위쪽 메뉴에 볼륨 조절바를 표시합니다." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            </StackPanel>
-                            <CheckBox x:Name="ChkShowHeaderSoundBar" Grid.Column="1" VerticalAlignment="Center"
-                                      IsChecked="{Binding ShowHeaderSoundBar, Mode=TwoWay}"
-                                      Checked="ChkShowHeaderSoundBar_Changed" Unchecked="ChkShowHeaderSoundBar_Changed"/>
-                        </Grid>
-
                         <!-- Phase Test Buttons -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <TextBlock Text="음향 미리듣기:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button x:Name="BtnTestStartSound" Click="BtnTestStartSound_Click" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,0" ToolTip="시작음 미리듣기">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="🚀" Margin="0,0,4,0" FontSize="10" VerticalAlignment="Center"/>
-                                    <TextBlock Text="시작음" FontSize="11" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
                             <Button x:Name="BtnTestSound" Click="BtnTestSound_Click" Style="{StaticResource SecondaryButton}" Padding="8,3" Margin="0,0,6,0" ToolTip="완료음 미리듣기">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="🎉" Margin="0,0,4,0" FontSize="10" VerticalAlignment="Center"/>

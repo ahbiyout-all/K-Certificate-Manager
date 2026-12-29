@@ -499,7 +499,16 @@ export const CertificateDetailModal: React.FC<CertificateDetailModalProps> = ({
         {/* Footer */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <span className="text-xs text-slate-500">
-            보안 상태: <strong className="text-emerald-600">무결성 100% 정상</strong>
+            보안 상태:{' '}
+            {!cert.files.hasKey ? (
+              <strong className="text-amber-600">개인키 미포함 (확인 필요)</strong>
+            ) : cert.status === 'expired' ? (
+              <strong className="text-rose-600">만료됨 (갱신 필요)</strong>
+            ) : cert.status === 'expiring' ? (
+              <strong className="text-amber-600">만료 임박 (갱신 권장)</strong>
+            ) : (
+              <strong className="text-emerald-600">무결성 정상</strong>
+            )}
           </span>
 
           <div className="flex items-center gap-2">

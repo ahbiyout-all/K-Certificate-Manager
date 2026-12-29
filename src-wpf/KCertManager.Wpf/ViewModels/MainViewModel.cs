@@ -75,7 +75,6 @@ namespace KCertManager.Wpf.ViewModels
             _currentTheme = settings.Theme ?? "dark";
             _isSoundEnabled = settings.IsSoundEnabled;
             _soundVolume = settings.SoundVolume;
-            _showHeaderSoundBar = settings.ShowHeaderSoundBar;
             _isSimpleMode = settings.IsSimpleMode;
             _dontShowStartupWorkflowAgain = settings.DontShowStartupWorkflowAgain;
             _excludeLocalLowGpkiScan = settings.ExcludeLocalLowGpkiScan;
@@ -390,19 +389,6 @@ namespace KCertManager.Wpf.ViewModels
                     SettingsService.Instance.IsSoundEnabled = value;
                     OnPropertyChanged(nameof(SoundVolumeText));
                     OnPropertyChanged(nameof(SoundIcon));
-                }
-            }
-        }
-
-        private bool _showHeaderSoundBar = false;
-        public bool ShowHeaderSoundBar
-        {
-            get => _showHeaderSoundBar;
-            set
-            {
-                if (SetProperty(ref _showHeaderSoundBar, value))
-                {
-                    SettingsService.Instance.ShowHeaderSoundBar = value;
                 }
             }
         }
@@ -956,9 +942,6 @@ namespace KCertManager.Wpf.ViewModels
                     case "error":
                         SoundService.PlayErrorSound();
                         break;
-                    case "start":
-                        // 시작음 영구 제거됨
-                        break;
                     case "complete":
                     default:
                         SoundService.PlayCompletionSound();
@@ -966,11 +949,6 @@ namespace KCertManager.Wpf.ViewModels
                 }
             }
             catch { }
-        }
-
-        public void PlayStartSound()
-        {
-            // 사용자의 요청으로 복사 시작음은 영구 제거되었습니다.
         }
 
         public void PlayCompletionSound()
@@ -2003,21 +1981,24 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
+        private void OnCertItemPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(CertificateItem.IsSelected))
+            {
+                DispatchSafe(() =>
+                {
+                    OnPropertyChanged(nameof(SelectedCertificatesCount));
+                    OnPropertyChanged(nameof(HasCheckedCertificates));
+                    (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                });
+            }
+        }
+
         private void AttachCertEvent(CertificateItem item)
         {
-            item.PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName == nameof(CertificateItem.IsSelected))
-                {
-                    DispatchSafe(() =>
-                    {
-                        OnPropertyChanged(nameof(SelectedCertificatesCount));
-                        OnPropertyChanged(nameof(HasCheckedCertificates));
-                        (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
-                        (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
-                    });
-                }
-            };
+            item.PropertyChanged -= OnCertItemPropertyChanged;
+            item.PropertyChanged += OnCertItemPropertyChanged;
         }
 
         private Task DispatchUpdateCertificatesAsync(List<CertificateItem> list, int scanGen)
@@ -2025,6 +2006,10 @@ namespace KCertManager.Wpf.ViewModels
             return DispatchSafeAsync(() =>
             {
                 if (scanGen != _scanGeneration) return;
+                foreach (var existing in _allCertificates)
+                {
+                    existing.PropertyChanged -= OnCertItemPropertyChanged;
+                }
                 _allCertificates.Clear();
                 foreach (var item in list)
                 {
@@ -3232,6 +3217,22 @@ namespace KCertManager.Wpf.ViewModels
                         }
                         CanUndo = _lastDeletedBatch.Count > 0;
                     }
+                    else
+                    {
+                        ActivityLogService.Instance.LogRepairAudit(
+                            LogLevel.WARN,
+                            "단건 표준 폴더 이동 후 원본 비표준 위치 격리 실패",
+                            cert.CommonName,
+                            repairRes.TraceId,
+                            repairRes.OidVerificationLog,
+                            cert.DirectoryPath,
+                            "SafetyTrash",
+                            trashRes.Message);
+                        UserFriendlyMessageHelper.ShowWarning(
+                            $"표준 폴더({repairRes.RepairedPath})로 복사는 완료되었으나, 기존 비표준 원본을 휴지통으로 옮기지 못했습니다.\n\n사유: {trashRes.Message}",
+                            "원본 정리 일부 실패 안내",
+                            trashRes.Failures.FirstOrDefault()?.ActionTip ?? "• 기존 폴더를 사용 중인 프로그램이나 탐색기 창을 닫은 뒤 필요하면 수동으로 정리해 주세요.");
+                    }
                 }
 
                 await RefreshAllCertificatesCompleteAsync();
@@ -3573,12 +3574,12 @@ namespace KCertManager.Wpf.ViewModels
         public async Task<bool> CheckForAppUpdatesAsync(bool isSilentWhenUpToDate = false, bool allowSilentBackgroundDownload = false)
         {
             if (IsUpdateCheckRunning) return false;
-            IsUpdateCheckRunning = true;
+            DispatchSafe(() => IsUpdateCheckRunning = true);
             _didShowUpdateDialogLastCheck = false;
 
             if (!isSilentWhenUpToDate)
             {
-                StatusMessage = "최신 버전 확인 중...";
+                DispatchSafe(() => StatusMessage = "최신 버전 확인 중...");
             }
 
             try
@@ -3595,17 +3596,20 @@ namespace KCertManager.Wpf.ViewModels
                         string.Equals(_stagedUpdateInfo.LatestVersion, info.LatestVersion, StringComparison.OrdinalIgnoreCase) &&
                         HasStagedUpdateReady)
                     {
-                        _isStagedUpdateBannerDismissed = false;
-                        OnPropertyChanged(nameof(HasStagedUpdate));
                         _didShowUpdateDialogLastCheck = true;
-                        await DispatchSafeAsync(() => ExecuteRestartToApplyStagedUpdate());
+                        await DispatchSafeAsync(() =>
+                        {
+                            _isStagedUpdateBannerDismissed = false;
+                            OnPropertyChanged(nameof(HasStagedUpdate));
+                            ExecuteRestartToApplyStagedUpdate();
+                        });
                         return true;
                     }
 
                     // 백그라운드 무음 다운로드 후 재시작 배지 안내 모드
                     if (isSilentWhenUpToDate && allowSilentBackgroundDownload)
                     {
-                        StatusMessage = $"새 버전(v{info.LatestVersion}) 백그라운드 다운로드 중...";
+                        DispatchSafe(() => StatusMessage = $"새 버전(v{info.LatestVersion}) 백그라운드 다운로드 중...");
                         var dlRes = await UpdateCheckerService.DownloadPackageOnlyAsync(info);
                         if (dlRes.Success && !string.IsNullOrWhiteSpace(dlRes.DownloadedFilePath))
                         {
@@ -3639,7 +3643,7 @@ namespace KCertManager.Wpf.ViewModels
                             1);
                     }
 
-                    StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨";
+                    DispatchSafe(() => StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨");
 
                     bool runFallbackSelfUpdate = false;
                     _didShowUpdateDialogLastCheck = true;
@@ -3668,7 +3672,7 @@ namespace KCertManager.Wpf.ViewModels
 
                     if (runFallbackSelfUpdate)
                     {
-                        StatusMessage = $"새 버전(v{info.LatestVersion}) 다운로드 및 설치 중...";
+                        DispatchSafe(() => StatusMessage = $"새 버전(v{info.LatestVersion}) 다운로드 및 설치 중...");
                         var selfRes = await UpdateCheckerService.DownloadAndInstallAsync(info);
                         if (selfRes.Success && selfRes.ShouldShutdownForInstall)
                         {
@@ -3686,7 +3690,7 @@ namespace KCertManager.Wpf.ViewModels
                 {
                     if (!isSilentWhenUpToDate)
                     {
-                        StatusMessage = $"현재 버전(v{info.CurrentVersion})이 최신 버전입니다.";
+                        DispatchSafe(() => StatusMessage = $"현재 버전(v{info.CurrentVersion})이 최신 버전입니다.");
                         await DispatchSafeAsync(() =>
                         {
                             ShowOwnedMessageBox(
@@ -3698,7 +3702,7 @@ namespace KCertManager.Wpf.ViewModels
                     }
                     else
                     {
-                        StatusMessage = "준비 완료 (최신 버전 확인됨)";
+                        DispatchSafe(() => StatusMessage = "준비 완료 (최신 버전 확인됨)");
                     }
                     return false;
                 }
@@ -3707,7 +3711,7 @@ namespace KCertManager.Wpf.ViewModels
             {
                 if (!isSilentWhenUpToDate)
                 {
-                    StatusMessage = "업데이트 확인 실패";
+                    DispatchSafe(() => StatusMessage = "업데이트 확인 실패");
                     await DispatchSafeAsync(() =>
                     {
                         ShowOwnedMessageBox($"업데이트 확인 중 오류가 발생했습니다:\n{ex.Message}", "업데이트 확인", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -3717,7 +3721,7 @@ namespace KCertManager.Wpf.ViewModels
             }
             finally
             {
-                IsUpdateCheckRunning = false;
+                DispatchSafe(() => IsUpdateCheckRunning = false);
             }
         }
 

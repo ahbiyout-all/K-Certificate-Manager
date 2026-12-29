@@ -7,7 +7,7 @@
 ## 📌 프로젝트 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.2` (Semantic Versioning: `2.7.2`)
+- **현재 버전**: `v2.7.3` (Semantic Versioning: `2.7.3`)
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -22,8 +22,8 @@
 | 파일명 | 설명 |
 | :--- | :--- |
 | [`VERSIONING_POLICY.md`](./VERSIONING_POLICY.md) | **버전 관리 표준 정책**: SemVer 2.0.0 (MAJOR.MINOR.PATCH) 3단계 분류, 의사결정 트리 및 동기화 체크리스트 |
-| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.7.2**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
-| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.7.2 결함 수정·46종 단위 테스트, v2.7.1 WPF 테마·가독성 감사, 셀프 업데이트 관리·보안 검증, 통합 점검 메뉴, 폴더 트리 정리, Inno Setup 안내 |
+| [`PATCHNOTES.md`](./PATCHNOTES.md) | **버전 릴리스 패치노트**: v1.0.0부터 최신 **v2.7.3**까지의 상세 기능 변경, 보안 패치 및 감사 이력 |
+| [`GITHUB_DOCS.md`](./GITHUB_DOCS.md) | **GitHub 공식 기술/운영 레퍼런스**: v2.7.3 심층 감사 결함 수정·WPF 주력/웹 미리보기 정비, 46종 단위 테스트, 테마·가독성 감사, 셀프 업데이트, Inno Setup 안내 |
 | [`BLOG_v2.2.0.md`](./BLOG_v2.2.0.md) | **공식 구글 블로그 배포 통합 문서 (아카이브)**: v2.2.0 블로그 게시용 전용 문서 (`[작성 모드]` & `[HTML 편집 모드]` 듀얼 제공) |
 | [`BLOGGER_POST_COMPOSE_MODE.md`](./BLOGGER_POST_COMPOSE_MODE.md) | **구글 블로그 전용 원고 [작성 모드 (서식 있는 텍스트)]**: Blogger 에디터에 그대로 복사·붙여넣기하는 서식 지원 마크다운 원고 |
 | [`BLOGGER_POST_HTML_MODE.html`](./BLOGGER_POST_HTML_MODE.html) | **구글 블로그 전용 원고 [HTML 편집 모드]**: Blogger HTML 모드에 즉시 붙여넣기 가능한 반응형 모던 인라인 HTML 원고 |
@@ -39,16 +39,16 @@
 | [`LICENSE.md`](./LICENSE.md) | **소프트웨어 라이선스 & 법적 고지**: 한국어(`LICENSE_KR.txt`)·영어(`LICENSE_EN.txt`) 2종 라이선스 정의, 무상 이용 조건 및 보증 부인 |
 | [`USER_GUIDE.md`](./USER_GUIDE.md) | **사용자 매뉴얼**: 쉬운 일상 표현 UI, 반응형 카드 레이아웃, `Class1` 기관 배지·필터, 2026 동향·RSA 3072-bit, 안전 휴지통 병합/롤백 복구, 드라이브 배색 및 `Engine Debug` 가이드 |
 | [`KOREA_CERT_TRENDS_2026.md`](./KOREA_CERT_TRENDS_2026.md) | **2026 대한민국 인증서·전자서명 동향 가이드**: RSA 3072-bit 상향(2027.02.15), GPKI·EPKI 비액티브엑스 전환, 금융·간편인증 비교, 2026.08.28 모바일 신분증 시행령 안내 |
-| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.7.2/`), Inno Setup(`kcert-manager-v2.7.2-setup.exe` 및 `.sha256`) 안내 |
-| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`ci.yml` 46종 단위 테스트 포함/`build.yml`), v2.7.2 릴리스 배포 파이프라인, SHA-256 체크섬 첨부, 이슈/PR 기여 가이드 |
+| [`BUILD_GUIDE.md`](./BUILD_GUIDE.md) | **빌드 및 배포 가이드**: .NET 10 / .NET 8 자동 감지 빌드(`build.bat`/`build.ps1`), 버전별 분리 출력(`dist/v2.7.3/`), Inno Setup(`kcert-manager-v2.7.3-setup.exe` 및 `.sha256`) 안내 |
+| [`GITHUB_GUIDE.md`](./GITHUB_GUIDE.md) | **GitHub 운영·CI/CD 및 릴리스 배포 가이드**: 저장소 구조, GitHub Actions 매트릭스(`ci.yml` 46종 단위 테스트 포함/`build.yml`), v2.7.3 릴리스 배포 파이프라인, SHA-256 체크섬 첨부, 이슈/PR 기여 가이드 |
 | [`AUTO_UPDATE_GUIDE.md`](./AUTO_UPDATE_GUIDE.md) | **자동 업데이트 가이드**: SHA-256 검증 강화, 백그라운드 무음 다운로드 후 재시작 배지 안내(`DownloadPackageOnlyAsync`, `SelfUpdateValidator`, `update.log`, 설정 연동) 명세 |
-| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.7.2 시작 워크플로·휴지통 아카이브 정합성 보강, v2.7.1 전역 테마 스타일 21종·시맨틱 토큰 18종·자동 검증 스크립트, 설정 셀프 업데이트·안전 제어, 통합 점검 메뉴 |
-| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, 4대 테마 시맨틱 디자인 시스템, 셀프 업데이트 무결성·스테이징 구조, 폴더 트리 정리, 충돌 백업 카탈로그 |
+| [`WPF_NATIVE_GUIDE.md`](./WPF_NATIVE_GUIDE.md) | **C# WPF 데스크톱 개발 가이드**: v2.7.3 스레드·종료·사운드 설정 결함 수정, 시작 워크플로·휴지통 아카이브 정합성 보강, 전역 테마 스타일 21종·시맨틱 토큰 18종, 자동 검증 스크립트 |
+| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | **시스템 아키텍처**: 인증서 파일 쌍·`class1` 경로 규격, WPF 중심/웹 레이아웃 미리보기 구조, 4대 테마 시맨틱 디자인 시스템, 셀프 업데이트·스테이징 구조, 폴더 트리 정리 |
 | [`PURE_CREATIVE_DLL_ARCHITECTURE.md`](./PURE_CREATIVE_DLL_ARCHITECTURE.md) | **순수 창작 DLL 아키텍처 및 세부 동작 원리서**: 100% C# 순수 창작 `KCert.Core.dll` 및 `KCert.Crypto.dll`의 5대 서브시스템, ASN.1 바이너리 파서, PKCS#8 키 분석기, 중복 탐지, PFX 변환 엔진 기술 명세 |
 | [`KCERT_CRYPTO_DLL_SPECIFICATION.md`](./KCERT_CRYPTO_DLL_SPECIFICATION.md) | **KCert.Crypto.dll 순수 창작 암호화 & 전자서명 엔진 기술 명세서**: KISA SEED-128 (RFC 4269), KISA ARIA (RFC 5794), PKCS#8 signPri.key 복호화, VID 영지식 본인확인, RSA-SHA256 전자서명 시뮬레이션 동작 원리 및 기존 DLL 결함 교정 상세서 |
-| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: v2.7.2 코어 엔진(`SafetyTrashManager` 아카이브 상태·정리 강화, `CertFolderTreeCleaner`, `ConflictBackupCatalog`, `SelfUpdateValidator`, 4단계 자동 복구 포함) 종합 설계서 |
-| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 v2.7.2 동작 원리, OID 역해석, 폴더 트리 정리, 충돌 백업 카탈로그, 업데이트 검증, 트랜잭션 격리/복구 명세 |
-| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 211 포함), 보안 감사 및 검증 이력 |
+| [`KCERT_CORE_DLL_DESIGN_SPECIFICATION.md`](./KCERT_CORE_DLL_DESIGN_SPECIFICATION.md) | **KCert.Core.dll 주요 설계 사양서**: v2.7.3 코어 엔진(`SafetyTrashManager` 아카이브 상태·정리 강화, `CertFolderTreeCleaner`, `ConflictBackupCatalog`, `SelfUpdateValidator`, 4단계 자동 복구 포함) 종합 설계서 |
+| [`KCERT_CORE_DLL_SPEC.md`](./KCERT_CORE_DLL_SPEC.md) | **KCert.Core.dll 기술 명세서**: 순수 창작 코어 라이브러리 v2.7.3 동작 원리, OID 역해석, 폴더 트리 정리, 충돌 백업 카탈로그, 업데이트 검증, 트랜잭션 격리/복구 명세 |
+| [`WORK_LOG.md`](./WORK_LOG.md) | **공식 작업 일지**: 개발 요구사항, 차수별 구현 내역(작업 차수 212 포함), 보안 감사 및 검증 이력 |
 
 ---
 
@@ -176,6 +176,9 @@
 42. **Web·WPF 기능 결함 4건 교정 & 1·2단계 단위 테스트 20종 확장 구축 (`v2.7.2`, 작업 차수 211)**
     - **결함 4건 수정**: `EditInstitutionModal.tsx` React Hooks 호출 순서 위반 크래시 수정, `UsbDiagnosticModal.tsx` 드라이브 하이라이트 정규화, WPF `MainViewModel.cs` 백그라운드 무음 다운로드 후 시작 워크플로 누락(`_didShowUpdateDialogLastCheck`) 수정, `SafetyTrashManager`/`CertificateBackupService`/`TrashDialog` `.zip.dat` 존재 상태(`ArchiveFileExists`)·검증 버튼 제어 및 `Unpack` 실패 임시 폴더 정리를 구현했습니다.
     - **단위 테스트 확장 (`npm test`, 총 46/46 통과)**: `tests/coreScenariosPhase1.test.ts`(10건)와 `tests/expandedScenariosPhase2.test.ts`(10건)를 추가해 46개 단위 테스트 케이스로 전체 코어/UI/전송/오류 로직을 검증합니다.
+43. **자아성찰 심층 감사 결함 수정, WPF 중심·웹 레이아웃 미리보기 정비 & 문서·버전 동기화 (`v2.7.3`, 작업 차수 212)**
+    - **WPF 심층 감사 결함 4건 수정**: `MainViewModel.CheckForAppUpdatesAsync` UI 바인딩 갱신을 `DispatchSafe`로 안전 마샬링하고 `PlayTestSound`의 잔여 `start` 분기를 제거했으며, `ActivityLogService` 종료 중 `Dispatcher` 교착 방어(`!HasShutdownStarted && !HasShutdownFinished`) 및 `PcToUsbTransferViewModel`/`UsbTransferViewModel` 자가 복사 경고 사운드의 `SoundService.PlayErrorSound()` 일원화를 완료했습니다.
+    - **아키텍처 역할 정비**: 실제 데스크톱 기능은 Windows C# WPF(`src-wpf/`)에 집중하고, 웹 앱(`src/`)은 WPF 레이아웃 미리보기로 정체성을 통일했습니다.
 
 
 

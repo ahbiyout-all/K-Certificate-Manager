@@ -630,7 +630,12 @@ export async function executeDirectoryHandleCleanup(
     }
   }
 
-  const summary = `실제 디스크 폴더 정리 완료: 빈 폴더 ${deletedEmptyFolderCount}개 · 중첩 껍데기 ${deletedNestedShellCount}개 · 임시 파일 ${deletedTempFileCount}개 삭제`;
+  const extraParts: string[] = [];
+  if (skippedCount > 0) extraParts.push(`건너뜀 ${skippedCount}개`);
+  if (errorCount > 0) extraParts.push(`오류 ${errorCount}개`);
+  const summary =
+    `실제 디스크 폴더 정리 완료: 빈 폴더 ${deletedEmptyFolderCount}개 · 중첩 껍데기 ${deletedNestedShellCount}개 · 임시 파일 ${deletedTempFileCount}개 삭제` +
+    (extraParts.length > 0 ? ` (${extraParts.join(' · ')})` : '');
 
   return {
     traceId: plan.scanResult.traceId,

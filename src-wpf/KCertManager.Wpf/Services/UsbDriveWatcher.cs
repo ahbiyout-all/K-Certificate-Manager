@@ -64,6 +64,7 @@ namespace KCertManager.Wpf.Services
 
             // 백그라운드 드라이브 상태 스냅샷 폴링 (WMI 이벤트 누락 및 동일 드라이브 문자 USB 교체 완벽 감지)
             InitializeDrivesSnapshot();
+            _heartbeatTimer?.Dispose();
             _heartbeatTimer = new Timer(CheckDrivesHeartbeat, null, 3500, 3000);
         }
 
@@ -509,6 +510,7 @@ namespace KCertManager.Wpf.Services
         public void Dispose()
         {
             _heartbeatTimer?.Dispose();
+            _heartbeatTimer = null;
             _guard.Dispose();
         }
     }

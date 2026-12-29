@@ -13,11 +13,8 @@ import {
   Layout,
   Bell,
   Check,
-  FolderSearch,
-  FolderOpen,
   ChevronDown,
   ChevronRight,
-  Terminal,
 } from 'lucide-react';
 import {
   getSoundSettings,
@@ -25,17 +22,11 @@ import {
   playTestSound,
   playTestChime,
   SoundSettings,
-  SoundPhase,
   DEFAULT_SOUND_SETTINGS,
   SOUND_SETTINGS_CHANGED_EVENT,
 } from '../utils/audioFeedback';
 import { AppTheme } from '../types';
 import { THEME_OPTIONS } from '../data/themes';
-import {
-  getEngineDebugEnabled,
-  setEngineDebugEnabled,
-  ENGINE_DEBUG_CHANGED_EVENT,
-} from '../utils/engineDebug';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -46,8 +37,6 @@ interface SettingsModalProps {
   onToggleAppViewMode?: (mode: 'simple' | 'advanced') => void;
   dontShowStartupAgain?: boolean;
   onToggleDontShowStartupAgain?: (val: boolean) => void;
-  engineDebugEnabled?: boolean;
-  onToggleEngineDebug?: (val: boolean) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -59,32 +48,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleAppViewMode,
   dontShowStartupAgain = false,
   onToggleDontShowStartupAgain,
-  engineDebugEnabled,
-  onToggleEngineDebug,
 }) => {
   const [soundSettings, setSoundSettingsState] = useState<SoundSettings>(getSoundSettings);
-  const [isPlayingTest, setIsPlayingTest] = useState(false);
   const [justSavedNotification, setJustSavedNotification] = useState(false);
   const volumeDebounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const testTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveBadgeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const unlockClickCountRef = React.useRef<number>(0);
-  const unlockResetTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [localEngineDebug, setLocalEngineDebug] = useState<boolean>(() =>
-    engineDebugEnabled ?? getEngineDebugEnabled()
-  );
-  const [isEngineDebugUnlocked, setIsEngineDebugUnlocked] = useState<boolean>(() =>
-    Boolean(engineDebugEnabled ?? getEngineDebugEnabled())
-  );
 
   // 접이식 환경 설정 섹션 오픈/접힘 상태 (기본값: 사운드 피드백만 펼침, 나머지는 접힘)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    sound: true,        // 복사/백업 사운드 피드백 (기본 펼침)
-    startup: false,     // 시작 가이드 (기본 접힘)
-    gpki: false,        // GPKI 최적화 (기본 접힘)
-    usbExplorer: false, // USB 탐색기 자동 열기 (기본 접힘)
-    display: false,     // 디스플레이 & 테마 (기본 접힘)
+    sound: true,    // 복사/백업 사운드 피드백 (기본 펼침)
+    startup: false, // 시작 가이드 (기본 접힘)
+    display: false, // 디스플레이 & 테마 (기본 접힘)
   });
 
   const toggleSection = (key: string) => {
@@ -92,42 +67,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleExpandAll = () => {
-    setOpenSections({ sound: true, startup: true, gpki: true, usbExplorer: true, display: true });
+    setOpenSections({ sound: true, startup: true, display: true });
   };
 
   const handleCollapseAll = () => {
-    setOpenSections({ sound: false, startup: false, gpki: false, usbExplorer: false, display: false });
+    setOpenSections({ sound: false, startup: false, display: false });
   };
 
-  const [testingPhase, setTestingPhase] = useState<SoundPhase | null>(null);
-
-  const [excludeLocalLowGpki, setExcludeLocalLowGpki] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('kcert_exclude_locallow_gpki');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
-
-  const [autoOpenUsbFolder, setAutoOpenUsbFolder] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('kcert_auto_open_usb_folder');
-      return saved === null ? false : saved === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [testingPreview, setTestingPreview] = useState(false);
 
   // Sync state when modal opens or custom event fires
   useEffect(() => {
     if (isOpen) {
       setSoundSettingsState(getSoundSettings());
-      const effectiveDebug = engineDebugEnabled ?? getEngineDebugEnabled();
-      setLocalEngineDebug(effectiveDebug);
-      if (effectiveDebug) {
-        setIsEngineDebugUnlocked(true);
-      }
     }
 
     const handleSettingsChanged = (e: Event) => {
@@ -137,30 +89,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
     };
 
-    const handleEngineDebugChanged = (e: Event) => {
-      const customEvent = e as CustomEvent<boolean>;
-      if (typeof customEvent.detail === 'boolean') {
-        setLocalEngineDebug(customEvent.detail);
-        if (customEvent.detail) {
-          setIsEngineDebugUnlocked(true);
-        }
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isOpen && e.altKey && e.shiftKey && e.key.toLowerCase() === 'd') {
-        e.preventDefault();
-        setIsEngineDebugUnlocked(prev => (localEngineDebug ? true : !prev));
-      }
-    };
-
     window.addEventListener(SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
-    window.addEventListener(ENGINE_DEBUG_CHANGED_EVENT, handleEngineDebugChanged);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener(SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
-      window.removeEventListener(ENGINE_DEBUG_CHANGED_EVENT, handleEngineDebugChanged);
-      window.removeEventListener('keydown', handleKeyDown);
       if (volumeDebounceRef.current) {
         clearTimeout(volumeDebounceRef.current);
         volumeDebounceRef.current = null;
@@ -173,12 +104,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         clearTimeout(saveBadgeTimerRef.current);
         saveBadgeTimerRef.current = null;
       }
-      if (unlockResetTimerRef.current) {
-        clearTimeout(unlockResetTimerRef.current);
-        unlockResetTimerRef.current = null;
-      }
     };
-  }, [isOpen, engineDebugEnabled]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -206,88 +133,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }, 150);
   };
 
-  const handleTestPhase = (phase: SoundPhase) => {
-    setTestingPhase(phase);
-    setIsPlayingTest(true);
-    playTestSound(phase, soundSettings.enabled ? soundSettings.volume : 40);
+  const handlePreviewSound = () => {
+    setTestingPreview(true);
+    playTestSound('complete', soundSettings.enabled ? soundSettings.volume : 40);
     if (testTimerRef.current) {
       clearTimeout(testTimerRef.current);
     }
     testTimerRef.current = setTimeout(() => {
       testTimerRef.current = null;
-      setTestingPhase(null);
-      setIsPlayingTest(false);
+      setTestingPreview(false);
     }, 600);
-  };
-
-  const handleTogglePhase = (phase: 'playOnStart' | 'playOnComplete' | 'playOnError', checked: boolean) => {
-    const updated = saveSoundSettings({ [phase]: checked });
-    setSoundSettingsState(updated);
-    triggerSaveBadge();
-  };
-
-  const handleToggleShowHeaderSoundBar = (checked: boolean) => {
-    const updated = saveSoundSettings({ showHeaderSoundBar: checked });
-    setSoundSettingsState(updated);
-    triggerSaveBadge();
-  };
-
-  const handleToggleExcludeLocalLowGpki = (checked: boolean) => {
-    setExcludeLocalLowGpki(checked);
-    try {
-      localStorage.setItem('kcert_exclude_locallow_gpki', String(checked));
-    } catch {}
-    triggerSaveBadge();
-  };
-
-  const handleToggleAutoOpenUsbFolder = (checked: boolean) => {
-    setAutoOpenUsbFolder(checked);
-    try {
-      localStorage.setItem('kcert_auto_open_usb_folder', String(checked));
-    } catch {}
-    triggerSaveBadge();
-  };
-
-  const handleToggleEngineDebug = (checked: boolean) => {
-    setLocalEngineDebug(checked);
-    setEngineDebugEnabled(checked);
-    if (onToggleEngineDebug) {
-      onToggleEngineDebug(checked);
-    }
-    triggerSaveBadge();
-  };
-
-  const handleHeaderUnlockClick = () => {
-    if (unlockResetTimerRef.current) {
-      clearTimeout(unlockResetTimerRef.current);
-    }
-    unlockClickCountRef.current += 1;
-    if (unlockClickCountRef.current >= 5) {
-      unlockClickCountRef.current = 0;
-      setIsEngineDebugUnlocked(true);
-      return;
-    }
-    unlockResetTimerRef.current = setTimeout(() => {
-      unlockClickCountRef.current = 0;
-      unlockResetTimerRef.current = null;
-    }, 2500);
   };
 
   const handleResetToDefaults = () => {
     const reset = saveSoundSettings(DEFAULT_SOUND_SETTINGS);
     setSoundSettingsState(reset);
-    setExcludeLocalLowGpki(true);
-    setAutoOpenUsbFolder(false);
-    setLocalEngineDebug(false);
-    setEngineDebugEnabled(false);
-    setIsEngineDebugUnlocked(false);
-    if (onToggleEngineDebug) {
-      onToggleEngineDebug(false);
-    }
-    try {
-      localStorage.setItem('kcert_exclude_locallow_gpki', 'true');
-      localStorage.setItem('kcert_auto_open_usb_folder', 'false');
-    } catch {}
     if (onToggleDontShowStartupAgain) {
       onToggleDontShowStartupAgain(false);
     }
@@ -325,19 +185,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div
-              onClick={handleHeaderUnlockClick}
-              data-testid="settings-engine-debug-unlock-trigger"
-              className="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-blue-400 shadow-inner select-none cursor-default"
-            >
+            <div className="w-10 h-10 rounded-xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-blue-400 shadow-inner select-none">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3
-                  onClick={handleHeaderUnlockClick}
-                  className="text-base sm:text-lg font-bold select-none"
-                >
+                <h3 className="text-base sm:text-lg font-bold select-none">
                   환경 설정
                 </h3>
                 {justSavedNotification && (
@@ -347,7 +200,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-400">
-                알림음, 시작 안내, 탐색 경로 및 화면 테마 설정
+                알림음, 시작 안내 및 화면 테마 설정
               </p>
             </div>
           </div>
@@ -368,7 +221,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-600">
             <div className="font-bold text-slate-800 flex items-center gap-1.5">
               <Sliders className="w-4 h-4 text-blue-600" />
-              <span>설정 항목 (5개)</span>
+              <span>설정 항목 (3개)</span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -452,17 +305,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </span>
                     </div>
                     
-                    {/* General Preview Button */}
+                    {/* Preview Button */}
                     <button
                       type="button"
-                      onClick={() => handleTestPhase('complete')}
+                      onClick={handlePreviewSound}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:border-blue-400 hover:bg-blue-50 text-slate-700 hover:text-blue-700 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95 ${
-                        testingPhase === 'complete' ? 'ring-2 ring-blue-500 bg-blue-50 text-blue-700 scale-95' : ''
+                        testingPreview ? 'ring-2 ring-blue-500 bg-blue-50 text-blue-700 scale-95' : ''
                       }`}
-                      title="현재 설정된 볼륨으로 완료음(SuccessChime) 1회 재생"
+                      title="현재 설정된 볼륨으로 완료음 1회 재생"
                     >
-                      <Play className={`w-3.5 h-3.5 ${testingPhase === 'complete' ? 'text-blue-600 animate-spin' : 'text-blue-600'}`} />
-                      <span>대표음 미리듣기</span>
+                      <Play className={`w-3.5 h-3.5 ${testingPreview ? 'text-blue-600 animate-spin' : 'text-blue-600'}`} />
+                      <span>알림음 미리듣기</span>
                     </button>
                   </div>
 
@@ -483,135 +336,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span className="text-[11px] font-semibold text-slate-600 w-10 text-right">
                         {soundSettings.volume}%
                       </span>
-                    </div>
-
-                    {/* Preset Volume Buttons */}
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="text-[11px] text-slate-400">빠른 볼륨 프리셋:</div>
-                      <div className="flex items-center gap-1.5">
-                        {[
-                          { label: '음소거', vol: 0 },
-                          { label: '조용히 (25%)', vol: 25 },
-                          { label: '보통 (50%)', vol: 50 },
-                          { label: '크게 (80%)', vol: 80 },
-                          { label: '최대 (100%)', vol: 100 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.vol}
-                            type="button"
-                            onClick={() => {
-                              handleVolumeChange(preset.vol);
-                              if (preset.vol > 0) playTestSound('complete', preset.vol);
-                            }}
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium transition-all cursor-pointer border ${
-                              soundSettings.volume === preset.vol
-                                ? 'bg-blue-600 text-white border-blue-600 font-bold shadow-2xs'
-                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Header Sound Volume Slider Bar Visibility Toggle */}
-                    <div className="pt-2">
-                      <label className="flex items-start gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer transition-colors select-none">
-                        <input
-                          type="checkbox"
-                          checked={!!soundSettings.showHeaderSoundBar}
-                          onChange={(e) => handleToggleShowHeaderSoundBar(e.target.checked)}
-                          className="w-4 h-4 mt-0.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                        />
-                        <div>
-                          <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                            <span>상단 메뉴에 볼륨 조절바 표시</span>
-                            <span className="px-1.5 py-0.2 bg-slate-200 text-slate-700 text-[10px] font-medium rounded">기본: 꺼짐</span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            켜면 상단 헤더에서 바로 볼륨을 조절할 수 있습니다.
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* 3-Stage Phased Sound Effect Controls */}
-                  <div className="pt-3 border-t border-slate-100 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                        상황별 알림음 미리듣기
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Phase 1: Completion Sound (완료음) */}
-                      <div className={`p-3.5 rounded-xl border transition-all ${
-                        soundSettings.playOnComplete ? 'bg-white border-emerald-300 shadow-2xs' : 'bg-slate-100/60 border-slate-200 opacity-60'
-                      }`}>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="font-bold text-xs text-emerald-950 flex items-center gap-1.5">
-                            <span>완료음</span>
-                          </span>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={soundSettings.playOnComplete}
-                              onChange={(e) => handleTogglePhase('playOnComplete', e.target.checked)}
-                              className="sr-only peer"
-                            />
-                            <div className="w-8 h-4.5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-emerald-600"></div>
-                          </label>
-                        </div>
-                        <p className="text-[11px] text-slate-600 mb-2.5">
-                          복사·백업 성공 시 재생
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => handleTestPhase('complete')}
-                          className={`w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            testingPhase === 'complete' ? 'ring-2 ring-emerald-500 bg-emerald-100' : ''
-                          }`}
-                        >
-                          <Play className={`w-3.5 h-3.5 ${testingPhase === 'complete' ? 'animate-spin' : ''}`} />
-                          <span>완료음 듣기</span>
-                        </button>
-                      </div>
-
-                      {/* Phase 2: Error Sound (오류음) */}
-                      <div className={`p-3.5 rounded-xl border transition-all ${
-                        soundSettings.playOnError ? 'bg-white border-amber-300 shadow-2xs' : 'bg-slate-100/60 border-slate-200 opacity-60'
-                      }`}>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
-                            <span>오류음</span>
-                          </span>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={soundSettings.playOnError}
-                              onChange={(e) => handleTogglePhase('playOnError', e.target.checked)}
-                              className="sr-only peer"
-                            />
-                            <div className="w-8 h-4.5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-amber-600"></div>
-                          </label>
-                        </div>
-                        <p className="text-[11px] text-slate-600 mb-2.5">
-                          쓰기 금지·권한 오류 시 재생
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => handleTestPhase('error')}
-                          className={`w-full py-2 px-3 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            testingPhase === 'error' ? 'ring-2 ring-amber-500 bg-amber-100' : ''
-                          }`}
-                        >
-                          <Play className={`w-3.5 h-3.5 ${testingPhase === 'error' ? 'animate-spin' : ''}`} />
-                          <span>오류음 듣기</span>
-                        </button>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -678,123 +402,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          {/* SECTION 3: 인증서 탐색 및 GPKI 경로 최적화 */}
-          <div className="bg-slate-50 border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
-            <button
-              type="button"
-              onClick={() => toggleSection('gpki')}
-              className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-100/60 transition-colors cursor-pointer bg-slate-100/40 select-none"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-blue-100 text-blue-700">
-                  <FolderSearch className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                    <span>공무원 인증서(GPKI) 폴더 최적화</span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      excludeLocalLowGpki ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
-                    }`}>
-                      {excludeLocalLowGpki ? '표준 폴더만' : '전체 찾기'}
-                    </span>
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    정부 표준 폴더(C:\GPKI) 우선 탐색 설정
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {openSections.gpki ? (
-                  <ChevronDown className="w-5 h-5 text-slate-600" />
-                ) : (
-                  <ChevronRight className="w-5 h-5 text-slate-400" />
-                )}
-              </div>
-            </button>
-
-            {openSections.gpki && (
-              <div className="p-5 border-t border-slate-200 bg-white animate-fadeIn">
-                <label className="flex items-start gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={excludeLocalLowGpki}
-                    onChange={(e) => handleToggleExcludeLocalLowGpki(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                  />
-                  <div>
-                    <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                      <span>미사용 폴더(AppData\LocalLow\GPKI) 제외</span>
-                      <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded">권장</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      행정망 표준 폴더(<strong className="text-slate-700">C:\GPKI\Certificate\class2</strong>)만 깔끔하게 찾습니다.
-                    </p>
-                  </div>
-                </label>
-              </div>
-            )}
-          </div>
-
-          {/* SECTION 4: USB 탐색기 자동 열기 옵션 */}
-          <div className="bg-slate-50 border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
-            <button
-              type="button"
-              onClick={() => toggleSection('usbExplorer')}
-              className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-100/60 transition-colors cursor-pointer bg-slate-100/40 select-none"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700">
-                  <FolderOpen className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                    <span>복사 후 USB 폴더 자동 열기</span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      autoOpenUsbFolder ? 'bg-blue-100 text-blue-800 border border-blue-200' : 'bg-slate-200 text-slate-700'
-                    }`}>
-                      {autoOpenUsbFolder ? '켜짐' : '꺼짐'}
-                    </span>
-                  </h4>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    복사 완료 시 USB 탐색기 창을 바로 엽니다
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {openSections.usbExplorer ? (
-                  <ChevronDown className="w-5 h-5 text-slate-600" />
-                ) : (
-                  <ChevronRight className="w-5 h-5 text-slate-400" />
-                )}
-              </div>
-            </button>
-
-            {openSections.usbExplorer && (
-              <div className="p-5 border-t border-slate-200 bg-white animate-fadeIn">
-                <label className="flex items-start gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={autoOpenUsbFolder}
-                    onChange={(e) => handleToggleAutoOpenUsbFolder(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                  />
-                  <div>
-                    <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                      <span>복사 완료 시 대상 USB 폴더 자동 열기</span>
-                      <span className="px-1.5 py-0.2 bg-blue-100 text-blue-800 text-[10px] font-bold rounded">편의</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      복사가 끝나면 저장된 USB 폴더를 파일 탐색기로 바로 열어 확인합니다.
-                    </p>
-                  </div>
-                </label>
-              </div>
-            )}
-          </div>
-
-          {/* SECTION 5: 디스플레이 및 테마 */}
+          {/* SECTION 3: 디스플레이 및 테마 */}
           <div className="bg-slate-50 border border-slate-200/90 rounded-2xl overflow-hidden shadow-xs">
             <button
               type="button"
@@ -926,50 +534,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          {/* HIDDEN SECTION: Engine Debug Toggle (Unlocked via 5x header click or Alt+Shift+D) */}
-          {isEngineDebugUnlocked && (
-            <div
-              data-testid="settings-engine-debug-section"
-              className="bg-slate-900 text-slate-100 border border-slate-700 rounded-2xl overflow-hidden shadow-xs animate-fadeIn"
-            >
-              <div className="p-4 flex items-center justify-between gap-4">
-                <div className="flex items-start gap-2.5">
-                  <div className="p-2 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 shrink-0">
-                    <Terminal className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-white text-sm flex items-center gap-2">
-                      <span>Engine Debug</span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          localEngineDebug
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-                            : 'bg-slate-800 text-slate-400 border-slate-700'
-                        }`}
-                      >
-                        {localEngineDebug ? 'ON' : 'OFF'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-                      활동 로그 창에 내부 복사 엔진 원시 상태, 버퍼 크기 및 현재 전송 세션 파일 스트림 처리량 패널을 표시합니다.
-                    </p>
-                  </div>
-                </div>
-
-                <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
-                  <input
-                    type="checkbox"
-                    aria-label="Engine Debug"
-                    data-testid="engine-debug-toggle"
-                    checked={localEngineDebug}
-                    onChange={(e) => handleToggleEngineDebug(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-12 h-6.5 bg-slate-700 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2.5px] after:start-[3px] after:bg-white after:border-slate-400 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500 shadow-inner"></div>
-                </label>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Footer Actions */}

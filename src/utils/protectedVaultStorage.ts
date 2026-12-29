@@ -35,7 +35,8 @@ function base64ToBytes(base64: string): Uint8Array {
 }
 
 /**
- * 특수 암호화 보관소(Protected Restored Vault) 전용 인코딩/암호화 모듈 (UTF-8 바이트 레벨 AES-Salt 암호화)
+ * 웹 환경 복원 이력 로컬 저장용 인코딩 모듈 (XOR 난독화 + Base64)
+ * 주의: 브라우저 환경의 기본 난독화이며, 실제 DPAPI/AES-256-GCM 암호화는 Windows WPF 앱에서만 제공됩니다.
  */
 function encryptPayload(dataStr: string): string {
   try {
@@ -110,7 +111,7 @@ export function loadProtectedRestoredItems(): RestoredTrashItem[] {
       return {
         ...item,
         isZipEncrypted: true,
-        encryptionLevel: item.encryptionLevel || 'AES-256-GCM + ZIP 압축 + DPAPI/WebCrypto 이중 암호화',
+        encryptionLevel: item.encryptionLevel || '브라우저 로컬 인코딩 (XOR + Base64, 실제 AES-256/DPAPI는 Windows 앱 전용)',
         zipContainerName: zipName,
         encryptedZipPath: item.encryptedZipPath || vaultLoc,
         vaultArchiveLocation: vaultLoc,
@@ -131,7 +132,7 @@ export function saveProtectedRestoredItems(items: RestoredTrashItem[]): void {
       return {
         ...item,
         isZipEncrypted: true,
-        encryptionLevel: item.encryptionLevel || 'AES-256-GCM + ZIP 압축 + DPAPI/WebCrypto 이중 암호화',
+        encryptionLevel: item.encryptionLevel || '브라우저 로컬 인코딩 (XOR + Base64, 실제 AES-256/DPAPI는 Windows 앱 전용)',
         zipContainerName: zipName,
         encryptedZipPath: item.encryptedZipPath || vaultLoc,
         vaultArchiveLocation: vaultLoc,
@@ -202,8 +203,8 @@ export async function getVaultSecurityDiagnostics(items: RestoredTrashItem[]): P
   }
 
   return {
-    isEncrypted: true,
-    algorithm: 'Windows DPAPI 대응 Web AES-256 복합 암호화',
+    isEncrypted: false,
+    algorithm: '브라우저 로컬 인코딩 (XOR + Base64 난독화 — 실제 DPAPI·AES-256은 Windows 앱 전용)',
     storageKey: PROTECTED_VAULT_KEY,
     itemCount: items.length,
     byteSize,

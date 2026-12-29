@@ -25,7 +25,6 @@ import {
   AlertTriangle,
   RotateCcw,
   ArrowDownLeft,
-  SlidersHorizontal,
   Zap,
   KeyRound,
   Save,
@@ -192,14 +191,6 @@ export const CertificateList: React.FC<CertificateListProps> = ({
     return DEFAULT_COL_WIDTHS;
   });
 
-  const [paddingDensity, setPaddingDensity] = useState<'compact' | 'normal' | 'spacious'>(() => {
-    try {
-      const saved = localStorage.getItem('kcert_col_padding_density');
-      if (saved === 'compact' || saved === 'normal' || saved === 'spacious') return saved;
-    } catch {}
-    return 'normal';
-  });
-
   const [viewMode, setViewMode] = useState<'grid' | 'table'>(() => {
     try {
       const saved = localStorage.getItem('kcert_cert_list_view_mode');
@@ -290,17 +281,8 @@ export const CertificateList: React.FC<CertificateListProps> = ({
 
   const handleResetColWidths = () => {
     setColWidths(DEFAULT_COL_WIDTHS);
-    setPaddingDensity('normal');
     try {
       localStorage.removeItem('kcert_wpf_col_widths_v2');
-      localStorage.setItem('kcert_col_padding_density', 'normal');
-    } catch {}
-  };
-
-  const handleSetPaddingDensity = (density: 'compact' | 'normal' | 'spacious') => {
-    setPaddingDensity(density);
-    try {
-      localStorage.setItem('kcert_col_padding_density', density);
     } catch {}
   };
 
@@ -409,19 +391,8 @@ export const CertificateList: React.FC<CertificateListProps> = ({
     </div>
   );
 
-  const thPadding =
-    paddingDensity === 'compact'
-      ? 'px-2 py-1.5 text-[11px]'
-      : paddingDensity === 'spacious'
-      ? 'px-3.5 py-2.5 text-xs'
-      : 'px-2.5 py-2 text-xs';
-
-  const cellPadding =
-    paddingDensity === 'compact'
-      ? 'px-2 py-1.5'
-      : paddingDensity === 'spacious'
-      ? 'px-3.5 py-3'
-      : 'px-2.5 py-2';
+  const thPadding = 'px-2.5 py-2 text-xs';
+  const cellPadding = 'px-2.5 py-2';
 
   const getStatusBadge = (cert: CertificateItem) => {
     if (isCertificateExpired(cert)) {
@@ -736,37 +707,19 @@ export const CertificateList: React.FC<CertificateListProps> = ({
             )}
 
             {viewMode === 'table' && (
-              <div
-                className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded-[6px]"
+              <button
+                type="button"
+                onClick={handleResetColWidths}
+                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[10.5px] font-semibold cursor-pointer hover:opacity-85"
                 style={{
                   backgroundColor: 'var(--wpf-bg-card)',
                   border: '1px solid var(--wpf-border)',
+                  color: 'var(--wpf-text-secondary)',
                 }}
+                title="컬럼 너비 초기화"
               >
-                <SlidersHorizontal className="w-3 h-3 mr-0.5" style={{ color: 'var(--wpf-accent-text)' }} />
-                {(['compact', 'normal', 'spacious'] as const).map(mode => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => handleSetPaddingDensity(mode)}
-                    className={`px-1.5 py-0.5 rounded-[4px] text-[10.5px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                      paddingDensity === mode ? 'bg-[#2563EB] text-white' : ''
-                    }`}
-                    style={paddingDensity !== mode ? { color: 'var(--wpf-text-secondary)' } : undefined}
-                  >
-                    {mode === 'compact' ? '좁게' : mode === 'normal' ? '보통' : '넓게'}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={handleResetColWidths}
-                  className="px-1.5 py-0.5 text-[10.5px] font-semibold cursor-pointer hover:underline ml-0.5"
-                  style={{ color: 'var(--wpf-text-muted)' }}
-                  title="컬럼 너비 초기화"
-                >
-                  ↺
-                </button>
-              </div>
+                너비 초기화 ↺
+              </button>
             )}
 
             {/* Responsive Card Grid vs Table Switcher */}

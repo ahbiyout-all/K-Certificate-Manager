@@ -16,6 +16,29 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.7.3] - 2026-12-29
+**변경 구분**: `PATCH` (자아성찰 심층 감사 결함 4건 수정, 불필요 기능·중복 제거 및 WPF 중심·웹 레이아웃 미리보기 역할 정비, `docs/` 문서 현행화 및 `v2.7.3` 전역 시맨틱 버전 동기화)
+
+#### 🔍 자아성찰 심층 감사 결함 4건 수정 (WPF: `MainViewModel.cs`, `ActivityLogService.cs`, `PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)
+- **백그라운드 업데이트 체크 UI 스레드 마샬링 보완 (`MainViewModel.cs`)**:
+  - 시작 시 `Task.Run` 내부에서 호출되던 `CheckForAppUpdatesAsync`가 `IsUpdateCheckRunning`, `StatusMessage`, `HasStagedUpdate`를 작업 스레드에서 직접 변경하던 부분을 `DispatchSafe` / `DispatchSafeAsync`로 통합해 `CanExecute` 및 바인딩 경합 가능성을 제거했습니다.
+  - 시작음 테스트 버튼 제거 후 남아 있던 `PlayTestSound`의 `case "start"` dead branch를 정리했습니다.
+- **앱 종료 중 `Dispatcher` 교착·예외 방어 (`ActivityLogService.cs`)**:
+  - `Log()`, `Clear()`, `ExportLogsToText()`에서 `Application.Current?.Dispatcher` 참조 시 `!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished`를 함께 검사하도록 수정해 종료 시점 로깅으로 인한 `TaskCanceledException` 또는 교착을 방지했습니다.
+- **자가 복사 경고 사운드의 음소거/볼륨 설정 우회 교정 (`PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)**:
+  - 동일 위치 복사 차단 시 `System.Media.SystemSounds.Hand.Play()`를 직접 호출해 사용자 음소거·볼륨 설정을 무시하던 부분을 `SoundService.PlayErrorSound()` 호출로 일원화했습니다.
+
+#### 🧭 WPF 주력 집중 · 불필요 기능 정리 & 웹 레이아웃 미리보기 정비
+- **웹 앱 역할 재정립 (`src/components/Header.tsx`, `src/App.tsx`, `index.html`)**:
+  - 실제 인증서·USB·레지스트리 제어는 Windows 네이티브 C# WPF(`src-wpf/`)에 집중하고, 웹 앱(`src/`)은 WPF UI 구조·테마·모달 배치를 시각적으로 확인하는 **WPF 레이아웃 미리보기**로 정체성을 통일했습니다.
+- **저가치·불필요 UI 요소 정리 (`SettingsDialog`, `SoundService`, `MainWindow`, `UsbTransferViewModel`)**:
+  - 실효성이 낮던 시작음 테스트(`BtnTestStartSound`) 제거 및 `SoundService`의 `MemoryStream`/`SoundPlayer` 조기 `Dispose`·`MainViewModel.AttachCertEvent`/`MainWindow` 이벤트 구독 누수 해제를 포함한 안정화를 완료했습니다.
+
+#### 📚 문서 일괄 현행화 & 전역 시맨틱 버전 `v2.7.3` 동기화
+- `README.md`, `docs/*` 전 문서를 최신 코드베이스(`WPF` 주력 + `Web` 레이아웃 미리보기 + `v2.7.3` 감사 내역) 기준으로 현행화하고, 8대 필수 영역(코드·프로젝트·업데이트 체커·XAML·인스톨러·빌드 스크립트·CI·문서)을 `2.7.3` (`2026-12-29`)으로 동기화했습니다.
+
+---
+
 ### 🚀 [v2.7.2] - 2026-12-28
 **변경 구분**: `PATCH` (Web·WPF 기능 무결성 점검 및 4대 결함 수정, 1·2단계 단위 테스트 시나리오 20종 확장 구축(총 46개 테스트), 및 `v2.7.2` 전역 시맨틱 버전 동기화)
 

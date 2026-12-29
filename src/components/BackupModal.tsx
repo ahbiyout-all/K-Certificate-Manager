@@ -7,7 +7,6 @@ import {
   ShieldCheck, 
   ShieldAlert,
   Lock, 
-  Unlock,
   FileCheck, 
   AlertCircle,
   AlertTriangle,
@@ -31,10 +30,7 @@ import {
   Hash,
   ArrowRightLeft,
   Zap,
-  RotateCw,
-  Activity,
-  WifiOff,
-  AlertOctagon
+  Activity
 } from 'lucide-react';
 import { CertificateItem, DiskDrive } from '../types';
 import { BRANDING_ASSETS } from '../data/brandingAssets';
@@ -58,7 +54,6 @@ import {
 } from '../utils/usbToPcService';
 import { parseUserFriendlyError } from '../utils/userFriendlyError';
 import { playCompletionSound, playErrorSound } from '../utils/audioFeedback';
-import { SuccessCelebration } from './SuccessCelebration';
 import { isSameDriveSelfCopy } from '../utils/driveFilter';
 import { getDriveBadgeStyle } from '../utils/driveBadgeUtils';
 import { extractDriveLetterChar } from '../utils/driveColors';
@@ -100,7 +95,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const [writeCheckResult, setWriteCheckResult] = useState<DiskWriteCheckResult | null>(null);
   const [isCheckingWrite, setIsCheckingWrite] = useState<boolean>(false);
   const [writeProtectionError, setWriteProtectionError] = useState<DiskWriteCheckResult | null>(null);
-  const [simulatedLockedDriveIds, setSimulatedLockedDriveIds] = useState<string[]>([]);
   const [showTroubleshootingGuide, setShowTroubleshootingGuide] = useState<boolean>(false);
 
   // Duplicate Certificate Detection & Confirmation Dialog State
@@ -115,9 +109,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const [retryReason, setRetryReason] = useState<string | null>(null);
   const [retryDelayMs, setRetryDelayMs] = useState<number>(0);
   const [retryAttemptsUsed, setRetryAttemptsUsed] = useState<number>(1);
-  const [simulateTransientError, setSimulateTransientError] = useState<boolean>(false);
   const [retryHistory, setRetryHistory] = useState<{ attempt: number; reason: string; delayMs: number }[]>([]);
-  const [showCelebration, setShowCelebration] = useState<boolean>(false);
   const [copyErrorModalInfo, setCopyErrorModalInfo] = useState<CopyErrorContext | null>(null);
 
   // Column width resizing state for certificate table (번호/선택/구분/인증서 명칭/발급기관/만료일/상태)
@@ -237,7 +229,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       setRetryHistory([]);
       setCurrentAttempt(1);
       setRetryAttemptsUsed(1);
-      setShowCelebration(false);
       setCopyErrorModalInfo(null);
       setShowTroubleshootingGuide(false);
 
@@ -261,14 +252,13 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const targetDrive = availableDrives.find(d => d.id === selectedDriveId) || null;
 
   // Perform write permission probe check
-  const runWriteCheck = async (drive: DiskDrive, forceSimLockList?: string[], isSilent = false) => {
+  const runWriteCheck = async (drive: DiskDrive, isSilent = false) => {
     if (!drive) return;
     setIsCheckingWrite(true);
-    const lockList = forceSimLockList !== undefined ? forceSimLockList : simulatedLockedDriveIds;
-    const isSimLocked = lockList.includes(drive.id) || drive.isWritable === false;
-    
+    const isLocked = drive.isWritable === false;
+
     try {
-      const res = await checkDriveWritePermission(drive, { forceSimulatedLock: isSimLocked });
+      const res = await checkDriveWritePermission(drive, { forceSimulatedLock: isLocked });
       setWriteCheckResult(res);
       if (!isSilent) {
         if (!res.isWritable) {
@@ -288,13 +278,13 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
   };
 
-  // Run write check only when modal opens or drive/simulated-lock changes
+  // Run write check when modal opens or selected drive changes
   useEffect(() => {
     if (isOpen && targetDrive) {
-      runWriteCheck(targetDrive, simulatedLockedDriveIds, true);
+      runWriteCheck(targetDrive, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, selectedDriveId, simulatedLockedDriveIds]);
+  }, [isOpen, selectedDriveId]);
 
   // Unified Transfer Engine: live memoized execution plan (updates whenever target/selection/policy changes)
   const transferPlan = useMemo<TransferPlan | null>(() => {
@@ -351,18 +341,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Toggle simulated lock state for testing write-protection error handling
-  const handleToggleSimulatedLock = (driveId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = simulatedLockedDriveIds.includes(driveId)
-      ? simulatedLockedDriveIds.filter(id => id !== driveId)
-      : [...simulatedLockedDriveIds, driveId];
-    
-    setSimulatedLockedDriveIds(updated);
-    const drive = availableDrives.find(d => d.id === driveId) || targetDrive;
-    runWriteCheck(drive, updated, false);
-  };
-
   // Main backup execution logic
   const handleStartBackup = async (
     overrideDuplicateConfirmed = false,
@@ -399,8 +377,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
 
     // 1. Mandatory Pre-flight Disk Write Protection Check
-    const isSimLocked = simulatedLockedDriveIds.includes(targetDrive.id) || targetDrive.isWritable === false;
-    const writeCheck = await checkDriveWritePermission(targetDrive, { forceSimulatedLock: isSimLocked });
+    const writeCheck = await checkDriveWritePermission(targetDrive, { forceSimulatedLock: targetDrive.isWritable === false });
     setWriteCheckResult(writeCheck);
 
     if (!writeCheck.isWritable) {
@@ -515,7 +492,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       `[사전 실행 계획 확정] ${activePlan.direction} · ${activePlan.summary.previewSummaryText}`,
       '[사전 점검 완료] 대상 드라이브 쓰기 권한 확인 및 자동 복구 엔진(최대 3회) 가동...',
     ]);
-    // 복사 시작음 제거 요구사항 반영 (playStartSound 제거)
 
     try {
       let persistedDirHandle: any = undefined;
@@ -602,7 +578,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           maxAttempts: 3,
           initialDelayMs: 650,
           backoffMultiplier: 1.5,
-          simulateTransientErrorAttempts: simulateTransientError ? 1 : 0,
           onRetryAttempt: (info) => {
             setRetryReason(info.reason);
             setRetryDelayMs(info.delayMs);
@@ -633,7 +608,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
         setBackupResult(retryResult.data);
         playCompletionSound();
-        setShowCelebration(true);
 
         // Derive committed certs & exact destination path directly from the executed immutable TransferPlan
         const copiedIdSet = new Set(retryResult.data.copiedCertIds || []);
@@ -705,7 +679,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   const handleReset = () => {
     setBackupResult(null);
-    setShowCelebration(false);
     setProgress(0);
     setLogs([]);
     setWriteProtectionError(null);
@@ -737,7 +710,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
   };
 
-  const isCurrentTargetLocked = targetDrive ? (simulatedLockedDriveIds.includes(targetDrive.id) || targetDrive.isWritable === false) : false;
+  const isCurrentTargetLocked = targetDrive ? targetDrive.isWritable === false : false;
   const currentDriveDuplicates = transferPlan ? transferPlan.summary.conflictCount : (targetDrive ? (duplicateResult?.conflicts.length || 0) : 0);
 
   // Self-copy prohibition check (derived directly from unified TransferPlan)
@@ -1047,7 +1020,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           {/* Result view */}
           {backupResult ? (
             <div className="space-y-5 relative">
-              <SuccessCelebration active={showCelebration} onComplete={() => setShowCelebration(false)} />
               <div className="p-5 bg-gradient-to-b from-emerald-50 to-teal-50/40 rounded-2xl border-2 border-emerald-300 text-center shadow-lg shadow-emerald-500/10 relative overflow-hidden animate-scaleIn">
                 <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 border border-emerald-300 shadow-inner relative">
                   <div className="absolute inset-0 rounded-2xl bg-emerald-400/20 animate-ping" />
@@ -1396,7 +1368,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 <label className="block text-xs font-semibold text-slate-700 mb-2 flex items-center justify-between">
                   <span>복사 대상 디스크 선택 (쓰기 보호 &amp; 중복 점검):</span>
                   <span className="text-slate-600 font-medium text-[11px]">
-                    클릭하여 선택 / 🔒 버튼으로 락 시뮬레이션
+                    클릭하여 선택
                   </span>
                 </label>
 
@@ -1419,7 +1391,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {availableDrives.map(drive => {
                     const isSelected = drive.id === selectedDriveId;
-                    const isDriveLocked = simulatedLockedDriveIds.includes(drive.id) || drive.isWritable === false;
+                    const isDriveLocked = drive.isWritable === false;
                     const driveLetterNorm = extractDriveLetterFromPathOrLabel(drive.letter);
                     const driveCertCount = existingCertificates.filter(c => {
                       const locDrive = extractDriveLetterFromPathOrLabel(c.sourceLocation);
@@ -1443,7 +1415,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                         key={drive.id}
                         onClick={() => {
                           setSelectedDriveId(drive.id);
-                          runWriteCheck(drive, simulatedLockedDriveIds, false);
+                          runWriteCheck(drive, false);
                         }}
                         className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer relative ${
                           isSelected
@@ -1528,21 +1500,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                                 <span>자가 복사 금지 ({driveSelfCopyCount}건)</span>
                               </span>
                             )}
-
-                            {/* Simulation Lock Toggle Button */}
-                            <button
-                              type="button"
-                              onClick={(e) => handleToggleSimulatedLock(drive.id, e)}
-                              title={isDriveLocked ? "쓰기 보호 해제 (UNLOCK)" : "쓰기 금지 시뮬레이션 (LOCK)"}
-                              className={`px-1.5 py-0.5 rounded text-[9px] font-medium border transition-colors cursor-pointer flex items-center gap-1 ${
-                                isDriveLocked
-                                  ? 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'
-                                  : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'
-                              }`}
-                            >
-                              {isDriveLocked ? <Unlock className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5" />}
-                              <span>{isDriveLocked ? '보호 해제' : '락 테스트'}</span>
-                            </button>
                           </div>
                         </div>
 
@@ -1671,7 +1628,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                       <button
                         type="button"
                         disabled={isCheckingWrite || isProcessing}
-                        onClick={() => runWriteCheck(targetDrive, simulatedLockedDriveIds, false)}
+                        onClick={() => runWriteCheck(targetDrive, false)}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg border border-slate-300 shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {isCheckingWrite ? (
@@ -1733,10 +1690,10 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const writable = availableDrives.find(d => !simulatedLockedDriveIds.includes(d.id) && d.isWritable !== false);
+                            const writable = availableDrives.find(d => d.isWritable !== false);
                             if (writable) {
                               setSelectedDriveId(writable.id);
-                              runWriteCheck(writable, simulatedLockedDriveIds, false);
+                              runWriteCheck(writable, false);
                             }
                           }}
                           className="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
@@ -1747,14 +1704,12 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                           type="button"
                           onClick={() => {
                             if (!targetDrive) return;
-                            const updated = simulatedLockedDriveIds.filter(id => id !== targetDrive.id);
-                            setSimulatedLockedDriveIds(updated);
-                            runWriteCheck(targetDrive, updated, false);
+                            runWriteCheck(targetDrive, false);
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold rounded-lg shadow-2xs transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
-                          <span>쓰기 보호 해제 후 재검사</span>
+                          <span>쓰기 권한 재검사</span>
                         </button>
                       </div>
                     </div>
@@ -1967,114 +1922,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {/* Transient simulation toggle button for testing */}
-                      <button
-                        type="button"
-                        onClick={() => setSimulateTransientError(!simulateTransientError)}
-                        title="1회 I/O 지연 발생 후 2회차에 자동 복구되는 시나리오를 테스트합니다."
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                          simulateTransientError
-                            ? 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-400/30 font-bold'
-                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                        }`}
-                      >
-                        <RotateCw className={`w-3 h-3 ${simulateTransientError ? 'text-amber-700 animate-spin' : 'text-slate-500'}`} />
-                        <span>{simulateTransientError ? '⚡ 1회 오류 시뮬레이션 ON' : '재시도 시뮬레이션'}</span>
-                      </button>
-
-                      {/* Interactive Error Modal Simulator with distinct error categories */}
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <button
-                          type="button"
-                          disabled={!targetDrive}
-                          onClick={() => {
-                            if (!targetDrive) return;
-                            setCopyErrorModalInfo({
-                              title: 'USB 드라이브 쓰기 금지(Write-Protected) 감지',
-                              summary: `${targetDrive.letter} (${targetDrive.name}) 드라이브가 '쓰기 금지(Read-Only Lock)' 상태로 보호되어 있어 인증서 저장이 차단되었습니다.`,
-                              category: 'WRITE_PROTECTED',
-                              solutions: [
-                                'USB 메모리 측면의 물리 LOCK 스위치를 UNLOCK 방향으로 밀어주세요.',
-                                'Windows 파일 탐색기에서 대상 드라이브 우클릭 > [속성] > [읽기 전용] 체크를 해제하세요.',
-                                '관리자 권한 명령 프롬프트(cmd)에서 diskpart 실행 후 attributes disk clear readonly를 수행하세요.',
-                                '사내 보안 DLP(USB 쓰기 통제) 솔루션의 예외 승인을 요청하세요.',
-                              ],
-                              driveLetter: targetDrive.letter,
-                              driveName: targetDrive.name,
-                              direction: 'PC_TO_USB',
-                              failedCount: effectiveSelectedCerts.length,
-                              certNames: effectiveSelectedCerts.map(c => c.name),
-                              technicalDetail: 'DiskError: E_DISK_WRITE_PROTECTED (0x80070013 - The media is write protected)',
-                            });
-                          }}
-                          title="쓰기 금지(Write-Protected) 에러 알림 모달을 확인합니다."
-                          className="px-2 py-1.5 rounded-lg text-[10px] font-semibold border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <Lock className="w-3 h-3 text-rose-600" />
-                          <span>🔒 쓰기금지</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={!targetDrive}
-                          onClick={() => {
-                            if (!targetDrive) return;
-                            setCopyErrorModalInfo({
-                              title: '드라이브/폴더 파일 쓰기 권한 거부 (Permission Denied)',
-                              summary: `브라우저 보안 샌드박스 또는 Windows 운영체제 보안 정책으로 인해 ${targetDrive.letter} 드라이브 대상 폴더 생성 및 쓰기 권한이 거부되었습니다.`,
-                              category: 'PERMISSION_DENIED',
-                              solutions: [
-                                '웹 브라우저 주소창 좌측의 [사이트 설정] 아이콘을 누르고 [파일 수정 권한]을 "허용"으로 변경하세요.',
-                                '프로그램 또는 웹 브라우저를 [관리자 권한으로 실행]해 보세요.',
-                                '사내 보안 솔루션(DLP, 매체제어)이 USB 쓰기 권한을 차단하고 있는지 보안 관리팀에 확인하세요.',
-                                '다른 일반 저장 폴더 또는 다른 USB 드라이브를 선택하여 복사하세요.',
-                              ],
-                              driveLetter: targetDrive.letter,
-                              driveName: targetDrive.name,
-                              direction: 'PC_TO_USB',
-                              failedCount: effectiveSelectedCerts.length,
-                              certNames: effectiveSelectedCerts.map(c => c.name),
-                              technicalDetail: 'DOMException: NotAllowedError: The request is not allowed by the user agent or the platform in the current context.',
-                            });
-                          }}
-                          title="접근 권한 거부(Permission Denied) 에러 알림 모달을 확인합니다."
-                          className="px-2 py-1.5 rounded-lg text-[10px] font-semibold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <ShieldAlert className="w-3 h-3 text-amber-600" />
-                          <span>🛡️ 권한거부</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={!targetDrive}
-                          onClick={() => {
-                            if (!targetDrive) return;
-                            setCopyErrorModalInfo({
-                              title: '대상 디스크 저장 공간 부족 (Disk Full)',
-                              summary: `${targetDrive.letter} (${targetDrive.name}) 드라이브의 남은 용량이 부족하여 인증서 파일(signCert.der / signPri.key)을 기록할 수 없습니다.`,
-                              category: 'DISK_FULL',
-                              solutions: [
-                                '대상 드라이브의 휴지통을 비우거나 불필요한 파일을 정리하여 최소 10MB 이상의 여유 공간을 확보하세요.',
-                                '다른 충분한 여유 공간이 있는 USB 드라이브를 선택하여 복사하세요.',
-                                '불필요한 구버전 인증서 또는 임시 백업 파일을 정리하세요.',
-                              ],
-                              driveLetter: targetDrive.letter,
-                              driveName: targetDrive.name,
-                              direction: 'PC_TO_USB',
-                              failedCount: effectiveSelectedCerts.length,
-                              certNames: effectiveSelectedCerts.map(c => c.name),
-                              technicalDetail: 'DiskError: E_DISK_FULL (0x80070070 - There is not enough space on the disk. QuotaExceededError)',
-                            });
-                          }}
-                          title="저장 공간 부족(Disk Full) 에러 알림 모달을 확인합니다."
-                          className="px-2 py-1.5 rounded-lg text-[10px] font-semibold border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-900 transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <HardDrive className="w-3 h-3 text-orange-600" />
-                          <span>💾 공간부족</span>
-                        </button>
-                      </div>
-                    </div>
                   </div>
                 </div>
               </div>

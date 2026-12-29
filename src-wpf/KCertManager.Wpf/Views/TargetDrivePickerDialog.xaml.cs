@@ -544,6 +544,10 @@ namespace KCertManager.Wpf.Views
 
             TxtConfirmBtnText.Text = $"[{SelectedDrive.Name.TrimEnd('\\')}]로 복사 시작 ({previewPlan.Summary.ExecutableCount}건)";
             TxtSelectionStatus.Text = $"선택: {SelectedDrive.DisplayName} · 계획: {previewPlan.Summary.PreviewSummaryText}";
+            if (BtnConfirm != null)
+            {
+                BtnConfirm.IsEnabled = previewPlan.Summary.ExecutableCount > 0;
+            }
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)

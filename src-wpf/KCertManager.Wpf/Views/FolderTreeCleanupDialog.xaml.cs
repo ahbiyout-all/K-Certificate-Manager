@@ -232,7 +232,7 @@ namespace KCertManager.Wpf.Views
                 }
 
                 RunScan();
-                TxtFeedback.Text = $"✓ {result.Summary}";
+                TxtFeedback.Text = result.ErrorCount > 0 ? $"⚠ {result.Summary}" : $"✓ {result.Summary}";
                 BannerFeedback.Visibility = Visibility.Visible;
 
                 if (result.Errors.Count > 0)

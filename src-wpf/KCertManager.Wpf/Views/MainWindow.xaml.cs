@@ -504,11 +504,24 @@ namespace KCertManager.Wpf.Views
                 {
                     Owner = this
                 };
-                if (dialog.DataContext is UsbTransferViewModel vm)
+                var usbVm = dialog.DataContext as UsbTransferViewModel;
+                Action? onTransferCompleted = null;
+                if (usbVm != null)
                 {
-                    vm.TransferCompleted += () => hasTransferred = true;
+                    onTransferCompleted = () => hasTransferred = true;
+                    usbVm.TransferCompleted += onTransferCompleted;
                 }
-                dialog.ShowDialog();
+                try
+                {
+                    dialog.ShowDialog();
+                }
+                finally
+                {
+                    if (usbVm != null && onTransferCompleted != null)
+                    {
+                        usbVm.TransferCompleted -= onTransferCompleted;
+                    }
+                }
                 if (hasTransferred && ViewModel != null)
                 {
                     _ = ViewModel.RefreshDrivesAsync();
@@ -689,8 +702,8 @@ namespace KCertManager.Wpf.Views
                 if (dialog.ShowDialog() == true || dialog.AnyItemRestored)
                 {
                     _ = ViewModel?.RefreshCertificatesAsync();
-                    ViewModel?.RefreshTrash();
                 }
+                ViewModel?.RefreshTrash();
             }
             catch (Exception ex)
             {

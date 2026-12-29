@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.7.2
+# K-Certificate Manager (K-인증서 매니저) v2.7.3
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.7.2-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.7.3-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,21 +17,24 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.7.2)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.7.3)
 
-> **버전**: `v2.7.2` (Semantic Versioning 2.0.0 PATCH Release)  
-> **출시일**: 2026-12-28  
+> **버전**: `v2.7.3` (Semantic Versioning 2.0.0 PATCH Release)  
+> **출시일**: 2026-12-29  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.7.2 핵심 업데이트 (기능 무결성 결함 4건 교정 & 2단계 단위 테스트 확장)
-- **Web 모달 안정성 및 드라이브 하이라이트 결함 수정 (`EditInstitutionModal.tsx`, `UsbDiagnosticModal.tsx`)**:
-  - `EditInstitutionModal`에서 조건부 `return null` 이전에 `useState` 훅을 배치하고 열림 상태에 맞춰 `confirmReset`을 초기화해 React Hooks 호출 순서 위반 크래시를 수정했습니다.
-  - `UsbDiagnosticModal`에서 선택 드라이브 문자열 대소문자·형식을 정규화(`isSelected`)하고 이펙트 가드를 단순화해 대상 드라이브 하이라이트 누락을 해소했습니다.
-- **WPF 시작 워크플로·휴지통 복원 아카이브 정합성 수정 (`MainViewModel.cs`, `SafetyTrashManager.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`)**:
-  - 백그라운드 무음 업데이트 다운로드만 수행된 경우(`_didShowUpdateDialogLastCheck`)에도 시작 시 작업 선택 창(`ShowStartupWorkflowDialog`)이 정상 표시되도록 보완했습니다.
-  - `.zip.dat` 암호화 아카이브 생성 실패 시 실제 파일 유무(`ArchiveFileExists`)에 따라 무결성 검증 버튼(`BtnVerifyArchive`)을 정확히 비활성화하고, 복원/해제 실패 시 임시 디렉터리(`tempDir`)를 안전하게 정리하도록 개선했습니다.
-- **2단계 핵심·확장 시나리오 단위 테스트 구축 (`npm test`, 총 46개 테스트 전수 통과)**:
-  - 1단계 핵심 시나리오 10종(`tests/coreScenariosPhase1.test.ts`: 드라이브 필터/정렬, 자가복사, SemVer, 3-Tier 업데이트, 보호 복원 보관소, URL/발급기관 방어, 통합 전송 계획, 경로 세그먼트 정화)과 2단계 확장 시나리오 10종(`tests/expandedScenariosPhase2.test.ts`: 8종 오류 파서, RSA-3072/ECDSA DER 파싱, 스트림 전송·실패 전이, USB→PC 충돌 결정, WMI/재시도 엔진, 비표준 경로 5종)을 추가해 총 46개 테스트 케이스가 CI/로컬에서 자동 검증됩니다.
+### 🌟 v2.7.3 핵심 업데이트 (자아성찰 심층 감사 결함 수정 · WPF 중심 정리 & 문서·버전 동기화)
+- **WPF 스레드 안전성·종료 안정성·사운드 설정 준수 결함 수정 (`MainViewModel.cs`, `ActivityLogService.cs`, `PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)**:
+  - `MainViewModel.CheckForAppUpdatesAsync`에서 백그라운드 스레드로 호출되던 `IsUpdateCheckRunning`, `StatusMessage`, `HasStagedUpdate` 갱신을 `DispatchSafe`로 UI 스레드에 안전 마샬링하고 `PlayTestSound`의 잔여 `start` 분기를 제거했습니다.
+  - `ActivityLogService`의 `Log()`, `Clear()`, `ExportLogsToText()`가 WPF 앱 종료 중(`HasShutdownStarted`/`HasShutdownFinished`) `Dispatcher`를 호출해 예외·교착이 발생하지 않도록 가드를 추가했습니다.
+  - `PcToUsbTransferViewModel` 및 `UsbTransferViewModel`의 동일 위치(자가 복사) 차단 경고가 Windows 기본 `SystemSounds.Hand`를 직접 호출해 음소거·볼륨 설정을 무시하던 문제를 `SoundService.PlayErrorSound()` 통합으로 수정했습니다.
+- **WPF 중심 아키텍처 & 웹 레이아웃 미리보기 역할 정비 (`src/components/Header.tsx`, `src/App.tsx`, `index.html`)**:
+  - 실사용 기능 개발·관리는 Windows 네이티브 C# WPF(`src-wpf/`)에 집중하고, 웹 앱(`src/`)은 WPF 화면 구조·테마·모달 배치를 시각적으로 확인하는 **WPF 레이아웃 미리보기** 역할로 명확히 정리했습니다.
+
+### ✨ 직전 주요 업데이트 (v2.7.2: 기능 무결성 결함 4건 교정 & 2단계 단위 테스트 확장)
+- **Web 모달 안정성 및 드라이브 하이라이트 결함 수정**: `EditInstitutionModal.tsx` 훅 순서 위반 수정, `UsbDiagnosticModal.tsx` 선택 드라이브 하이라이트 정규화.
+- **WPF 시작 워크플로·휴지통 복원 아카이브 정합성 수정**: 백그라운드 무음 다운로드 시 시작 작업 선택 창 보존(`_didShowUpdateDialogLastCheck`), `.zip.dat` 실재 확인 기반 검증 버튼 제어 및 `Unpack` 실패 임시 폴더 정리.
+- **1·2단계 핵심·확장 시나리오 단위 테스트 (`npm test`, 총 46개 테스트 전수 통과)**: `tests/coreScenariosPhase1.test.ts`(10건) + `tests/expandedScenariosPhase2.test.ts`(10건) + 기존 26건.
 
 ### ✨ 직전 주요 업데이트 (v2.7.1: WPF 전수 테마·가독성 감사 & 자동 검증)
 - **`점검·정리` 컨텍스트 메뉴 가독성 결함 수정 (WPF)**:
@@ -58,7 +61,7 @@
 - **원클릭 USB 백업**: 선택한 인증서를 USB 메모리나 외장 드라이브의 표준 규격 폴더로 안전하게 복사
 - **USB ➔ PC 역방향 가져오기**: USB에 저장된 인증서를 내 컴퓨터의 표준 보관함으로 원클릭 등록
 - **SHA-256 무결성 검증**: 개인키(`signPri.key`)와 인증서(`signCert.der`)의 위변조 방지 및 트랜잭션 검증
-- **듀얼 플랫폼 지원**: 최신 웹 브라우저 에디션(React + Vite) 및 Windows C# WPF 네이티브 데스크톱 에디션 제공
+- **네이티브 데스크톱 중심 & 웹 레이아웃 미리보기**: 실사용 기능은 Windows C# WPF 네이티브 데스크톱 에디션(`src-wpf/`)에 집중하며, React + Vite 웹 앱(`src/`)은 WPF 화면·모달 레이아웃 미리보기용으로 제공합니다.
 
 ---
 
@@ -85,13 +88,13 @@
 
 ```
 K-Certificate-Manager/
-├── src/                          # [웹 에디션] React 19 + TypeScript + Tailwind CSS
+├── src/                          # [레이아웃 미리보기] React 19 + TypeScript + Tailwind CSS (WPF UI 미리보기)
 │   ├── components/               # UI 모달, 인증서 목록, 드라이브 패널, 헤더/사이드바
-│   ├── data/                     # 기본 인증서 데이터 및 브랜딩 에셋
-│   ├── utils/                    # USB I/O 서비스, 인증서 파서, 에러 핸들러
+│   ├── data/                     # 기본 인증서 샘플 데이터 및 브랜딩 에셋
+│   ├── utils/                    # 코어 로직 미러링·단위 테스트 대상 유틸리티
 │   ├── types.ts                  # 핵심 인터페이스 및 데이터 모델
-│   └── App.tsx                   # 메인 애플리케이션 컴포넌트
-├── src-wpf/                      # [데스크톱 에디션] Windows C# WPF
+│   └── App.tsx                   # WPF 레이아웃 미리보기 메인 컴포넌트
+├── src-wpf/                      # [주력 데스크톱 에디션] Windows C# WPF
 │   ├── KCert.Core/               # X.509 파서, ASN.1, OID, USB 감시 순수 C# 코어 DLL
 │   ├── KCert.Crypto/             # SEED-128, PKCS#8 복호화, RSA-SHA256 순수 암호화 DLL
 │   └── KCertManager.Wpf/         # WPF 네이티브 데스크톱 UI 앱
@@ -114,7 +117,7 @@ K-Certificate-Manager/
 
 ## 🚀 빠른 시작 (Getting Started)
 
-### 웹 에디션 실행 (Local Web App)
+### 웹 레이아웃 미리보기 실행 (WPF Layout Preview)
 
 ```bash
 # 1. 의존성 패키지 설치
@@ -134,7 +137,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.7.2/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.2-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.7.3/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.3-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
 
 ---
 

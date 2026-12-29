@@ -325,7 +325,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                삭제한 인증서를 암호화(AES-256)해 안전하게 보관·복원합니다.
+                삭제한 인증서를 임시 보관·복원합니다. (실제 DPAPI/AES-256 암호화 보관은 Windows 앱 지원)
               </p>
             </div>
           </div>
@@ -437,10 +437,10 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                   <button 
                     onClick={handleRunSelfTest} 
                     className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shadow-2xs"
-                    title="암호화 무결성 및 DPAPI/AES-256 자가 진단 실행"
+                    title="로컬 보관소 데이터 무결성 및 건수 일치 점검 실행"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>보관함 자가진단</span>
+                    <span>보관함 점검</span>
                   </button>
 
                   <button 
@@ -542,10 +542,10 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                   <ShieldCheck className="w-3.5 h-3.5" />
                 </span>
                 <div className="min-w-0 truncate">
-                  <span className="font-bold text-emerald-300">보안 수준: Windows 사용자 암호화(DPAPI) + AES-256 이중 보호</span>
+                  <span className="font-bold text-amber-300">웹 저장 방식: 브라우저 로컬 인코딩 보관 (실제 DPAPI·AES-256은 Windows 앱 전용)</span>
                   <span className="mx-2 text-slate-600">|</span>
                   <span className="text-[11px] text-slate-400 font-mono">
-                    protected_restored_manifest.dat ({diagnostics?.byteSize ?? 0} B)
+                    localStorage ({diagnostics?.byteSize ?? 0} B)
                   </span>
                 </div>
               </div>
@@ -553,8 +553,8 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                 <span className="text-[11px] font-mono text-slate-400">
                   SHA-256: {diagnostics?.sha256Checksum ? `${diagnostics.sha256Checksum.slice(0, 16)}...` : '확인 중...'}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  ✓ 암호화 보호 정상
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                  {diagnostics?.isSelfTestPassed ? '✓ 무결성 확인됨' : '확인 필요'}
                 </span>
               </div>
             </div>
@@ -728,9 +728,9 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
                           <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                          <span className="font-bold text-sky-300">🔒 암호화 보호 보관 파일:</span>
-                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            AES-256 · DPAPI 암호화
+                          <span className="font-bold text-sky-300">보관 메타데이터:</span>
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            웹 로컬 인코딩
                           </span>
                         </div>
                         <button
@@ -741,10 +741,10 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                         </button>
                       </div>
                       <div className="font-mono text-sky-200 text-[10.5px] truncate pl-5">
-                        {item.encryptedZipPath || item.vaultArchiveLocation || `%LOCALAPPDATA%\\KCertManager\\ProtectedRestoredVault\\Archives\\${item.id}_encrypted_vault.zip.dat`}
+                        {item.encryptedZipPath || item.vaultArchiveLocation || `localStorage/${item.id}`}
                       </div>
                       <div className="text-[10px] text-slate-400 pl-5">
-                        압축 크기: {(item.compressedSizeBytes || 2845).toLocaleString()} 바이트 (암호화되어 무단 열람 불가)
+                        기록 크기: {(item.compressedSizeBytes || 2845).toLocaleString()} 바이트 (웹 환경에서는 실제 암호화 저장을 제공하지 않음)
                       </div>
                     </div>
 
@@ -770,10 +770,10 @@ export const TrashModal: React.FC<TrashModalProps> = ({
         <div className="px-4 py-2.5 bg-emerald-950 text-emerald-200 flex items-center justify-between border-t border-emerald-900 text-xs">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>보관함 파일은 Windows DPAPI와 AES-256 방식으로 이중 암호화되어 안전하게 보호됩니다.</span>
+            <span>웹 버전은 브라우저 로컬 저장소를 사용합니다. 실제 Windows DPAPI + AES-256-GCM 암호화 보관은 데스크톱 앱(WPF)에서 제공됩니다.</span>
           </div>
           <span className="text-[11px] font-mono text-emerald-400/80">
-            K-Certificate Protected Vault v{APP_VERSION}
+            K-Certificate Vault v{APP_VERSION}
           </span>
         </div>
 
@@ -821,11 +821,10 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                 <div className="truncate">• 복원 저장 위치: <span className="font-mono text-slate-800">{selectedProofItem.cert?.sourceLocation || (selectedProofItem as any).targetRestorePath || (selectedProofItem as any).originalDirectoryPath || '-'}</span></div>
               </div>
 
-              <div className="p-3 bg-emerald-50 rounded-xl space-y-1 border border-emerald-200 text-emerald-900">
-                <div className="font-bold">[보관함 암호화 방식]</div>
-                <div>• 압축 파일: 비밀번호 기반 AES-256 암호화 압축 (.zip.dat)</div>
-                <div>• 목록 보호: Windows DPAPI + AES-256 GCM 이중 암호화</div>
-                <div>• 접근 제한: 비밀번호와 암호 키 없이는 파일을 열 수 없습니다.</div>
+              <div className="p-3 bg-amber-50 rounded-xl space-y-1 border border-amber-200 text-amber-900">
+                <div className="font-bold">[보관 방식 안내]</div>
+                <div>• 웹 환경: 브라우저 `localStorage`에 Base64/XOR 인코딩으로 저장됩니다. (강한 암호화 아님)</div>
+                <div>• Windows 데스크톱 앱: DPAPI + AES-256-GCM 이중 암호화로 실제 파일을 보호합니다.</div>
               </div>
             </div>
 
@@ -855,11 +854,11 @@ export const TrashModal: React.FC<TrashModalProps> = ({
 
             <div className="space-y-2 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 border border-slate-200">
-                <div>• 보안 알고리즘: <span className="font-bold text-emerald-700">{diagnostics.algorithm}</span></div>
+                <div>• 저장 방식: <span className="font-bold text-amber-700">{diagnostics.algorithm}</span></div>
                 <div>• 매니페스트 저장소: <span className="font-mono text-slate-800">{diagnostics.storageKey}</span></div>
-                <div>• 암호화 데이터 크기: <span className="font-mono text-slate-800">{diagnostics.byteSize} Bytes</span></div>
+                <div>• 저장 데이터 크기: <span className="font-mono text-slate-800">{diagnostics.byteSize} Bytes</span></div>
                 <div>• 보관된 복원 이력: <span className="font-bold text-slate-900">{diagnostics.itemCount}건</span></div>
-                <div className="truncate">• SHA-256 무결성 해시: <span className="font-mono text-slate-700">{diagnostics.sha256Checksum}</span></div>
+                <div className="truncate">• SHA-256 해시: <span className="font-mono text-slate-700">{diagnostics.sha256Checksum}</span></div>
               </div>
 
               <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-900 flex items-center gap-2">

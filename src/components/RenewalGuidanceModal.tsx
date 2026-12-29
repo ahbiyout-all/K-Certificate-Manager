@@ -14,13 +14,7 @@ import {
   CheckCircle2, 
   Clock, 
   Globe, 
-  Edit3,
-  PlusCircle,
-  RotateCcw,
   Search,
-  Download,
-  Upload,
-  Settings2,
   ChevronDown
 } from 'lucide-react';
 import { CertificateItem } from '../types';
@@ -30,15 +24,9 @@ import { RENEWAL_ALTERNATIVE_TIPS } from '../data/koreanCertTrends2026';
 import { isCertificateExpired } from '../utils/certParser';
 import { 
   getAllInstitutions, 
-  saveInstitution, 
-  resetInstitution, 
-  resetAllInstitutionsToDefault, 
-  exportInstitutionsJSON, 
-  importInstitutionsJSON,
   getSearchFallbackUrl,
   groupCertsWithCustomInstitutions
 } from '../utils/renewalStore';
-import { EditInstitutionModal } from './EditInstitutionModal';
 
 interface RenewalGuidanceModalProps {
   isOpen: boolean;
@@ -55,30 +43,11 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [copiedAllText, setCopiedAllText] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  
-  // Modal state for editing institution / adding custom
-  const [editingInst, setEditingInst] = useState<RenewalInstitution | null>(null);
-  const [isNewInst, setIsNewInst] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-
-  // Settings & Import/Export Panel Toggle
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [importJsonText, setImportJsonText] = useState('');
-  const [importStatus, setImportStatus] = useState<string | null>(null);
   const [showBatchLinksPanel, setShowBatchLinksPanel] = useState(false);
-  const [showFaqGuide, setShowFaqGuide] = useState(false);
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-
-  // Load and reload institutions
-  const refreshInstitutions = () => {
-    const list = getAllInstitutions();
-    setInstitutions(list);
-  };
 
   useEffect(() => {
     if (isOpen) {
-      refreshInstitutions();
+      setInstitutions(getAllInstitutions());
     }
   }, [isOpen]);
 
@@ -119,7 +88,7 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
 
     groups.forEach((g, idx) => {
       text += `━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`;
-      text += `${idx + 1}. ${g.institution.name}${g.institution.isModified ? ' [사용자 수정됨]' : ''}\n`;
+      text += `${idx + 1}. ${g.institution.name}\n`;
       text += `· 갱신 포털: ${g.institution.portalUrl}\n`;
       text += `· 메뉴 경로: ${g.institution.menuGuide}\n`;
       text += `· 고객센터: ${g.institution.callCenter}\n`;
@@ -149,63 +118,6 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
       }
     } catch {
       // ignore clipboard error in restricted iframe
-    }
-  };
-
-  const handleEditInstitution = (inst: RenewalInstitution) => {
-    setEditingInst(inst);
-    setIsNewInst(false);
-    setIsEditModalOpen(true);
-  };
-
-  const handleAddNewInstitution = () => {
-    setEditingInst(null);
-    setIsNewInst(true);
-    setIsEditModalOpen(true);
-  };
-
-  const handleSaveInstitution = (updated: RenewalInstitution) => {
-    saveInstitution(updated);
-    refreshInstitutions();
-  };
-
-  const handleResetInstitution = (id: string) => {
-    resetInstitution(id);
-    refreshInstitutions();
-  };
-
-  const handleExecuteResetAllToDefault = () => {
-    resetAllInstitutionsToDefault();
-    refreshInstitutions();
-    setConfirmResetAll(false);
-    setStatusMessage('모든 발급기관 사이트 정보가 초기 기본값으로 복원되었습니다.');
-    setTimeout(() => setStatusMessage(null), 4000);
-  };
-
-  const handleExportJSON = () => {
-    const jsonStr = exportInstitutionsJSON();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kcert-institutions-directory-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  };
-
-  const handleImportJSONSubmit = () => {
-    if (!importJsonText.trim()) {
-      setImportStatus('JSON 내용을 입력해주세요.');
-      return;
-    }
-    const result = importInstitutionsJSON(importJsonText);
-    if (result.success) {
-      refreshInstitutions();
-      setImportStatus(`성공적으로 ${result.count}개 기관 정보를 가져왔습니다.`);
-      setImportJsonText('');
-      setTimeout(() => setImportStatus(null), 3000);
-    } else {
-      setImportStatus(`가져오기 실패: ${result.error}`);
     }
   };
 
@@ -248,131 +160,19 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                선택한 인증서의 발급기관 갱신 사이트 바로가기 및 주소 관리
+                선택한 인증서의 공식 발급기관 갱신 사이트 바로가기 안내
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-              className={`p-2 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold ${
-                isSettingsOpen ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
-              title="사이트 주소 변경 관리 & JSON 가져오기/내보내기"
-            >
-              <Settings2 className="w-4 h-4" />
-              <span className="hidden sm:inline">디렉터리 관리</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-              aria-label="닫기"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="닫기"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
-
-        {/* Settings & Import/Export Accordion Panel */}
-        {isSettingsOpen && (
-          <div className="bg-slate-900 text-slate-200 px-6 py-4 border-b border-slate-700 shrink-0 text-xs space-y-3 animate-in slide-in-from-top-3 duration-200">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Globe className="w-4 h-4 text-indigo-400" />
-                <span className="font-bold text-white text-sm">사이트 주소 변경 대비 및 디렉터리 동기화</span>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleAddNewInstitution}
-                  className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold flex items-center gap-1 transition-all cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>새 발급기관/자체 인증센터 추가</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportJSON}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                  title="수정된 기관 목록 및 URL 정보를 JSON 파일로 저장"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>설정 내보내기 (JSON)</span>
-                </button>
-                {confirmResetAll ? (
-                  <div className="flex items-center gap-1.5 bg-rose-950/90 border border-rose-700 px-2.5 py-1 rounded">
-                    <span className="text-rose-200 font-semibold">모두 초기화할까요?</span>
-                    <button
-                      type="button"
-                      onClick={handleExecuteResetAllToDefault}
-                      className="px-2 py-0.5 bg-rose-600 hover:bg-rose-500 text-white rounded font-bold cursor-pointer"
-                    >
-                      복원 확인
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetAll(false)}
-                      className="px-2 py-0.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded font-semibold cursor-pointer"
-                    >
-                      취소
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetAll(true)}
-                    className="px-3 py-1 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800/80 rounded font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                    title="사용자 수정을 모두 초기화하고 공식 기본값으로 되돌림"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>전체 기본값 복원</span>
-                  </button>
-                )}
-              </div>
-            </div>
-            {statusMessage && (
-              <div className="px-3 py-2 bg-emerald-950/70 border border-emerald-700 text-emerald-200 rounded-lg font-semibold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{statusMessage}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              <div>
-                <p className="text-slate-400 leading-relaxed mb-2">
-                  기관명이나 사이트 주소(URL)가 바뀌면 각 카드의 <strong>[정보/URL 수정]</strong>에서 바로 고쳐 저장할 수 있습니다.
-                </p>
-              </div>
-              <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 space-y-2">
-                <span className="font-bold text-slate-300 flex items-center gap-1">
-                  <Upload className="w-3.5 h-3.5 text-indigo-400" />
-                  기관 디렉터리 JSON 가져오기 (기관별 일괄 배포)
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={importJsonText}
-                    onChange={e => setImportJsonText(e.target.value)}
-                    placeholder='{"institutions": [...]} 또는 JSON 텍스트 붙여넣기'
-                    className="flex-1 px-2.5 py-1 bg-slate-900 border border-slate-600 rounded text-xs font-mono text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleImportJSONSubmit}
-                    className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold cursor-pointer shrink-0"
-                  >
-                    적용
-                  </button>
-                </div>
-                {importStatus && (
-                  <p className="text-[11px] font-semibold text-indigo-300">{importStatus}</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Top Status & Fast Action Bar */}
         <div className="bg-slate-50 border-b border-slate-200 px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -479,7 +279,7 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
               { id: 'BANK', label: '은행·금융' },
               { id: 'CORP', label: '법인·사업자 (KICA 등)' },
               { id: 'STOCK', label: '증권 (SignKorea)' },
-              { id: 'OTHER', label: '기타/사용자등록' },
+              { id: 'OTHER', label: '기타' },
             ].map(tab => (
               <button
                 key={tab.id}
@@ -495,15 +295,6 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={handleAddNewInstitution}
-            className="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shrink-0"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>새 기관 추가</span>
-          </button>
         </div>
 
         {/* Modal Body: Institution Group Cards */}
@@ -547,16 +338,6 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
                             <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${institution.badgeBg} ${institution.badgeColor}`}>
                               {institution.orgCategoryLabel}
                             </span>
-                            {institution.isModified && (
-                              <span className="text-[10px] px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-300 rounded font-bold">
-                                URL/사이트명 수정됨
-                              </span>
-                            )}
-                            {institution.isCustom && (
-                              <span className="text-[10px] px-2 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 rounded font-bold">
-                                사용자 등록 기관
-                              </span>
-                            )}
                           </div>
                           <p className="text-xs text-slate-500 mt-1">
                             {institution.description}
@@ -564,18 +345,8 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Action & Edit Buttons */}
+                      {/* Action Buttons */}
                       <div className="flex items-center gap-1.5 self-end sm:self-start shrink-0 flex-wrap">
-                        {/* Edit Site Name & URL Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleEditInstitution(institution)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                          title="사이트명 변경, 신규 URL 이전 시 기관 정보 직접 수정"
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>정보/URL 수정</span>
-                        </button>
 
                         {/* Search Fallback on Domain Fail */}
                         <a
@@ -742,43 +513,6 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
             })
           )}
 
-          {/* Collapsible Renewal FAQ Guide */}
-          <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowFaqGuide(prev => !prev)}
-              className="w-full px-4.5 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-indigo-100/50 transition-colors"
-            >
-              <span className="font-bold text-xs sm:text-sm text-indigo-950 flex items-center gap-2">
-                <Info className="w-4 h-4 text-indigo-700 shrink-0" />
-                <span>자주 묻는 갱신 안내 (갱신 가능 기간 · 사이트 변경 시)</span>
-              </span>
-              <ChevronDown className={`w-4 h-4 text-indigo-700 transition-transform ${showFaqGuide ? 'rotate-180' : ''}`} />
-            </button>
-            {showFaqGuide && (
-              <div className="px-4.5 pb-4 space-y-2.5 text-xs text-indigo-900 leading-relaxed">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
-                    <p className="font-bold text-indigo-950 mb-0.5">1. 사이트 주소 변경 시</p>
-                    <p>기관명·도메인이 바뀌면 <strong>[정보/URL 수정]</strong>에서 바로 새 주소로 수정하세요.</p>
-                  </div>
-                  <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
-                    <p className="font-bold text-indigo-950 mb-0.5">2. 갱신 가능 기간</p>
-                    <p>만료 <strong>30일 전 ~ 만료일 당일</strong>까지만 온라인 갱신이 가능합니다.</p>
-                  </div>
-                  <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
-                    <p className="font-bold text-indigo-950 mb-0.5">3. 페이지가 열리지 않을 때</p>
-                    <p><strong>[검색으로 찾기]</strong>를 누르면 최신 갱신 안내 페이지를 찾아줍니다.</p>
-                  </div>
-                  <div className="bg-white/80 p-3 rounded-lg border border-indigo-100">
-                    <p className="font-bold text-indigo-950 mb-0.5">4. 갱신 완료 후</p>
-                    <p>메인 화면에서 <strong>[새로고침(F5)]</strong> 후 새 인증서를 USB에 다시 복사하세요.</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="bg-white border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 grid grid-cols-1 md:grid-cols-2 gap-3">
             {RENEWAL_ALTERNATIVE_TIPS.map((tip) => (
               <div key={tip.title} className="space-y-0.5">
@@ -792,7 +526,7 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
         {/* Footer */}
         <div className="px-6 py-4 bg-white border-t border-slate-200 flex items-center justify-between shrink-0">
           <div className="text-xs text-slate-500">
-            * 수정한 사이트 주소는 이 기기에 자동 저장됩니다.
+            * 공동인증서 갱신은 만료 30일 전 ~ 만료일 당일에 가능하며, 이미 만료된 경우 재발급이 필요합니다.
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -805,16 +539,6 @@ export const RenewalGuidanceModal: React.FC<RenewalGuidanceModalProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Edit Institution / Custom Institution Dialog */}
-      <EditInstitutionModal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        institution={editingInst}
-        isNew={isNewInst}
-        onSave={handleSaveInstitution}
-        onReset={handleResetInstitution}
-      />
     </div>
   );
 };

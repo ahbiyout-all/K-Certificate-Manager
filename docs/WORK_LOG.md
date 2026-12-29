@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.2` (Semantic Versioning 2.0.0 PATCH Release)
+- **현재 버전**: `v2.7.3` (Semantic Versioning 2.0.0 PATCH Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,24 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 212] v2.7.3 자아성찰 심층 감사 결함 4건 수정, WPF 주력·웹 레이아웃 미리보기 역할 정비 & 문서·버전 동기화 (WPF & Web Preview)
+- **작업 일시**: 2026-12-29 02:05 KST
+- **요청 사항**:
+  - WPF 중심 집중 및 웹 앱은 레이아웃 미리보기 용도로 정비
+  - 자아성찰(Self-Reflection & Deep Audit) 및 발견 오류 수정
+  - `docs/` 폴더 문서 현행화 및 시맨틱 버전(`v2.7.3`) 8대 영역 철저 동기화
+- **설계 및 구현 내역**:
+  1. **자아성찰 심층 감사 결함 4건 수정 (WPF)**:
+     - `src-wpf/KCertManager.Wpf/ViewModels/MainViewModel.cs`: `CheckForAppUpdatesAsync` 내부 백그라운드 스레드 `IsUpdateCheckRunning`·`StatusMessage`·`HasStagedUpdate` 변경을 `DispatchSafe`/`DispatchSafeAsync`로 감싸 스레드 안전성을 확보하고 `PlayTestSound`의 잔여 `start` 분기 제거.
+     - `src-wpf/KCertManager.Wpf/Services/ActivityLogService.cs`: `Log()`, `Clear()`, `ExportLogsToText()`에서 `!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished` 가드를 추가해 종료 중 교착·예외 방어.
+     - `src-wpf/KCertManager.Wpf/ViewModels/PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`: 자가 복사 경고 시 음소거 설정을 무시하던 `SystemSounds.Hand.Play()`를 `SoundService.PlayErrorSound()`로 통일.
+  2. **웹 앱 역할 정비 & 사전 정리 정합성 확인**:
+     - 웹 콘솔(`src/`)을 WPF 레이아웃 미리보기로 명문화(`Header.tsx`, `App.tsx`, `index.html`, `README.md`, `docs/*`)하고, 이전 차수에서 정리된 사운드 스트림 조기 해제(`SoundService.cs`)·이벤트 누수(`MainViewModel.cs`, `MainWindow.xaml.cs`)·Dead UI 제거 상태를 재점검.
+  3. **시맨틱 버전 `v2.7.3` 승격 & 8대 영역·`docs/` 전 문서 현행화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `MainWindow.xaml`/`AboutDialog.xaml`/`UpdateNotificationDialog.xaml` 기본 표기, `installer.iss`, `build.bat/.cmd/.ps1`, `.github/workflows/build.yml`, `README.md`, `docs/*`를 `v2.7.3` (`2026-12-29`)으로 동기화.
+- **검증 결과**:
+  - `npm test` 46/46 전수 통과, `python3 scripts/check_wpf_theme_safety.py` 통과(22개 XAML, 21개 전역 스타일, 4개 테마 × 15개 대비 쌍), C#/XAML 정적 구문·버전 동기화 검사 및 `compile_applet`/`lint_applet` 통과(Linux 컨테이너 .NET SDK 미탑재로 Windows `dotnet build` 및 WPF UI 실행 확인은 CI/Windows 환경 실행 필요).
 
 ### 📝 [작업 차수 211] v2.7.2 Web·WPF 기능 무결성 점검 결함 4건 수정, 1·2단계 단위 테스트 확장 구축 & 문서·버전 동기화 (Web & WPF)
 - **작업 일시**: 2026-12-28 02:30 KST

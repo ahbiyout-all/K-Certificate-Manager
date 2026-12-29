@@ -502,7 +502,7 @@ namespace KCertManager.Wpf.ViewModels
             // 0. 자가 복사(동일 위치 복사) 사전 전체 검증
             if (initialPlan.Summary.IsAllSelfCopy)
             {
-                try { System.Media.SystemSounds.Hand.Play(); } catch { }
+                SoundService.PlayErrorSound();
                 UserFriendlyMessageHelper.ShowWarning(
                     $"선택한 인증서가 이미 내 컴퓨터({selectedDriveShort})의 같은 폴더에 있습니다.\n\n다른 인증서나 저장 위치를 선택해 주세요.",
                     "같은 위치 복사 불가");

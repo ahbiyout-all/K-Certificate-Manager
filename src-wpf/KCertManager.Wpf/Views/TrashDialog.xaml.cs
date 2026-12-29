@@ -1289,28 +1289,57 @@ namespace KCertManager.Wpf.Views
 
             if (confirm == MessageBoxResult.Yes)
             {
-                var evidenceSummary = string.Join("; ", regularTrashItems.Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
+                var deletedEvidenceItems = new List<string>(
+                    regularTrashItems.Select(x => $"인증서: {x.CertCommonName}, 원본경로: {x.OriginalDirectoryPath}"));
                 var emptyRes = _backupService.EmptyTrashWithResult();
                 int purgedConflicts = 0;
+                var conflictFailures = new List<(string CommonName, string Message)>();
 
                 if (!keepConflicts && conflictItems.Count > 0)
                 {
                     foreach (var ci in conflictItems)
                     {
-                        if (_backupService.DeleteConflictBackup(ci.TrashDirectoryPath, out _))
+                        if (_backupService.DeleteConflictBackup(ci.TrashDirectoryPath, out var conflictErr))
                         {
                             purgedConflicts++;
+                            deletedEvidenceItems.Add($"충돌백업: {ci.CertCommonName}, 경로: {ci.TrashDirectoryPath}");
+                        }
+                        else
+                        {
+                            conflictFailures.Add((
+                                ci.CertCommonName ?? "충돌 백업",
+                                string.IsNullOrWhiteSpace(conflictErr) ? "충돌 백업 폴더 삭제 실패" : conflictErr));
                         }
                     }
                 }
 
-                string finalMessage = purgedConflicts > 0
-                    ? $"{emptyRes.Message}\n충돌 백업 {purgedConflicts}건도 영구 삭제되었습니다."
-                    : emptyRes.Message;
+                var evidenceSummary = string.Join("; ", deletedEvidenceItems);
+                bool allSucceeded = emptyRes.IsSuccess && conflictFailures.Count == 0;
+
+                string finalMessage;
+                if (regularTrashItems.Count == 0 && !keepConflicts && conflictItems.Count > 0)
+                {
+                    finalMessage = conflictFailures.Count == 0
+                        ? $"충돌 백업 {purgedConflicts}건이 영구 삭제되었습니다."
+                        : $"충돌 백업 {purgedConflicts}건 삭제 완료 / {conflictFailures.Count}건 삭제 실패";
+                }
+                else
+                {
+                    var parts = new List<string> { emptyRes.Message };
+                    if (purgedConflicts > 0)
+                    {
+                        parts.Add($"충돌 백업 {purgedConflicts}건도 영구 삭제되었습니다.");
+                    }
+                    if (conflictFailures.Count > 0)
+                    {
+                        parts.Add($"충돌 백업 {conflictFailures.Count}건은 삭제하지 못했습니다.");
+                    }
+                    finalMessage = string.Join("\n", parts);
+                }
 
                 ActivityLogService.Instance.Log(
                     LogCategory.DELETE,
-                    emptyRes.IsSuccess ? LogLevel.WARN : LogLevel.ERROR,
+                    allSucceeded ? LogLevel.WARN : LogLevel.ERROR,
                     "휴지통 영구 비우기",
                     $"{finalMessage.Replace("\n", " / ")} ({evidenceSummary})",
                     "Trash",
@@ -1319,15 +1348,19 @@ namespace KCertManager.Wpf.Views
 
                 LoadTrashItems();
 
-                if (emptyRes.IsSuccess)
+                if (allSucceeded)
                 {
                     UserFriendlyMessageHelper.ShowInfo(finalMessage, "휴지통 비우기 완료", this);
                 }
                 else
                 {
-                    var failDetails = string.Join("\n", emptyRes.FailedItems.Take(5).Select(f => $"• [{f.CommonName}] {f.Message}"));
+                    var combinedFailures = emptyRes.FailedItems
+                        .Select(f => $"• [{f.CommonName}] {f.Message}")
+                        .Concat(conflictFailures.Select(f => $"• [충돌 백업: {f.CommonName}] {f.Message}"))
+                        .Take(5);
+                    var failDetails = string.Join("\n", combinedFailures);
                     UserFriendlyMessageHelper.ShowWarning(
-                        $"{emptyRes.Message}\n\n{failDetails}",
+                        $"{finalMessage}\n\n{failDetails}",
                         "휴지통 일부 항목 삭제 실패",
                         "• 사용 중이거나 잠긴 폴더는 데이터 유실 방지를 위해 휴지통 목록에 유지되었습니다.\n• 관련 프로그램이나 탐색기 창을 닫고 다시 시도해 주세요.",
                         this);

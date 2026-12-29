@@ -117,23 +117,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Horizontal Sound Volume Slider Bar & Mute Toggle (Conditional visibility via ShowHeaderSoundBar) -->
-                        <Border Visibility="{Binding ShowHeaderSoundBar, Converter={StaticResource BoolToVis}}" Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="6,2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Margin="0,0,8,0" ToolTip="알림음 볼륨 조절 및 음소거">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Command="{Binding ToggleSoundCommand}" Style="{StaticResource SecondaryButton}" Padding="4,2" Margin="0,0,4,0" ToolTip="알림음 켜기/끄기">
-                                    <TextBlock Text="{Binding SoundIcon}" FontSize="12" VerticalAlignment="Center"/>
-                                </Button>
-                                <TextBlock Text="알림음:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding SoundVolume, Mode=TwoWay}" Width="70" VerticalAlignment="Center"
-                                        SmallChange="5" LargeChange="10" ToolTip="알림음 볼륨 조절"/>
-                                <TextBlock Text="{Binding SoundVolumeText}" Width="32" TextAlignment="Right" FontSize="11" FontWeight="Bold"
-                                           Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0,4,0"/>
-                                <Button Command="{Binding TestSoundCommand}" Style="{StaticResource SecondaryButton}" Padding="4,2" ToolTip="알림음 미리듣기">
-                                    <TextBlock Text="▶" FontSize="9" VerticalAlignment="Center"/>
-                                </Button>
-                            </StackPanel>
-                        </Border>
-
                         <!-- Prominent Settings Button -->
                         <Button Click="OpenSettings_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" ToolTip="알림음, 테마, 화면 모드 설정">
                             <StackPanel Orientation="Horizontal">
@@ -1575,7 +1558,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.7.2', FallbackValue='v2.7.2'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding AppVersion, TargetNullValue='v2.7.3', FallbackValue='v2.7.3'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Border Background="{DynamicResource BgCardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding RuntimeInfo}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
                     </Border>

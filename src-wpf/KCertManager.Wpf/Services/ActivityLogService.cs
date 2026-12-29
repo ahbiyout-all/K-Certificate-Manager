@@ -47,9 +47,10 @@ namespace KCertManager.Wpf.Services
             };
 
             var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null)
+            bool canDispatch = dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished;
+            if (canDispatch)
             {
-                dispatcher.BeginInvoke(new Action(() =>
+                dispatcher!.BeginInvoke(new Action(() =>
                 {
                     _logs.Insert(0, item);
                     if (_logs.Count > 1000)
@@ -111,9 +112,10 @@ namespace KCertManager.Wpf.Services
         public void Clear()
         {
             var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null)
+            bool canDispatch = dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished;
+            if (canDispatch)
             {
-                if (dispatcher.CheckAccess())
+                if (dispatcher!.CheckAccess())
                 {
                     _logs.Clear();
                 }
@@ -136,7 +138,8 @@ namespace KCertManager.Wpf.Services
         {
             List<AppLogItem> snapshot;
             var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null && !dispatcher.CheckAccess())
+            bool canDispatch = dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished;
+            if (canDispatch && !dispatcher!.CheckAccess())
             {
                 snapshot = dispatcher.Invoke(() => new List<AppLogItem>(_logs));
             }

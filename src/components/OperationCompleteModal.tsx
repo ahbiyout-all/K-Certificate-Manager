@@ -18,8 +18,7 @@ import {
   Calendar,
   Building,
   ChevronDown,
-  ChevronRight,
-  Usb
+  ChevronRight
 } from 'lucide-react';
 import { extractDriveLetterFromPathOrLabel } from '../utils/certDiagnostics';
 
@@ -52,7 +51,6 @@ interface OperationCompleteModalProps {
   onClose: () => void;
   data: OperationCompleteData | null;
   onOpenHistory?: () => void;
-  onEjectUsb?: (driveTarget: string) => { statusTitle: string; message: string } | void;
 }
 
 export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
@@ -60,12 +58,10 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
   onClose,
   data,
   onOpenHistory,
-  onEjectUsb,
 }) => {
   const [copiedPath, setCopiedPath] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [showUsageGuide, setShowUsageGuide] = useState(false);
-  const [ejectFeedback, setEjectFeedback] = useState<{ statusTitle: string; message: string } | null>(null);
   const [openedFolderNotice, setOpenedFolderNotice] = useState<{
     path: string;
     title: string;
@@ -85,7 +81,6 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
   useEffect(() => {
     if (isOpen && data) {
       playCompletionSound();
-      setEjectFeedback(null);
       setOpenedFolderNotice(null);
     }
   }, [isOpen, data]);
@@ -111,13 +106,6 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
       data.operationType === 'USB_RESTORE' ||
       data.operationType === 'BACKUP');
   const isPcTarget = data.operationType === 'USB_TO_PC' || isExplicitLocalDisk;
-
-  let autoOpenUsbEnabled = false;
-  try {
-    autoOpenUsbEnabled = localStorage.getItem('kcert_auto_open_usb_folder') === 'true';
-  } catch {
-    autoOpenUsbEnabled = false;
-  }
 
   const defaultTitle = isUsbTarget
     ? 'USB 복사 완료'
@@ -311,66 +299,11 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
       // Fall through to browser explorer / clipboard guidance
     }
 
-    // 2. Local file:// bundle execution (launched via run-web.cmd / launch-web.vbs on Windows)
-    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') {
-      try {
-        const isUnc = folder.startsWith('\\\\') || folder.startsWith('//');
-        const normalizedUriPath = folder.replace(/\\/g, '/').replace(/^\/+/, '');
-        const fileUri = encodeURI(isUnc ? `file://${normalizedUriPath}` : `file:///${normalizedUriPath}`);
-        const link = document.createElement('a');
-        link.href = fileUri;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.style.display = 'none';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        setOpenedFolderNotice({
-          path: folder,
-          title: '로컬 파일 탐색기 호출 시도 완료 (경로 복사됨)',
-          description: '브라우저 보안 설정에 따라 새 창이 차단된 경우 아래 복사된 경로를 Win+R 또는 탐색기 주소창에 붙여넣어 여세요.',
-        });
-        return;
-      } catch {
-        // Fall through to Web File System Access API / clipboard guidance
-      }
-    }
-
-    // 3. Top-level Browser File System Access API (opens native OS folder explorer window outside cross-origin iframe)
-    let isTopLevel = false;
-    try {
-      isTopLevel = window.self === window.top;
-    } catch {
-      isTopLevel = false;
-    }
-
-    if (isTopLevel && 'showDirectoryPicker' in window) {
-      try {
-        await win.showDirectoryPicker({ mode: 'read' });
-        setOpenedFolderNotice({
-          path: folder,
-          title: '시스템 폴더 탐색기 창 열림 (대상 경로 복사됨)',
-          description: '탐색기 창 주소란에 복사된 경로를 붙여넣으면 해당 드라이브 폴더로 바로 이동합니다.',
-        });
-        return;
-      } catch (err: any) {
-        if (err?.name === 'AbortError') {
-          setOpenedFolderNotice({
-            path: folder,
-            title: '탐색기 대상 경로 준비됨 (클립보드에 복사됨)',
-            description: '폴더 선택이 취소되었습니다. Win+R 또는 파일 탐색기 주소창에 붙여넣어 여세요.',
-          });
-          return;
-        }
-      }
-    }
-
-    // 4. Web sandbox / cross-origin iframe fallback: exact OS path copied cleanly
+    // 2. Web fallback: exact OS path copied cleanly to clipboard
     setOpenedFolderNotice({
       path: folder,
-      title: '탐색기 대상 경로 준비됨 (클립보드에 복사됨)',
-      description: '웹 브라우저 샌드박스 정책상 로컬 파일 탐색기를 직접 실행할 수 없으므로, Win+R 또는 파일 탐색기 주소창에 붙여넣어 열어주세요. (Windows 데스크톱 앱에서는 즉시 탐색기가 열립니다.)',
+      title: '대상 폴더 경로가 클립보드에 복사되었습니다',
+      description: '웹 브라우저 보안 정책상 로컬 파일 탐색기를 직접 실행할 수 없으므로, Win+R 또는 파일 탐색기 주소창에 복사된 경로를 붙여넣어 여세요. (Windows 데스크톱 앱에서는 탐색기가 바로 열립니다.)',
     });
   };
 
@@ -445,19 +378,6 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
               </span>
             </div>
           </div>
-
-          {/* USB Auto Open Active Badge */}
-          {isUsbTarget && autoOpenUsbEnabled && (
-            <div className="p-2.5 bg-emerald-50 border border-emerald-300/80 rounded-xl text-xs text-emerald-950 flex items-center justify-between gap-2 shadow-2xs animate-fadeIn">
-              <div className="flex items-center gap-2 min-w-0">
-                <FolderOpen className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-bold truncate">📂 [USB 자동 열기 활성화] 대상 USB 저장소 탐색기 연결 완료</span>
-              </div>
-              <span className="text-[10.5px] font-mono text-emerald-800 bg-white px-2 py-0.5 rounded border border-emerald-300 shrink-0 font-bold">
-                {data.targetDiskName}
-              </span>
-            </div>
-          )}
 
           {/* 2. Source to Destination Path Route Card */}
           <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
@@ -630,18 +550,8 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
               </ul>
             )}
           </div>
-          {/* 5. Post-Copy USB Safe Eject Status Banner */}
-          {isUsbTarget && ejectFeedback && (
-            <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-3.5 py-2.5 text-xs text-emerald-950 flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="font-bold">{ejectFeedback.statusTitle}</div>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">{ejectFeedback.message}</p>
-              </div>
-            </div>
-          )}
 
-          {/* 6. Inline Copyable Target Folder Path Banner */}
+          {/* 5. Inline Copyable Target Folder Path Banner */}
           {openedFolderNotice && (
             <div className="bg-blue-50 border border-blue-300 rounded-xl px-3.5 py-2.5 text-xs text-blue-950 flex items-start justify-between gap-2.5 animate-fadeIn">
               <div className="flex items-start gap-2 min-w-0 flex-1">
@@ -714,31 +624,6 @@ export const OperationCompleteModal: React.FC<OperationCompleteModalProps> = ({
               </button>
             )}
 
-            {isUsbTarget && onEjectUsb && (() => {
-              const targetDriveHint =
-                extractDriveLetterFromPathOrLabel(data.targetPath) ||
-                extractDriveLetterFromPathOrLabel(data.targetDiskName) ||
-                'USB';
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res = onEjectUsb(targetDriveHint);
-                    setEjectFeedback(
-                      res || {
-                        statusTitle: `${targetDriveHint} USB 안전 분리 준비됨`,
-                        message:
-                          "브라우저 연결이 해제되었습니다. Windows 작업 표시줄의 '하드웨어 안전하게 제거'를 눌러 분리하세요.",
-                      }
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors cursor-pointer"
-                >
-                  <Usb className="w-3.5 h-3.5 text-amber-700" />
-                  <span>{ejectFeedback ? `${targetDriveHint} 분리 준비됨` : `${targetDriveHint} USB 안전 제거`}</span>
-                </button>
-              );
-            })()}
           </div>
 
           <button

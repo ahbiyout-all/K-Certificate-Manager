@@ -53,7 +53,9 @@ export const UsbDetectedBanner: React.FC<UsbDetectedBannerProps> = ({
                 >
                   <FileKey className="w-3 h-3 text-emerald-300" />
                   <span>{c.name}</span>
-                  <span className="text-slate-300">({c.category === 'GPKI_GOV' ? '공무원' : '은행'})</span>
+                  <span className="text-slate-300">
+                    ({c.category === 'GPKI_GOV' ? '공무원' : c.category === 'EPKI_EDU' ? '교육' : '은행'})
+                  </span>
                 </span>
               ))}
               {detectedCerts.length > 3 && (

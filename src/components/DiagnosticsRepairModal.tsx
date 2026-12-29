@@ -43,7 +43,7 @@ interface DiagnosticsRepairModalProps {
   onRepairFolders: (
     candidates: PathRepairCandidate[],
     trashSourceAfterCopy: boolean
-  ) => void;
+  ) => void | 'empty' | 'executed' | 'pending_conflict';
   onDeleteMisplacedCerts?: (certsToDelete: CertificateItem[]) => void;
   onRecordAuditLog?: (entry: {
     category: AppLogCategory;
@@ -357,7 +357,17 @@ export const DiagnosticsRepairModal: React.FC<DiagnosticsRepairModalProps> = ({
 
     setPendingRiskConfirm(false);
     setWarningBanner(null);
-    onRepairFolders(selectedRepairItems, trashSourceAfterRepair);
+    const repairOutcome = onRepairFolders(selectedRepairItems, trashSourceAfterRepair);
+    if (repairOutcome === 'pending_conflict') {
+      setActionBanner(
+        `대상 위치 충돌이 감지되어 확인 창을 열었습니다. 각 항목의 처리 방식을 선택하면 복구가 진행됩니다.`
+      );
+      return;
+    }
+    if (repairOutcome === 'empty') {
+      setActionBanner(null);
+      return;
+    }
     setActionBanner(
       `비표준·오배치 인증서 ${selectedRepairItems.length}건을 표준 위치로 이동·복구했습니다 (SHA-256 손상 검사 완료).`
     );

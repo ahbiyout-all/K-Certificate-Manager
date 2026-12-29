@@ -615,7 +615,11 @@ export const CertificateCleanupModal: React.FC<CertificateCleanupModalProps> = (
 
                         <div className="text-[10px] text-rose-600 mt-0.5 flex items-center gap-1 font-mono">
                           <span>삭제될 파일:</span>
-                          <span>{cert.files.certName}, {cert.files.keyName} {cert.files.kmCertName ? `(+ ${cert.files.kmCertName})` : ''}</span>
+                          <span>
+                            {cert.files.certName}
+                            {cert.files.hasKey && cert.files.keyName ? `, ${cert.files.keyName}` : ' (개인키 없음)'}
+                            {cert.files.kmCertName ? ` (+ ${cert.files.kmCertName})` : ''}
+                          </span>
                         </div>
                       </div>
                     </div>
