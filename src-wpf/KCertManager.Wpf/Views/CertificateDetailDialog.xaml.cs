@@ -61,7 +61,7 @@ namespace KCertManager.Wpf.Views
             
             TxtStorageBadge.Text = _cert.StorageLocationBadge;
             TxtStorageBadge.Background = TryCreateBrush(_cert.StorageLocationBgColorHex, System.Windows.Media.Color.FromRgb(30, 58, 138));
-            TxtStorageBadge.Foreground = System.Windows.Media.Brushes.White;
+            TxtStorageBadge.Foreground = TryCreateBrush(_cert.StorageLocationFgColorHex, System.Windows.Media.Colors.White);
 
             TxtSubjectDn.Text = _cert.SubjectDn;
             TxtIssuerDn.Text = _cert.IssuerName;

@@ -26,7 +26,7 @@
    - **휴지통 날짜별 필터**: 전체/오늘/최근 7일/최근 30일 빠른 프리셋 + 직접 날짜 범위 지정(한국어 `YYYY년 M월 D일` 포함) 및 검색어 AND 결합, 필터링된 목록 기준 선택/일괄 복원·삭제 지원.
    - **단일 트랜잭션 격리 & 병합·롤백 복구 (`MoveBatchToTrash`, `RestoreBatch`, `RestoreDetailed`)**: Pre-flight 검증 ➔ `.kcert_staging`·SHA-256 검증 ➔ 원자적 커밋 ➔ 실패 롤백, `GPKI\Certificate\class1|class2` 공유 폴더 `IsolatedFileSet` 격리, `ConflictBackups` 병합 복원, 비표준 사용자 정의 폴더 복원 허용(`IsSafeCustomCertificateFile`).
 6. **Unified Bidirectional Transfer Engine & `Engine Debug` Telemetry (`unifiedTransferEngine.ts`, `UnifiedTransferEngine.cs`, `engineDebug.ts`)**:
-   - `PC_TO_USB`/`USB_TO_PC`/`DISK_TO_DISK`/`USB_TO_USB` Plan➔Execute 양방향 전송, 공유 폴더 GPKI/EPKI 선별 격리, 숨겨진 `Engine Debug` 실시간 텔레메트리·JSON 내보내기, `D:`(`#6D28D9`)/`E:`(`#047857`) 고대비 배색 분리 적용.
+   - `PC_TO_USB`/`USB_TO_PC`/`DISK_TO_DISK`/`USB_TO_USB` Plan➔Execute 양방향 전송, 공유 폴더 GPKI/EPKI 선별 격리, 숨겨진 `Engine Debug` 실시간 텔레메트리·JSON 내보내기, `D:`(`#6D28D9`)/`E:`(`#FACC15` 노란색 · 고대비 `#1C1917` 텍스트) 고대비 배색 분리 적용.
 7. **3-Stage Non-Blocking Startup Scan & WMI Drive Hardening (`FastScanPipeline.cs`, `CertLocationScanner.cs`)**:
    - `0단계 Local Fast-Pass` ➔ `1단계 Drive Fast-Pass` ➔ `2단계 Deep-Pass` 비차단 분리 스캔과 OS `DriveType` 필터링, 병렬 바운디드 드라이브 준비 검사(`IsDriveReadyBounded`), 단일 `DrivesChanged` 디바운스 구독으로 앱 시작 직후 `응답없음` 현상을 근본 해소.
 8. **2026 Korea Cert Trends Guide & RSA 3072-bit Security Posture (`certParser.ts`, `KoreanCertPolicyOids.cs`, `SecurityGuideModal.tsx`, `SecurityGuideDialog.xaml`, `DiagnosticsRepairModal.tsx`, `DiagnosticsRepairDialog.xaml`)**:

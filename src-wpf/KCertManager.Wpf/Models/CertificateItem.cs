@@ -358,10 +358,12 @@ namespace KCertManager.Wpf.Models
             }
         }
 
+        public string DriveFgColorHex => GetDriveFgColorHex(DriveLetterChar);
         public string StorageLocationBgColorHex => GetDriveBgColorHex(DriveLetterChar);
         public string StorageLocationBorderColorHex => GetDriveBorderColorHex(DriveLetterChar);
-        public string StorageLocationFgColorHex => "#FFFFFF";
+        public string StorageLocationFgColorHex => GetDriveFgColorHex(DriveLetterChar);
         public string StorageLocationTagBgHex => GetDriveTagBgHex(DriveLetterChar);
+        public string StorageLocationTagFgHex => GetDriveTagFgHex(DriveLetterChar);
 
         public static string GetDriveBgColorHex(string letter)
         {
@@ -369,7 +371,7 @@ namespace KCertManager.Wpf.Models
             {
                 "C" => "#1E3A8A", // Royal Navy Blue
                 "D" => "#0F766E", // Deep Teal Cyan
-                "E" => "#065F46", // Emerald Green
+                "E" => "#FACC15", // Vivid Yellow (저장 위치 E: 노란색)
                 "F" => "#B45309", // Amber Gold
                 "G" => "#6D28D9", // Royal Violet Purple
                 "H" => "#9F1239", // Crimson Rose
@@ -401,7 +403,7 @@ namespace KCertManager.Wpf.Models
             {
                 "C" => "#3B82F6",
                 "D" => "#14B8A6",
-                "E" => "#10B981",
+                "E" => "#CA8A04",
                 "F" => "#F59E0B",
                 "G" => "#8B5CF6",
                 "H" => "#F43F5E",
@@ -433,7 +435,7 @@ namespace KCertManager.Wpf.Models
             {
                 "C" => "#172554",
                 "D" => "#042F2E",
-                "E" => "#022C22",
+                "E" => "#422006",
                 "F" => "#451A03",
                 "G" => "#2E1065",
                 "H" => "#4C0519",
@@ -456,6 +458,24 @@ namespace KCertManager.Wpf.Models
                 "Y" => "#451A03",
                 "Z" => "#0F172A",
                 _ => "#172554"
+            };
+        }
+
+        public static string GetDriveFgColorHex(string letter)
+        {
+            return (letter ?? "C").ToUpperInvariant() switch
+            {
+                "E" => "#1C1917", // Deep Espresso Charcoal on #FACC15 Yellow (AAA >= 11:1)
+                _ => "#FFFFFF"
+            };
+        }
+
+        public static string GetDriveTagFgHex(string letter)
+        {
+            return (letter ?? "C").ToUpperInvariant() switch
+            {
+                "E" => "#FEF08A", // Bright Soft Yellow on #422006 Inner Chip (AAA >= 13:1)
+                _ => "#FFFFFF"
             };
         }
 

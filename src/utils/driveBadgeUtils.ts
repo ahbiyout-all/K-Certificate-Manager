@@ -76,9 +76,13 @@ export function getDriveBadgeStyle(drive: DiskDrive | null | undefined): DriveBa
     };
   }
 
+  const YELLOW_E_LETTER_CLASS = 'bg-yellow-400 text-stone-950 font-extrabold text-sm px-2.5 py-1 rounded-lg font-mono shadow-xs border border-yellow-600';
+  const withLetterColor = (style: DriveBadgeStyle): DriveBadgeStyle =>
+    driveChar === 'E' ? { ...style, letterBadgeClass: YELLOW_E_LETTER_CLASS } : style;
+
   // 3. External SSD (Vibrant Violet / Purple)
   if (isExternalSsd) {
-    return {
+    return withLetterColor({
       letterBadgeClass: 'bg-purple-700 text-white font-extrabold text-sm px-2.5 py-1 rounded-lg font-mono shadow-xs border border-purple-800',
       typeBadgeClass: 'bg-purple-100 text-purple-950 border border-purple-400 font-extrabold text-[11px] px-2 py-0.5 rounded-md shadow-2xs',
       cardSelectedClass: 'border-purple-600 bg-purple-50/90 text-purple-950 ring-2 ring-purple-500/40 shadow-md',
@@ -89,12 +93,12 @@ export function getDriveBadgeStyle(drive: DiskDrive | null | undefined): DriveBa
       subtextColorClass: 'text-purple-900 font-semibold',
       iconBgClass: 'bg-purple-600 text-white shadow-2xs',
       iconColorClass: 'text-white',
-    };
+    });
   }
 
   // 4. Fast USB 3.0 / 3.1 (Cyan / Teal)
   if (isFastUsb) {
-    return {
+    return withLetterColor({
       letterBadgeClass: 'bg-sky-700 text-white font-extrabold text-sm px-2.5 py-1 rounded-lg font-mono shadow-xs border border-sky-800',
       typeBadgeClass: 'bg-sky-100 text-sky-950 border border-sky-400 font-extrabold text-[11px] px-2 py-0.5 rounded-md shadow-2xs',
       cardSelectedClass: 'border-sky-600 bg-sky-50/90 text-sky-950 ring-2 ring-sky-500/40 shadow-md',
@@ -105,12 +109,12 @@ export function getDriveBadgeStyle(drive: DiskDrive | null | undefined): DriveBa
       subtextColorClass: 'text-sky-900 font-semibold',
       iconBgClass: 'bg-sky-600 text-white shadow-2xs',
       iconColorClass: 'text-white',
-    };
+    });
   }
 
-  // 5. Standard USB Removable Drive (Emerald Green)
+  // 5. Standard USB Removable Drive (Emerald Green, E: yellow letter badge)
   if (isUsb) {
-    return {
+    return withLetterColor({
       letterBadgeClass: 'bg-emerald-700 text-white font-extrabold text-sm px-2.5 py-1 rounded-lg font-mono shadow-xs border border-emerald-800',
       typeBadgeClass: 'bg-emerald-100 text-emerald-950 border border-emerald-400 font-extrabold text-[11px] px-2 py-0.5 rounded-md shadow-2xs',
       cardSelectedClass: 'border-emerald-600 bg-emerald-50/90 text-emerald-950 ring-2 ring-emerald-500/40 shadow-md',
@@ -121,11 +125,11 @@ export function getDriveBadgeStyle(drive: DiskDrive | null | undefined): DriveBa
       subtextColorClass: 'text-emerald-900 font-semibold',
       iconBgClass: 'bg-emerald-600 text-white shadow-2xs',
       iconColorClass: 'text-white',
-    };
+    });
   }
 
   // 6. Secondary Internal Fixed Disk (D: HDD/SSD) (Violet Purple)
-  return {
+  return withLetterColor({
     letterBadgeClass: 'bg-violet-700 text-white font-extrabold text-sm px-2.5 py-1 rounded-lg font-mono shadow-xs border border-violet-800',
     typeBadgeClass: 'bg-violet-100 text-violet-950 border border-violet-300 font-extrabold text-[11px] px-2 py-0.5 rounded-md shadow-2xs',
     cardSelectedClass: 'border-violet-600 bg-violet-50/90 text-violet-950 ring-2 ring-violet-500/40 shadow-md',
@@ -136,7 +140,7 @@ export function getDriveBadgeStyle(drive: DiskDrive | null | undefined): DriveBa
     subtextColorClass: 'text-violet-900 font-semibold',
     iconBgClass: 'bg-violet-600 text-white shadow-2xs',
     iconColorClass: 'text-white',
-  };
+  });
 }
 
 function resolveDriveChar(input: string): string {
@@ -169,7 +173,14 @@ export function getInlineDriveBadge(letter: string): { bgClass: string; textClas
       fullBadgeClass: 'bg-violet-700 text-white font-extrabold text-xs px-2 py-0.5 rounded font-mono shadow-2xs inline-flex items-center gap-1',
     };
   }
-  // USB drives E:, F:, G:, H: etc.
+  if (driveChar === 'E') {
+    return {
+      bgClass: 'bg-yellow-400',
+      textClass: 'text-stone-950 font-extrabold',
+      fullBadgeClass: 'bg-yellow-400 text-stone-950 border border-yellow-600 font-extrabold text-xs px-2 py-0.5 rounded font-mono shadow-2xs inline-flex items-center gap-1',
+    };
+  }
+  // USB drives F:, G:, H: etc.
   return {
     bgClass: 'bg-emerald-700',
     textClass: 'text-white font-extrabold',

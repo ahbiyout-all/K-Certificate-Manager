@@ -77,11 +77,15 @@ namespace KCertManager.Wpf.Models
 
         public string DriveBgColorHex => CertificateItem.GetDriveBgColorHex(DriveLetterChar);
         public string DriveBorderColorHex => CertificateItem.GetDriveBorderColorHex(DriveLetterChar);
+        public string DriveFgColorHex => CertificateItem.GetDriveFgColorHex(DriveLetterChar);
         public string DriveTagBgHex => CertificateItem.GetDriveTagBgHex(DriveLetterChar);
+        public string DriveTagFgHex => CertificateItem.GetDriveTagFgHex(DriveLetterChar);
 
         public static string GetDriveBgColorHex(string letter) => CertificateItem.GetDriveBgColorHex(letter);
         public static string GetDriveBorderColorHex(string letter) => CertificateItem.GetDriveBorderColorHex(letter);
+        public static string GetDriveFgColorHex(string letter) => CertificateItem.GetDriveFgColorHex(letter);
         public static string GetDriveTagBgHex(string letter) => CertificateItem.GetDriveTagBgHex(letter);
+        public static string GetDriveTagFgHex(string letter) => CertificateItem.GetDriveTagFgHex(letter);
 
         public string DeviceTypeBadgeText => IsRemovable ? "이동식 USB" : "로컬 디스크";
         public string DeviceTypeBgHex => IsRemovable ? "#065F46" : "#1E3A8A";

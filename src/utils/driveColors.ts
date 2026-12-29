@@ -3,10 +3,11 @@ export interface DriveColorInfo {
   name: string;           // descriptive color name
   bgHex: string;          // background hex (rich saturated tone)
   borderHex: string;      // border hex
-  textHex: string;        // high-contrast text hex (crisp white)
+  textHex: string;        // high-contrast text hex
   subTextHex: string;     // soft readable accent
   tagBgHex: string;       // badge tag pill background
   tagBorderHex: string;   // badge tag pill border
+  tagTextHex?: string;    // high-contrast inner badge tag text hex (defaults to #FFFFFF)
 }
 
 const DRIVE_COLOR_MAP: Record<string, Omit<DriveColorInfo, 'letter'>> = {
@@ -29,13 +30,14 @@ const DRIVE_COLOR_MAP: Record<string, Omit<DriveColorInfo, 'letter'>> = {
     tagBorderHex: '#DDD6FE',
   },
   E: {
-    name: '에메랄드 그린',
-    bgHex: '#047857',
-    borderHex: '#34D399',
-    textHex: '#FFFFFF',
-    subTextHex: '#A7F3D0',
-    tagBgHex: '#064E3B',
-    tagBorderHex: '#6EE7B7',
+    name: '비비드 옐로우',
+    bgHex: '#FACC15',
+    borderHex: '#CA8A04',
+    textHex: '#1C1917',
+    subTextHex: '#713F12',
+    tagBgHex: '#422006',
+    tagBorderHex: '#CA8A04',
+    tagTextHex: '#FEF08A',
   },
   F: {
     name: '앰버 골드',
@@ -261,6 +263,7 @@ export function getDriveColorInfo(input: string | undefined | null): DriveColorI
   const colorSpec = DRIVE_COLOR_MAP[char] || DRIVE_COLOR_MAP['C'];
   return {
     letter: `${char}:`,
+    tagTextHex: '#FFFFFF',
     ...colorSpec,
   };
 }

@@ -239,7 +239,7 @@
    - `ENGINE_IO_BUFFER_BYTES`(64 KB) 상한과 `ENGINE_STREAM_CHUNK_BYTES`(16 KB) 청크 윈도우를 기준으로 각 파일(`signCert.der`, `signPri.key`, 동반 `kmCert`/`kmKey`)의 버퍼 할당량을 `[64 B, 64 KB]` 범위로 엄격 클램핑하여 과할당 오측을 방지하고, `FILE_SYSTEM_STREAM`과 `MEMORY_SYNC` 경로 모두에서 세션/피크 처리량(`B/s`)을 산출합니다.
    - `buildEngineDebugTelemetryExportPayload` 및 `exportEngineDebugSessionAsJson`은 `schemaVersion: '1.0'` 구조의 JSON 보고서를 생성·다운로드하며, `AppActivityLogModal`에서는 단일 스크롤 본문(`flex-1 overflow-y-auto min-h-0`) 내에 패널을 배치해 소형 뷰포트 레이아웃 붕괴를 방지합니다.
 3. **고대비 드라이브 문자 팔레트 분리 (`driveColors.ts`, `driveBadgeUtils.ts`, `TargetDrivePickerModal.tsx`)**:
-   - 로컬 디스크(`C:` `#1E3A8A`), 보조 디스크(`D:` `#6D28D9` 로열 바이올렛 퍼플), 이동식 USB(`E:` `#047857` 에메랄드 그린), 외장(`F:` `#B45309`, `G:` `#BE185D`, `H:` `#0F766E`) 간 색상 거리를 극대화해 메인 목록·상단 드라이브 바·대상 디스크 선택 모달 전체에서 혼동 없는 즉각 식별을 보장합니다.
+   - 로컬 디스크(`C:` `#1E3A8A`), 보조 디스크(`D:` `#6D28D9` 로열 바이올렛 퍼플), 이동식 USB(`E:` `#FACC15` 노란색 · `#1C1917` 고대비 텍스트), 외장(`F:` `#B45309`, `G:` `#BE185D`, `H:` `#0F766E`) 간 색상 거리를 극대화해 메인 목록·상단 드라이브 바·대상 디스크 선택 모달 전체에서 혼동 없는 즉각 식별을 보장합니다.
 
 ---
 

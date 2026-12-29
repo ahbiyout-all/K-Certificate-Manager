@@ -856,7 +856,7 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                             style={{
                               backgroundColor: dColor.bgHex,
                               borderColor: dColor.borderHex,
-                              color: '#FFFFFF',
+                              color: dColor.textHex,
                             }}
                             title={`보관 위치: ${isUsb ? '이동식 USB' : '컴퓨터 로컬 디스크'} (${driveLetter})`}
                           >
@@ -1390,7 +1390,7 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                           style={{
                             backgroundColor: dColor.bgHex,
                             borderColor: dColor.borderHex,
-                            color: '#FFFFFF',
+                            color: dColor.textHex,
                           }}
                           title={`보관 위치: ${isUsb ? '이동식 USB' : '컴퓨터 로컬 디스크'} (${driveLetter})`}
                         >
@@ -1405,7 +1405,7 @@ export const CertificateList: React.FC<CertificateListProps> = ({
                             style={{
                               backgroundColor: dColor.tagBgHex,
                               borderColor: dColor.tagBorderHex,
-                              color: '#FFFFFF',
+                              color: dColor.tagTextHex || '#FFFFFF',
                             }}
                           >
                             {dColor.letter}

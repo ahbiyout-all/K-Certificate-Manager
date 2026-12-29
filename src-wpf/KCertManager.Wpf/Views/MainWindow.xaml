@@ -311,7 +311,7 @@
                                             <StackPanel Orientation="Horizontal" Margin="0,2">
                                                 <!-- Color-Coded Bold Drive Letter Badge [C:] [G:] -->
                                                 <Border Background="{Binding DriveBgColorHex}" BorderBrush="{Binding DriveBorderColorHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI, sans-serif"/>
+                                                    <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="{Binding DriveFgColorHex}" FontFamily="Consolas, Segoe UI, sans-serif"/>
                                                 </Border>
                                                 <!-- Medium Type Badge [이동식 USB] / [로컬 디스크] -->
                                                 <Border Background="{Binding DeviceTypeBgHex}" BorderBrush="{Binding DeviceTypeBorderHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
@@ -561,7 +561,7 @@
                                     <TextBlock Text="💾 " FontSize="11" VerticalAlignment="Center"/>
                                     <!-- Color-Coded Bold Drive Letter Badge -->
                                     <Border Background="{Binding SelectedTargetDrive.DriveBgColorHex}" BorderBrush="{Binding SelectedTargetDrive.DriveBorderColorHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0">
-                                        <TextBlock Text="{Binding SelectedTargetDrive.DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI, sans-serif"/>
+                                        <TextBlock Text="{Binding SelectedTargetDrive.DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="{Binding SelectedTargetDrive.DriveFgColorHex}" FontFamily="Consolas, Segoe UI, sans-serif"/>
                                     </Border>
                                     <TextBlock Text="{Binding SelectedTargetDrive.DisplayName, TargetNullValue='(연결된 USB 없음)', FallbackValue='(연결된 USB 없음)'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
                                 </StackPanel>
@@ -662,7 +662,7 @@
                                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                                                         <Border Background="{Binding DriveBgColorHex}" BorderBrush="{Binding DriveBorderColorHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,5,0">
-                                                            <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI, sans-serif"/>
+                                                            <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="{Binding DriveFgColorHex}" FontFamily="Consolas, Segoe UI, sans-serif"/>
                                                         </Border>
                                                         <TextBlock Text="{Binding Name}" FontWeight="ExtraBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" Margin="0,0,4,0"/>
                                                         <TextBlock Text="{Binding VolumeLabel, StringFormat='{}[{0}]'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -735,7 +735,7 @@
                                                 <Grid Grid.Row="0" Margin="0,0,0,4">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Border Background="{Binding DriveBgColorHex}" BorderBrush="{Binding DriveBorderColorHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,5,0">
-                                                            <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI, sans-serif"/>
+                                                            <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="{Binding DriveFgColorHex}" FontFamily="Consolas, Segoe UI, sans-serif"/>
                                                         </Border>
                                                         <TextBlock Text="{Binding Name}" FontWeight="ExtraBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" Margin="0,0,6,0"/>
                                                         <TextBlock Text="{Binding VolumeLabel, StringFormat='{}[{0}]'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
@@ -1050,11 +1050,11 @@
                                                     BorderThickness="1"
                                                     ToolTip="{Binding LocationNoticeText}">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding StorageLocationIcon}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="#FFFFFF"/>
-                                                    <TextBlock Text="{Binding StorageLocationType}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding StorageLocationIcon}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{Binding StorageLocationFgColorHex}"/>
+                                                    <TextBlock Text="{Binding StorageLocationType}" FontSize="11" FontWeight="Bold" Foreground="{Binding StorageLocationFgColorHex}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                                     <Border Background="{Binding StorageLocationTagBgHex}" CornerRadius="3" Padding="4,1"
                                                             BorderBrush="{Binding StorageLocationBorderColorHex}" BorderThickness="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding DriveLetter}" FontSize="10" FontWeight="ExtraBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{Binding DriveLetter}" FontSize="10" FontWeight="ExtraBold" Foreground="{Binding StorageLocationTagFgHex}" VerticalAlignment="Center"/>
                                                     </Border>
                                                 </StackPanel>
                                             </Border>
@@ -1250,7 +1250,7 @@
                                                     <Border CornerRadius="4" Padding="6,2"
                                                             Background="{Binding SelectedCertificate.StorageLocationBgColorHex}"
                                                             BorderBrush="{Binding SelectedCertificate.StorageLocationBorderColorHex}" BorderThickness="1">
-                                                        <TextBlock Text="{Binding SelectedCertificate.StorageLocationBadge}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                                        <TextBlock Text="{Binding SelectedCertificate.StorageLocationBadge}" FontSize="11" FontWeight="Bold" Foreground="{Binding SelectedCertificate.StorageLocationFgColorHex}"/>
                                                     </Border>
                                                 </StackPanel>
 

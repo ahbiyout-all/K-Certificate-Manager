@@ -147,7 +147,7 @@ export const ConnectedDrivesBar: React.FC<ConnectedDrivesBarProps> = ({
                       style={{
                         backgroundColor: dColor.bgHex,
                         borderColor: dColor.borderHex,
-                        color: '#FFFFFF',
+                        color: dColor.textHex,
                       }}
                     >
                       [{dColor.letter}]

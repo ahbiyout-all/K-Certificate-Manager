@@ -217,7 +217,7 @@ export const CertificateDetailSidebar: React.FC<CertificateDetailSidebarProps> =
                       style={{
                         backgroundColor: dColor.bgHex,
                         borderColor: dColor.borderHex,
-                        color: '#FFFFFF',
+                        color: dColor.textHex,
                       }}
                     >
                       {isUsb ? 'USB' : '컴퓨터'} [{dColor.letter}]

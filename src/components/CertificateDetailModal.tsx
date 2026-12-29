@@ -291,7 +291,7 @@ export const CertificateDetailModal: React.FC<CertificateDetailModalProps> = ({
                         style={{
                           backgroundColor: dColor.bgHex,
                           borderColor: dColor.borderHex,
-                          color: '#FFFFFF',
+                          color: dColor.textHex,
                         }}
                       >
                         {dColor.letter}

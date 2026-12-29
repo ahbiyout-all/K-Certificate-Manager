@@ -276,8 +276,10 @@ namespace KCertManager.Wpf.Views
                 {
                     string driveBgHex = drive.DriveBgColorHex;
                     string driveBorderHex = drive.DriveBorderColorHex;
+                    string driveFgHex = drive.DriveFgColorHex;
                     var bgColor = ColorConverter.ConvertFromString(driveBgHex) is Color parsedBg ? parsedBg : Color.FromRgb(30, 58, 138);
                     var borderColor = ColorConverter.ConvertFromString(driveBorderHex) is Color parsedBorder ? parsedBorder : Color.FromRgb(59, 130, 246);
+                    var fgColor = ColorConverter.ConvertFromString(driveFgHex) is Color parsedFg ? parsedFg : Colors.White;
                     var letterBadge = new Border
                     {
                         CornerRadius = new CornerRadius(4),
@@ -293,7 +295,7 @@ namespace KCertManager.Wpf.Views
                         FontSize = 11,
                         FontWeight = FontWeights.ExtraBold,
                         FontFamily = new FontFamily("Consolas, Segoe UI, sans-serif"),
-                        Foreground = Brushes.White
+                        Foreground = new SolidColorBrush(fgColor)
                     };
                     spNameRow.Children.Add(letterBadge);
                 }

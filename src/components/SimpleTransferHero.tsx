@@ -77,7 +77,7 @@ export const SimpleTransferHero: React.FC<SimpleTransferHeroProps> = ({
                 style={{
                   backgroundColor: driveColor.bgHex,
                   borderColor: driveColor.borderHex,
-                  color: '#FFFFFF',
+                  color: driveColor.textHex,
                 }}
               >
                 [{driveColor.letter}]
