@@ -22,7 +22,11 @@ namespace KCertManager.Wpf.Views
         public PcToUsbTransferDialog(MainViewModel? mainVm, IEnumerable<CertificateItem>? certs = null, IEnumerable<DriveItem>? drives = null)
         {
             InitializeComponent();
-            _viewModel = new PcToUsbTransferViewModel(certs, drives ?? mainVm?.AvailableTargetDrives);
+            _viewModel = new PcToUsbTransferViewModel(
+                certs,
+                drives ?? mainVm?.AvailableTargetDrives,
+                null,
+                mainVm != null ? mainVm.RecordBackupHistoryItem : null);
             _viewModel.TransferCompleted += ViewModel_TransferCompleted;
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             Loaded += (s, e) => UpdateDriveCardBorder();

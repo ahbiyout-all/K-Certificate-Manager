@@ -40,18 +40,18 @@
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="복사할 드라이브 선택" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtDialogTitle" Text="복사할 드라이브 선택" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                         <Border Background="#2563EB" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                             <TextBlock x:Name="TxtSelectedCountBadge" Text="인증서 0건 선택됨" FontSize="11" FontWeight="Bold" Foreground="White"/>
                         </Border>
                     </WrapPanel>
-                    <TextBlock Text="인증서를 저장할 USB 메모리 또는 디스크를 선택하세요." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock x:Name="TxtDialogSubtitle" Text="인증서를 저장할 USB 메모리 또는 디스크를 선택하세요." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
 
-                <Button Grid.Column="2" Click="BtnRefreshDrives_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Padding="12,7">
+                <Button x:Name="BtnRefreshDrives" Grid.Column="2" Click="BtnRefreshDrives_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Padding="12,7">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="🔄" Margin="0,0,4,0"/>
-                        <TextBlock Text="드라이브 새로고침" FontSize="11.5"/>
+                        <TextBlock x:Name="TxtRefreshDrivesLabel" Text="드라이브 새로고침" FontSize="11.5"/>
                     </StackPanel>
                 </Button>
             </Grid>
@@ -66,7 +66,7 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,6">
                     <TextBlock x:Name="TxtPreviewHeader" Text="📋 복사 대상 인증서 미리보기 (총 0건)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="아래 체크된 인증서만 선택한 드라이브로 복사됩니다." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtPreviewHint" Text="아래 체크된 인증서만 선택한 드라이브로 복사됩니다." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </DockPanel>
                 <ScrollViewer Grid.Row="1" MaxHeight="110" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="PanelCertPreviewList"/>
@@ -108,7 +108,7 @@
         </Border>
 
         <!-- 4. Conflict Resolution Options -->
-        <Border Grid.Row="4" Background="{DynamicResource BgCardBrush}" CornerRadius="8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="14,10" Margin="0,0,0,16">
+        <Border x:Name="BorderConflictOptions" Grid.Row="4" Background="{DynamicResource BgCardBrush}" CornerRadius="8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="14,10" Margin="0,0,0,16">
             <StackPanel>
                 <TextBlock Text="같은 인증서가 이미 있는 경우:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8"/>
                 <WrapPanel Orientation="Horizontal">

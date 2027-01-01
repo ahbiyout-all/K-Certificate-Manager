@@ -622,53 +622,13 @@ namespace KCert.Core.Vault
 
                 string archiveBackupPath = string.Empty;
 
-                // Archive existing directory (or colliding cert files in shared GPKI/EPKI folders) before copy
-                if (item.Action == TransferPlanAction.ArchiveAndCopy &&
-                    !string.IsNullOrWhiteSpace(item.ExpectedDestinationDirectory) &&
-                    Directory.Exists(item.ExpectedDestinationDirectory))
-                {
-                    try
-                    {
-                        string baseBackupDir = $"{item.ExpectedDestinationDirectory}_backup_{DateTime.Now:yyyyMMdd_HHmmss}";
-                        string backupDir = baseBackupDir;
-                        int suffix = 1;
-                        while (Directory.Exists(backupDir))
-                        {
-                            backupDir = $"{baseBackupDir}_{suffix++}";
-                        }
-                        string? collidingDerName = !string.IsNullOrWhiteSpace(item.CollidingTargetDerFilePath)
-                            ? Path.GetFileName(item.CollidingTargetDerFilePath)
-                            : (!string.IsNullOrWhiteSpace(item.Source.DerFilePath)
-                                ? Path.GetFileName(item.Source.DerFilePath)
-                                : null);
-                        CertTransferEngine.ArchiveTargetForCopy(
-                            item.ExpectedDestinationDirectory,
-                            collidingDerName,
-                            backupDir);
-                        archiveBackupPath = backupDir;
-                    }
-                    catch (Exception ex)
-                    {
-                        failed++;
-                        string archiveFailMsg = $"기존 폴더 백업 이름 변경 실패로 덮어쓰기를 중단했습니다: {ex.Message}";
-                        failedMessages.Add($"{item.Source.CommonName}: {archiveFailMsg}");
-                        results.Add(new TransferItemExecutionResult
-                        {
-                            PlanItem = item,
-                            IsSuccess = false,
-                            WasSkipped = false,
-                            DestinationDirectory = item.ExpectedDestinationDirectory,
-                            Message = archiveFailMsg
-                        });
-                        continue;
-                    }
-                }
-
-                // Ensure GPKI target folder exists & is writable on system drive, otherwise fallback cleanly to LocalLow
+                // Resolve effective destination root FIRST (including GPKI write-permission probe and LocalLow fallback)
+                // so ArchiveAndCopy never renames/moves a restricted system folder before fallback occurs.
                 string effectiveDestRoot = item.DestinationRoot;
                 bool isGpkiCategory = string.Equals(item.Source.Category, "GPKI", StringComparison.OrdinalIgnoreCase) ||
                                       string.Equals(item.Source.Category, "GPKI_GOV", StringComparison.OrdinalIgnoreCase);
                 string sysRoot = UnifiedTransferPlanner.NormalizeDriveRoot(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+                bool fellBackToLocalLow = false;
                 if (isGpkiCategory &&
                     !string.IsNullOrWhiteSpace(effectiveDestRoot) &&
                     string.Equals(UnifiedTransferPlanner.NormalizeDriveRoot(effectiveDestRoot), sysRoot, StringComparison.OrdinalIgnoreCase))
@@ -689,6 +649,60 @@ namespace KCert.Core.Vault
                     {
                         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                         effectiveDestRoot = Path.Combine(userProfile, "AppData", "LocalLow");
+                        fellBackToLocalLow = true;
+                    }
+                }
+
+                string effectiveDestDir = fellBackToLocalLow
+                    ? UnifiedTransferPlanner.NormalizeFullDirectoryPath(Path.Combine(effectiveDestRoot, item.RelativeSubPath))
+                    : item.ExpectedDestinationDirectory;
+
+                // Archive existing directory (or colliding cert files in shared GPKI/EPKI folders) before copy
+                if (item.Action == TransferPlanAction.ArchiveAndCopy &&
+                    !string.IsNullOrWhiteSpace(effectiveDestDir) &&
+                    Directory.Exists(effectiveDestDir))
+                {
+                    string? collidingDerName = !fellBackToLocalLow && !string.IsNullOrWhiteSpace(item.CollidingTargetDerFilePath)
+                        ? Path.GetFileName(item.CollidingTargetDerFilePath)
+                        : (!string.IsNullOrWhiteSpace(item.Source.DerFilePath)
+                            ? Path.GetFileName(item.Source.DerFilePath)
+                            : null);
+
+                    bool shouldArchive = !fellBackToLocalLow ||
+                        (!string.IsNullOrWhiteSpace(collidingDerName) && File.Exists(Path.Combine(effectiveDestDir, collidingDerName)));
+
+                    if (shouldArchive)
+                    {
+                        try
+                        {
+                            string baseBackupDir = $"{effectiveDestDir}_backup_{DateTime.Now:yyyyMMdd_HHmmss}";
+                            string backupDir = baseBackupDir;
+                            int suffix = 1;
+                            while (Directory.Exists(backupDir))
+                            {
+                                backupDir = $"{baseBackupDir}_{suffix++}";
+                            }
+                            CertTransferEngine.ArchiveTargetForCopy(
+                                effectiveDestDir,
+                                collidingDerName,
+                                backupDir);
+                            archiveBackupPath = backupDir;
+                        }
+                        catch (Exception ex)
+                        {
+                            failed++;
+                            string archiveFailMsg = $"기존 폴더 백업 이름 변경 실패로 덮어쓰기를 중단했습니다: {ex.Message}";
+                            failedMessages.Add($"{item.Source.CommonName}: {archiveFailMsg}");
+                            results.Add(new TransferItemExecutionResult
+                            {
+                                PlanItem = item,
+                                IsSuccess = false,
+                                WasSkipped = false,
+                                DestinationDirectory = effectiveDestDir,
+                                Message = archiveFailMsg
+                            });
+                            continue;
+                        }
                     }
                 }
 

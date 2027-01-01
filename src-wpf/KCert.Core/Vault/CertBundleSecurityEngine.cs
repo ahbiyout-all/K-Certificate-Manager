@@ -24,15 +24,36 @@ namespace KCert.Core.Vault
     public static class CertBundleSecurityEngine
     {
         /// <summary>
+        /// 인증서(X.509)의 공개키와 복호화된 RSA 개인키가 동일한 키 쌍인지 검증합니다.
+        /// </summary>
+        public static bool VerifyRsaKeyPairMatches(X509Certificate2 cert, RSA privateKey)
+        {
+            using var pubRsa = cert.GetRSAPublicKey();
+            if (pubRsa == null) return false;
+
+            var pubParams = pubRsa.ExportParameters(false);
+            var privParams = privateKey.ExportParameters(false);
+
+            return pubParams.Modulus != null &&
+                   privParams.Modulus != null &&
+                   CryptographicOperations.FixedTimeEquals(pubParams.Modulus, privParams.Modulus) &&
+                   pubParams.Exponent != null &&
+                   privParams.Exponent != null &&
+                   CryptographicOperations.FixedTimeEquals(pubParams.Exponent, privParams.Exponent);
+        }
+
+        /// <summary>
         /// signCert.der 공개키와 signPri.key 개인키를 결합하여 표준 PFX (.pfx) 파일로 내보냅니다.
-        /// (KCert.Crypto 순수 창작 SEED/ARIA 복호화 엔진을 통해 개인키를 결합하여 완전한 서명 가능 PFX 생성)
+        /// 개인키 파일이 존재하는 경우 비밀번호 복호화 및 키 쌍 일치가 실패하면 오류를 반환합니다.
+        /// (공개키 전용 추출이 반드시 필요한 경우에만 allowPublicKeyOnly=true 지정)
         /// </summary>
         public static BundleOperationResult ExportToPfx(
             string derPath,
             string keyPath,
             string pfxOutputPath,
             string pfxPassword,
-            string? certPassword = null)
+            string? certPassword = null,
+            bool allowPublicKeyOnly = false)
         {
             if (!File.Exists(derPath))
                 return new BundleOperationResult { IsSuccess = false, Message = "signCert.der 파일이 존재하지 않습니다." };
@@ -42,31 +63,56 @@ namespace KCert.Core.Vault
                 byte[] certBytes = File.ReadAllBytes(derPath);
                 using var cert = new X509Certificate2(certBytes);
 
-                // 개인키 분석
-                var keyAnalysis = File.Exists(keyPath) ? KCertKeyAnalyzer.AnalyzeKeyFile(keyPath) : null;
+                bool hasKeyFile = !string.IsNullOrWhiteSpace(keyPath) && File.Exists(keyPath);
+                var keyAnalysis = hasKeyFile ? KCertKeyAnalyzer.AnalyzeKeyFile(keyPath) : null;
                 bool hasPrivateKeyAttached = false;
-                string usedPassword = !string.IsNullOrEmpty(certPassword) ? certPassword : pfxPassword;
+                string usedPassword = certPassword ?? pfxPassword;
 
                 byte[] pfxBytes;
 
-                // 개인키가 존재하면 KCert.Crypto 엔진으로 복호화 시도 후 결합
-                if (File.Exists(keyPath) && !string.IsNullOrEmpty(usedPassword))
+                if (hasKeyFile && !allowPublicKeyOnly)
                 {
-                    using var decryptedResult = KCert.Crypto.Engine.KCertPrivateKeyDecryptor.DecryptKeyFile(keyPath, usedPassword);
-                    if (decryptedResult.IsSuccess && decryptedResult.RsaInstance != null)
+                    using var decryptedResult = KCert.Crypto.Engine.KCertPrivateKeyDecryptor.DecryptKeyFile(keyPath, usedPassword ?? string.Empty);
+                    if (!decryptedResult.IsSuccess || decryptedResult.RsaInstance == null)
                     {
-                        using var certWithKey = cert.CopyWithPrivateKey(decryptedResult.RsaInstance);
-                        pfxBytes = certWithKey.Export(X509ContentType.Pfx, pfxPassword);
-                        hasPrivateKeyAttached = true;
+                        string reason = string.IsNullOrEmpty(usedPassword)
+                            ? "개인키(signPri.key) 비밀번호를 입력해 주세요."
+                            : $"개인키(signPri.key) 복호화에 실패했습니다. 비밀번호를 다시 확인해 주세요. ({decryptedResult.Message})";
+
+                        return new BundleOperationResult
+                        {
+                            IsSuccess = false,
+                            CommonName = cert.Subject,
+                            Message = reason
+                        };
                     }
-                    else
+
+                    if (!VerifyRsaKeyPairMatches(cert, decryptedResult.RsaInstance))
                     {
-                        // 복호화 비밀번호 불일치 시 공개키 전용으로 패킹
-                        pfxBytes = cert.Export(X509ContentType.Pfx, pfxPassword);
+                        return new BundleOperationResult
+                        {
+                            IsSuccess = false,
+                            CommonName = cert.Subject,
+                            Message = "개인키(signPri.key)와 인증서(signCert.der)의 공개키가 일치하지 않습니다. 서로 다른 인증서 파일이 섞여 있을 수 있습니다."
+                        };
                     }
+
+                    using var certWithKey = cert.CopyWithPrivateKey(decryptedResult.RsaInstance);
+                    pfxBytes = certWithKey.Export(X509ContentType.Pfx, pfxPassword);
+                    hasPrivateKeyAttached = true;
                 }
                 else
                 {
+                    if (!allowPublicKeyOnly && !hasKeyFile)
+                    {
+                        return new BundleOperationResult
+                        {
+                            IsSuccess = false,
+                            CommonName = cert.Subject,
+                            Message = "개인키 파일(signPri.key)을 찾을 수 없어 서명 가능한 PFX를 생성할 수 없습니다."
+                        };
+                    }
+
                     pfxBytes = cert.Export(X509ContentType.Pfx, pfxPassword);
                 }
 
@@ -79,8 +125,8 @@ namespace KCert.Core.Vault
                 File.WriteAllBytes(pfxOutputPath, pfxBytes);
 
                 string keyStatusMsg = hasPrivateKeyAttached
-                    ? $"개인키 결합 성공 ({keyAnalysis?.AlgorithmName ?? "SEED/ARIA"}) - 서명 및 로그인 완벽 호환"
-                    : "인증서 공개키 패키징 (개인키 미결합)";
+                    ? $"개인키 결합·검증 성공 ({keyAnalysis?.AlgorithmName ?? "SEED/ARIA"})"
+                    : "공개키 전용 패키징 (개인키 미포함)";
 
                 return new BundleOperationResult
                 {

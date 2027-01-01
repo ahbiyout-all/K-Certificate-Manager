@@ -1,5 +1,5 @@
-export const APP_VERSION = '2.7.3';
-export const APP_RELEASE_DATE = '2026-12-29';
+export const APP_VERSION = '2.7.4';
+export const APP_RELEASE_DATE = '2026-12-31';
 
 export interface DeveloperInfo {
   author: string;

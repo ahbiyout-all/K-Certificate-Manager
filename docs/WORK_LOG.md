@@ -7,7 +7,7 @@
 ## 📌 프로젝트 기본 정보
 
 - **소프트웨어 명칭**: K-인증서 매니저 (K-Certificate Manager)
-- **현재 버전**: `v2.7.3` (Semantic Versioning 2.0.0 PATCH Release)
+- **현재 버전**: `v2.7.4` (Semantic Versioning 2.0.0 PATCH Release)
 - **개발자**: AhBiYout (GitHub: [AhBiYout-all](https://github.com/AhBiYout-all))
 - **구글 공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **공식 홈페이지**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr) ((주)청운정보시스템)
@@ -16,6 +16,22 @@
 ---
 
 ## 📅 작업 기록 상세 내역
+
+### 📝 [작업 차수 213] v2.7.4 자아성찰 심층 감사 결함 4건 수정 & 문서·버전 동기화 (WPF & Web Preview)
+- **작업 일시**: 2026-12-31 23:45 KST
+- **요청 사항**:
+  - 자아성찰(Self-Reflection & Deep Audit) 전수 점검 및 발견 오류 수정
+  - `docs/` 폴더 문서 업데이트 및 시맨틱 버전(`v2.7.4`) 8대 영역 철저 동기화
+- **설계 및 구현 내역**:
+  1. **자아성찰 심층 감사 결함 4건 수정 (WPF & Web Preview)**:
+     - `src-wpf/KCertManager.Wpf/Views/MainWindow.xaml.cs`: `ContextMenuRepairToStandard_Click`, `ContextMenuDeleteMisplaced_Click`, `ContextMenuCopyPath_Click`, `ContextMenuDetail_Click`, `ContextMenuDelete_Click`에 `ViewModel?.SelectedCertificate` 폴백을 일관 적용하고, 우클릭 `ContextMenuDelete_Click`이 unrelated 체크박스 선택 항목까지 함께 삭제하지 않도록 `ViewModel.DeleteCertificateWithConfirm(item)` 단건 삭제로 격리.
+     - `src-wpf/KCertManager.Wpf/ViewModels/UsbTransferViewModel.cs`: `SelectedTargetDrive`·`TargetUsername` 변경 시 `UpdateSelectionStatus()`를 호출해 실시간 복사 계획 미리보기를 갱신하고, `ScanDriveAsync` `finally`에서 `IsBusy = false` 해제 후 `UpdateSelectionStatus()`를 호출해 `IsBusy` 가드 경합 해소.
+     - `src-wpf/KCertManager.Wpf/Views/TargetDrivePickerDialog.xaml.cs`: `BtnConfirm_Click`의 수동 라디오 분기를 `GetCurrentConflictOption()`으로 통일해 `_usbOnlyRestoreMode` 일관성 확보.
+     - `src/App.tsx`: `selectedCert` 메모에서 필터 밖의 `INITIAL_CERTIFICATES` 폴백을 제거해 우측 상세 패널이 항상 현재 `filteredCerts` 목록과 일치하도록 수정.
+  2. **시맨틱 버전 `v2.7.4` 승격 & 8대 영역·`docs/` 전 문서 현행화**:
+     - `package.json`, `src/version.ts`, WPF 3종 `.csproj`, `UpdateCheckerService.cs`, `MainWindow.xaml`/`AboutDialog.xaml`/`UpdateNotificationDialog.xaml`, `installer.iss`, `build.bat/.cmd/.ps1`, `.github/workflows/build.yml`, `README.md`, `docs/*`를 `v2.7.4` (`2026-12-31`)로 동기화.
+- **검증 결과**:
+  - `npm test` 46/46 전수 통과, `python3 scripts/check_wpf_theme_safety.py` 통과, 잔여 구버전 문자열 교차 검증 및 `compile_applet`/`lint_applet` 통과(Linux 컨테이너 .NET SDK 미탑재로 Windows `dotnet build` 및 WPF UI 실행 확인은 CI/Windows 환경 실행 필요).
 
 ### 📝 [작업 차수 212] v2.7.3 자아성찰 심층 감사 결함 4건 수정, WPF 주력·웹 레이아웃 미리보기 역할 정비 & 문서·버전 동기화 (WPF & Web Preview)
 - **작업 일시**: 2026-12-29 02:05 KST

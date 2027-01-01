@@ -51,8 +51,8 @@ namespace KCert.Crypto.Engine
                         var raw = ext.RawData;
                         string hexStr = BitConverter.ToString(raw).Replace("-", "");
 
-                        // VID OID 바이너리 패턴 (0x2A, 0x83, 0x1A, 0x8C, 0x18, 0x0A, 0x01, 0x01)
-                        const string vidOidHex = "2A831A8C180A0101";
+                        // VID OID 바이너리 패턴 (1.2.410.200004.10.1.1 = 2A 83 1A 8C 9A 44 0A 01 01)
+                        const string vidOidHex = "2A831A8C9A440A0101";
                         int idx = hexStr.IndexOf(vidOidHex, StringComparison.OrdinalIgnoreCase);
                         if (idx >= 0)
                         {

@@ -67,7 +67,7 @@ namespace KCertManager.Wpf.Services
                     {
                         var dir = Path.GetDirectoryName(canonicalDer) ?? string.Empty;
                         // 동일 디렉터리 내 동일 시리얼/발급대상 중복만 차단하고, 서로 다른 인증서는 모두 등록
-                        var sig = $"{dir}|{item.SerialNumber}|{item.SubjectDn}";
+                        var sig = $"{dir}|{item.SerialNumber}|{item.IssuerName}|{item.SubjectDn}";
                         if (seenSignatures.TryAdd(sig, true))
                         {
                             results.Add(item);
@@ -132,7 +132,7 @@ namespace KCertManager.Wpf.Services
                 if (item != null)
                 {
                     var dir = Path.GetDirectoryName(canonicalDer) ?? string.Empty;
-                    var sig = $"{dir}|{item.SerialNumber}|{item.SubjectDn}";
+                    var sig = $"{dir}|{item.SerialNumber}|{item.IssuerName}|{item.SubjectDn}";
                     if (seenSignatures.TryAdd(sig, true))
                     {
                         onCertFound?.Invoke(item);
@@ -296,6 +296,121 @@ namespace KCertManager.Wpf.Services
                 System.Diagnostics.Debug.WriteLine($"[Parse Error] {derFilePath}: {ex.Message}");
                 return null;
             }
+        }
+
+        public static Dictionary<string, int> CountCertificatesByDrive(
+            IEnumerable<DriveItem>? drives,
+            CancellationToken ct = default)
+        {
+            var countsByDrive = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (drives == null) return countsByDrive;
+
+            var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string sysDriveRoot = (Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\").TrimEnd('\\', '/');
+            string[] driveSubDirs =
+            {
+                "NPKI", "GPKI", "EPKI", "MPKI",
+                "공인인증서", "공인인증서백업", "인증서", "인증서백업",
+                "Cert", "Certificates", "Backup", "만료인증서", "인증서_만료"
+            };
+
+            foreach (var drive in drives)
+            {
+                if (ct.IsCancellationRequested) break;
+                if (drive == null || !drive.IsReady || string.IsNullOrWhiteSpace(drive.Name)) continue;
+
+                string root = drive.Name.EndsWith("\\", StringComparison.Ordinal) ? drive.Name : drive.Name + "\\";
+                string canonicalDrive = root.TrimEnd('\\', '/');
+
+                if (string.Equals(canonicalDrive, sysDriveRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var localRoot in CertLocationScanner.GetLocalProfileFastRoots())
+                    {
+                        if (!string.IsNullOrWhiteSpace(localRoot) && Directory.Exists(localRoot))
+                        {
+                            roots.Add(localRoot);
+                        }
+                    }
+                }
+
+                bool isUsb = drive.IsRemovable || string.Equals(drive.BusType, "USB", StringComparison.OrdinalIgnoreCase);
+                if (isUsb)
+                {
+                    try
+                    {
+                        if (Directory.Exists(root))
+                        {
+                            roots.Add(root);
+                        }
+                    }
+                    catch { }
+                }
+                else
+                {
+                    foreach (var sub in driveSubDirs)
+                    {
+                        var candidate = Path.Combine(root, sub);
+                        try
+                        {
+                            if (Directory.Exists(candidate))
+                            {
+                                roots.Add(candidate);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            if (roots.Count == 0 || ct.IsCancellationRequested)
+            {
+                return countsByDrive;
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var scanner = new CertificateScannerService();
+                var scanned = scanner.ScanCertificates(roots, timeoutCts.Token);
+                foreach (var cert in scanned)
+                {
+                    if (cert == null) continue;
+                    var cn = (cert.CommonName ?? string.Empty).ToUpperInvariant();
+                    var issuer = (cert.IssuerName ?? string.Empty).ToUpperInvariant();
+                    if (cn.Contains("WINDOWS OEM") || cn.Contains("WINDOWS PHONE") ||
+                        issuer.Contains("WINDOWS OEM") || issuer.Contains("WINDOWS PHONE") ||
+                        cn.Contains("OEM TEST") || cn.Contains("TEST ONLY"))
+                    {
+                        continue;
+                    }
+
+                    string key = string.Empty;
+                    try
+                    {
+                        var pathForRoot = !string.IsNullOrWhiteSpace(cert.DirectoryPath) ? cert.DirectoryPath : cert.DerFilePath;
+                        if (!string.IsNullOrWhiteSpace(pathForRoot))
+                        {
+                            key = (Path.GetPathRoot(pathForRoot) ?? string.Empty).TrimEnd('\\', '/').ToUpperInvariant();
+                        }
+                    }
+                    catch { }
+
+                    if (string.IsNullOrEmpty(key) && !string.IsNullOrWhiteSpace(cert.DriveLetter))
+                    {
+                        key = cert.DriveLetter.Trim().TrimEnd('\\', '/').ToUpperInvariant();
+                        if (key.Length == 1 && char.IsLetter(key[0])) key += ":";
+                    }
+
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        countsByDrive[key] = countsByDrive.TryGetValue(key, out int existing) ? existing + 1 : 1;
+                    }
+                }
+            }
+            catch { }
+
+            return countsByDrive;
         }
 
         private static string SafeGetFullPath(string path)

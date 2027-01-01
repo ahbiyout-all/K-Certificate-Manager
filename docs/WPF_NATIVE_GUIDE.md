@@ -1,6 +1,6 @@
 # K-인증서 매니저 C# WPF MVVM 데스크톱 버전 개발 가이드
 
-K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.7.3`)** 아키텍처 및 빌드 가이드입니다.
+K-Certificate Manager (K-인증서 매니저)의 **C# .NET 10 / .NET 8 WPF MVVM 네이티브 윈도우 데스크톱 애플리케이션 (`v2.7.4`)** 아키텍처 및 빌드 가이드입니다.
 
 ---
 
@@ -88,7 +88,7 @@ KCertManager.sln (솔루션 파일)
 ## ⚡ 2. 핵심 기능 및 기술 구현 특징
 
 1. **모던 일체형 타이틀바 (`WindowChrome`) & 4종 테마**:
-   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.7.3`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
+   - Windows 기본 흰색 타이틀바를 제거하고, 앱 내부 헤더(`🛡️ K-인증서 매니저 v2.7.4`) 우측에 최소화(`─`), 최대화/복원(`□`/`❐`), 종료(`✕`) 버튼을 일체형으로 통합.
    - 다크 · 회색 · 화이트 · 베이지 4가지 테마 전환 시 타이틀바부터 하단 상태바까지 완벽 색상 동기화.
    - **다크 테마 시작 즉시 시인성 완벽 보장**: `App.xaml` 정적 리소스에 `AccentTextBrush` 및 `MutedTextBrush`를 선언하고 윈도우 인스턴스화 시점에 `ApplyTheme("dark")`를 3중 사전 주입하여 시작 즉시 검은색 글자로 뭉개지는 현상을 영구 차단.
 2. **일반 사용자 친화적 [간편 모드] vs [상세 모드] 듀얼 UX & 쉬운 표현 UI (v2.1.0)**:
@@ -143,10 +143,13 @@ KCertManager.sln (솔루션 파일)
 17. **시작 워크플로·휴지통 복원 아카이브 정합성 보강 (`v2.7.2`)**:
     - **무음 다운로드 시 시작 작업 선택 창 보존 (`MainViewModel.cs`)**: `_didShowUpdateDialogLastCheck` 상태 플래그로 백그라운드 무음 업데이트 패키징만 완료된 경우에도 `ShowStartupWorkflowDialog()`가 누락되지 않도록 보완했습니다.
     - **`.zip.dat` 아카이브 실재 확인 & 임시 폴더 정리 (`SafetyTrashManager.cs`, `CertificateBackupService.cs`, `TrashDialog.xaml(.cs)`)**: 암호화 아카이브 생성 실패 시 파일 존재 여부를 정직하게 보고하고 `ArchiveFileExists` 바인딩으로 `BtnVerifyArchive`를 비활성화하며, `Unpack` 실패 시 `tempDir`을 안전하게 정리합니다.
-18. **자아성찰 심층 감사 결함 수정 & 스레드/종료/사운드 정합화 (`v2.7.3` 최신)**:
+18. **스레드/종료/사운드 정합화 (`v2.7.3`)**:
     - **백그라운드 업데이트 체크 UI 스레드 마샬링 (`MainViewModel.cs`)**: `CheckForAppUpdatesAsync`에서 `IsUpdateCheckRunning`, `StatusMessage`, `HasStagedUpdate` 변경을 `DispatchSafe`/`DispatchSafeAsync`로 감싸 작업 스레드 바인딩 경합을 차단하고, `PlayTestSound`의 잔여 `start` 분기를 제거했습니다.
     - **앱 종료 중 `Dispatcher` 교착·예외 방어 (`ActivityLogService.cs`)**: `Log`, `Clear`, `ExportLogsToText`에서 `!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished`를 검사하도록 보완했습니다.
     - **자가 복사 경고음 설정 일원화 (`PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)**: `SystemSounds.Hand.Play()` 직접 호출을 `SoundService.PlayErrorSound()`로 교체하여 음소거·볼륨 설정을 일관되게 준수합니다.
+19. **자아성찰 심층 감사 결함 수정 & 컨텍스트·미리보기 정합화 (`v2.7.4` 최신)**:
+    - **메인 컨텍스트·사이드바 대상 해석 및 단건 삭제 격리 (`MainWindow.xaml.cs`)**: `ContextMenuRepairToStandard_Click`, `ContextMenuDeleteMisplaced_Click`, `ContextMenuCopyPath_Click`, `ContextMenuDetail_Click`, `ContextMenuDelete_Click`가 `CertDataGrid.SelectedItem`뿐 아니라 `ViewModel?.SelectedCertificate` 폴백을 지원하도록 통일하고, 우클릭 단건 삭제를 `DeleteCertificateWithConfirm(item)`으로 격리했습니다.
+    - **USB ➔ PC 실시간 계획 미리보기·복구 충돌 옵션 정합화 (`UsbTransferViewModel.cs`, `TargetDrivePickerDialog.xaml.cs`)**: `SelectedTargetDrive`·`TargetUsername` 변경 및 `ScanDriveAsync` 종료 `finally` 직후 `UpdateSelectionStatus()`를 호출해 미리보기·버튼 상태를 즉시 갱신하고, `TargetDrivePickerDialog.BtnConfirm_Click`을 `GetCurrentConflictOption()`으로 통일했습니다.
 
 ---
 
@@ -156,13 +159,13 @@ KCertManager.sln (솔루션 파일)
 - **Windows 10 / 11 (x64 / ARM64)**
 - **.NET 10.0 SDK** 또는 **.NET 8.0 SDK** (Visual Studio 2022 이상)
 
-### 📦 배포 바이너리 및 인스톨러 (`dist/v2.7.3/`)
+### 📦 배포 바이너리 및 인스톨러 (`dist/v2.7.4/`)
 
 | 구분 | 파일명 | 예상 용량 | .NET 런타임 설치 필요 여부 | 특징 및 권장 환경 |
 | :--- | :--- | :--- | :--- | :--- |
-| **정식 설치 마법사** | `kcert-manager-v2.7.3-setup.exe` (+ `.sha256`) | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, SHA-256 검증 셀프 업데이트 지원. |
-| **데스크톱 풀버전** | `KCertManager_v2.7.3.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
-| **라이트 에디션** | `KCertManager-Lite_v2.7.3.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
+| **정식 설치 마법사** | `kcert-manager-v2.7.4-setup.exe` (+ `.sha256`) | **약 35~75MB** | **불필요 (완전 단독 실행)** | Inno Setup 기반 Unpacked Multi-File 설치, 방화벽 규칙 자동 등록, SHA-256 검증 셀프 업데이트 지원. |
+| **데스크톱 풀버전** | `KCertManager_v2.7.4.exe` | **약 60~75MB** | **불필요 (완전 단독 실행)** | .NET 런타임 및 WPF 라이브러리가 내장된 독립 실행형(Self-Contained). 모든 윈도우 PC에서 바로 실행 가능. |
+| **라이트 에디션** | `KCertManager-Lite_v2.7.4.exe` | **약 1~2MB** | **필요 (.NET Desktop Runtime)** | 초경량 프레임워크 종속형(Framework-Dependent). 네트워크 전송 및 USB 보관에 최적화된 초소형 바이너리. |
 
 > 💡 **두 파일의 용량이 동일(약 1~2MB)하게 나오는 경우 원인 및 해결책:**
 > - `build.bat` 실행 시 로컬 환경에 `.NET 8 win-x64 런타임 팩`이 캐시되어 있지 않으면, 1차 독립실행형 빌드가 프레임워크 종속 모드로 자동 폴백되어 두 파일이 모두 라이트 버전과 동일한 옵션으로 빌드됩니다.

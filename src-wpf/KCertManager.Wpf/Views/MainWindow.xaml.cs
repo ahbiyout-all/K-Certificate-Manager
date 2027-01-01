@@ -500,7 +500,7 @@ namespace KCertManager.Wpf.Views
                 }
 
                 bool hasTransferred = false;
-                var dialog = new UsbTransferDialog
+                var dialog = new UsbTransferDialog(null, ViewModel != null ? ViewModel.RecordBackupHistoryItem : null)
                 {
                     Owner = this
                 };
@@ -634,14 +634,14 @@ namespace KCertManager.Wpf.Views
 
         private void OpenSearchLocations_Click(object sender, RoutedEventArgs e)
         {
-            var dialog = new SearchLocationsDialog(ViewModel?.CustomSearchPaths)
+            var dialog = new SearchLocationsDialog(ViewModel?.CustomSearchPathEntries)
             {
                 Owner = this
             };
             if (dialog.ShowDialog() == true)
             {
-                var paths = dialog.CustomPaths;
-                _ = ViewModel?.RefreshCertificatesAsync(paths);
+                ViewModel?.UpdateCustomSearchPathEntries(dialog.CustomPathEntries);
+                _ = ViewModel?.RefreshCertificatesAsync();
             }
         }
 
@@ -729,6 +729,19 @@ namespace KCertManager.Wpf.Views
             dialog.ShowDialog();
         }
 
+        private void OpenCertSecurityTool_Click(object sender, RoutedEventArgs e)
+        {
+            var targetCert = ViewModel?.SelectedCertificate ?? CertDataGrid.SelectedItem as CertificateItem;
+            var dialog = new CertSecurityToolDialog(targetCert, targetCert != null ? 0 : 2)
+            {
+                Owner = this
+            };
+            if ((dialog.ShowDialog() == true || dialog.HasRestoredFiles) && ViewModel != null)
+            {
+                _ = ViewModel.RefreshCertificatesAsync();
+            }
+        }
+
         private void OpenSettings_Click(object sender, RoutedEventArgs e)
         {
             var dialog = new SettingsDialog(ViewModel)
@@ -768,9 +781,13 @@ namespace KCertManager.Wpf.Views
 
         private void CertDataGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (ViewModel?.SelectedCertificate != null)
+            DependencyObject? dep = e.OriginalSource as DependencyObject;
+            if (IsInteractiveRowElement(dep)) return;
+
+            var row = FindParentDataGridRow(dep);
+            if (row?.Item is CertificateItem item)
             {
-                ShowDetailDialog(ViewModel.SelectedCertificate);
+                ShowDetailDialog(item);
             }
         }
 
@@ -1031,7 +1048,8 @@ namespace KCertManager.Wpf.Views
         {
             try
             {
-                if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+                var item = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+                if (ViewModel != null && item != null)
                 {
                     await ViewModel.MoveCertToStandardAsync(item);
                 }
@@ -1044,7 +1062,8 @@ namespace KCertManager.Wpf.Views
 
         private void ContextMenuDeleteMisplaced_Click(object sender, RoutedEventArgs e)
         {
-            if (ViewModel != null && CertDataGrid.SelectedItem is CertificateItem item)
+            var item = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+            if (ViewModel != null && item != null)
             {
                 ViewModel.DeleteCertificateWithConfirm(item);
             }
@@ -1052,7 +1071,8 @@ namespace KCertManager.Wpf.Views
 
         private void ContextMenuCopyPath_Click(object sender, RoutedEventArgs e)
         {
-            if (CertDataGrid.SelectedItem is CertificateItem item && !string.IsNullOrEmpty(item.DirectoryPath))
+            var item = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+            if (item != null && !string.IsNullOrEmpty(item.DirectoryPath))
             {
                 try
                 {
@@ -1070,18 +1090,32 @@ namespace KCertManager.Wpf.Views
 
         private void ContextMenuDetail_Click(object sender, RoutedEventArgs e)
         {
-            if (CertDataGrid.SelectedItem is CertificateItem item)
+            var item = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+            if (item != null)
             {
                 ShowDetailDialog(item);
             }
         }
 
+        private void ContextMenuSecurityTool_Click(object sender, RoutedEventArgs e)
+        {
+            var targetCert = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+            var dialog = new CertSecurityToolDialog(targetCert, targetCert != null ? 0 : 2)
+            {
+                Owner = this
+            };
+            if ((dialog.ShowDialog() == true || dialog.HasRestoredFiles) && ViewModel != null)
+            {
+                _ = ViewModel.RefreshCertificatesAsync();
+            }
+        }
+
         private void ContextMenuDelete_Click(object sender, RoutedEventArgs e)
         {
-            if (CertDataGrid.SelectedItem is CertificateItem item)
+            var item = CertDataGrid.SelectedItem as CertificateItem ?? ViewModel?.SelectedCertificate;
+            if (ViewModel != null && item != null)
             {
-                item.IsSelected = true;
-                ViewModel?.DeleteSelectedCommand.Execute(null);
+                ViewModel.DeleteCertificateWithConfirm(item);
             }
         }
 

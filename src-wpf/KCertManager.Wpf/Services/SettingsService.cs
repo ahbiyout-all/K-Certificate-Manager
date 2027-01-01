@@ -1,15 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using KCert.Core.Discovery;
 using KCertManager.Wpf.Models;
 
 namespace KCertManager.Wpf.Services
 {
+    public class CustomSearchPathEntry
+    {
+        public string Path { get; set; } = string.Empty;
+        public bool IsEnabled { get; set; } = true;
+    }
+
     public class AppSettingsData
     {
-        public bool IsSoundEnabled { get; set; } = true;
-        public int SoundVolume { get; set; } = 40;
         public bool DontShowStartupWorkflowAgain { get; set; } = false;
         public string Theme { get; set; } = "dark";
         public bool IsSimpleMode { get; set; } = true;
@@ -20,6 +26,7 @@ namespace KCertManager.Wpf.Services
         public bool ShowMaintenanceReminderOnStartup { get; set; } = true;
         public int ExpiryWarningDays { get; set; } = 30;
         public bool KeepConflictBackupsOnEmptyTrash { get; set; } = true;
+        public List<CustomSearchPathEntry> CustomSearchPaths { get; set; } = new();
         public DateTime? LastUpdateCheckTimeUtc { get; set; }
     }
 
@@ -98,32 +105,6 @@ namespace KCertManager.Wpf.Services
                 if (_currentSettings.DontShowStartupWorkflowAgain != value)
                 {
                     _currentSettings.DontShowStartupWorkflowAgain = value;
-                    SaveSettings();
-                }
-            }
-        }
-
-        public bool IsSoundEnabled
-        {
-            get => _currentSettings.IsSoundEnabled;
-            set
-            {
-                if (_currentSettings.IsSoundEnabled != value)
-                {
-                    _currentSettings.IsSoundEnabled = value;
-                    SaveSettings();
-                }
-            }
-        }
-
-        public int SoundVolume
-        {
-            get => _currentSettings.SoundVolume;
-            set
-            {
-                if (_currentSettings.SoundVolume != value)
-                {
-                    _currentSettings.SoundVolume = value;
                     SaveSettings();
                 }
             }
@@ -257,6 +238,42 @@ namespace KCertManager.Wpf.Services
                 if (_currentSettings.LastUpdateCheckTimeUtc != value)
                 {
                     _currentSettings.LastUpdateCheckTimeUtc = value;
+                    SaveSettings();
+                }
+            }
+        }
+
+        public List<CustomSearchPathEntry> CustomSearchPaths
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return (_currentSettings.CustomSearchPaths ?? new List<CustomSearchPathEntry>())
+                        .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Path))
+                        .Select(x => new CustomSearchPathEntry
+                        {
+                            Path = x.Path.Trim(),
+                            IsEnabled = x.IsEnabled
+                        })
+                        .ToList();
+                }
+            }
+            set
+            {
+                lock (_lock)
+                {
+                    var normalized = (value ?? new List<CustomSearchPathEntry>())
+                        .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Path))
+                        .GroupBy(x => x.Path.Trim(), StringComparer.OrdinalIgnoreCase)
+                        .Select(g => new CustomSearchPathEntry
+                        {
+                            Path = g.First().Path.Trim(),
+                            IsEnabled = g.First().IsEnabled
+                        })
+                        .ToList();
+
+                    _currentSettings.CustomSearchPaths = normalized;
                     SaveSettings();
                 }
             }

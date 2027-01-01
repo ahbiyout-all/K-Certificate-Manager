@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using KCertManager.Wpf.Services;
@@ -12,6 +13,7 @@ namespace KCertManager.Wpf.Views
     {
         private readonly MainViewModel? _vm;
         private bool _isInitializing = true;
+        private bool _isUpdatingSchedule;
 
         public SettingsDialog(MainViewModel? vm)
         {
@@ -21,10 +23,6 @@ namespace KCertManager.Wpf.Views
 
             if (_vm != null)
             {
-                ChkSoundEnabled.IsChecked = _vm.IsSoundEnabled;
-                SliderSoundVolume.Value = _vm.SoundVolume;
-                TxtSoundVolume.Text = $"{_vm.SoundVolume}%";
-
                 switch (_vm.CurrentTheme?.ToLowerInvariant())
                 {
                     case "gray":
@@ -66,7 +64,91 @@ namespace KCertManager.Wpf.Views
                 SelectExpiryWarningDaysCombo(_vm.ExpiryWarningDays);
             }
 
+            ChkDailyExpirySchedule.IsEnabled = false;
+            TxtDailyExpiryScheduleStatus.Text = "자동 점검 등록 상태 확인 중...";
             _isInitializing = false;
+            Loaded += SettingsDialog_Loaded;
+        }
+
+        private async void SettingsDialog_Loaded(object sender, RoutedEventArgs e)
+        {
+            await RefreshDailyScheduleStatusAsync();
+        }
+
+        private async Task RefreshDailyScheduleStatusAsync()
+        {
+            if (_isUpdatingSchedule) return;
+            _isUpdatingSchedule = true;
+            ChkDailyExpirySchedule.IsEnabled = false;
+            try
+            {
+                bool registered = await ExpiryReminderScheduler.IsTaskRegisteredAsync();
+                _isInitializing = true;
+                ChkDailyExpirySchedule.IsChecked = registered;
+                _isInitializing = false;
+                TxtDailyExpiryScheduleStatus.Text = registered
+                    ? $"등록됨 (매일 {ExpiryReminderScheduler.DefaultTime}에 만료 임박·만료 인증서가 있을 때만 안내)"
+                    : "미등록 — 체크하면 Windows 작업 스케줄러에 자동 점검 작업을 등록합니다.";
+            }
+            catch
+            {
+                TxtDailyExpiryScheduleStatus.Text = "자동 점검 등록 상태를 확인하지 못했습니다.";
+            }
+            finally
+            {
+                _isInitializing = false;
+                _isUpdatingSchedule = false;
+                ChkDailyExpirySchedule.IsEnabled = true;
+            }
+        }
+
+        private async void ChkDailyExpirySchedule_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || _isUpdatingSchedule) return;
+            _isUpdatingSchedule = true;
+            bool enable = ChkDailyExpirySchedule.IsChecked == true;
+            ChkDailyExpirySchedule.IsEnabled = false;
+            TxtDailyExpiryScheduleStatus.Text = enable
+                ? "작업 스케줄러에 자동 점검 알림 등록 중..."
+                : "작업 스케줄러에서 자동 점검 알림 해제 중...";
+
+            try
+            {
+                var (ok, msg) = enable
+                    ? await ExpiryReminderScheduler.RegisterDailyTaskAsync()
+                    : await ExpiryReminderScheduler.UnregisterTaskAsync();
+
+                if (!ok)
+                {
+                    bool actualState = await ExpiryReminderScheduler.IsTaskRegisteredAsync();
+                    _isInitializing = true;
+                    ChkDailyExpirySchedule.IsChecked = actualState;
+                    _isInitializing = false;
+                    UserFriendlyMessageHelper.ShowWarning(msg, "자동 만료 점검 스케줄러", null, this);
+                }
+                else
+                {
+                    _vm?.ShowToast(msg);
+                }
+
+                TxtDailyExpiryScheduleStatus.Text = msg;
+            }
+            catch (Exception ex)
+            {
+                bool actualState = await ExpiryReminderScheduler.IsTaskRegisteredAsync();
+                _isInitializing = true;
+                ChkDailyExpirySchedule.IsChecked = actualState;
+                _isInitializing = false;
+                string errMsg = $"작업 스케줄러 처리 중 오류: {ex.Message}";
+                TxtDailyExpiryScheduleStatus.Text = errMsg;
+                UserFriendlyMessageHelper.ShowWarning(errMsg, "자동 만료 점검 스케줄러", null, this);
+            }
+            finally
+            {
+                _isInitializing = false;
+                _isUpdatingSchedule = false;
+                ChkDailyExpirySchedule.IsEnabled = true;
+            }
         }
 
         private void SelectExpiryWarningDaysCombo(int days)
@@ -255,40 +337,6 @@ namespace KCertManager.Wpf.Views
             }
         }
 
-        private void ChkSoundEnabled_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_isInitializing || _vm == null) return;
-            _vm.IsSoundEnabled = ChkSoundEnabled.IsChecked == true;
-            if (_vm.IsSoundEnabled && _vm.SoundVolume == 0)
-            {
-                _vm.SoundVolume = 40;
-                SliderSoundVolume.Value = 40;
-            }
-        }
-
-        private void SliderSoundVolume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            if (TxtSoundVolume != null)
-            {
-                int val = (int)Math.Round(e.NewValue);
-                TxtSoundVolume.Text = $"{val}%";
-                if (!_isInitializing && _vm != null)
-                {
-                    _vm.SoundVolume = val;
-                }
-            }
-        }
-
-        private void BtnTestSound_Click(object sender, RoutedEventArgs e)
-        {
-            _vm?.PlayTestSound("complete");
-        }
-
-        private void BtnTestErrorSound_Click(object sender, RoutedEventArgs e)
-        {
-            _vm?.PlayTestSound("error");
-        }
-
         private void RbTheme_Checked(object sender, RoutedEventArgs e)
         {
             if (_isInitializing || _vm == null) return;
@@ -318,8 +366,6 @@ namespace KCertManager.Wpf.Views
             if (_vm == null) return;
 
             _isInitializing = true;
-            _vm.IsSoundEnabled = true;
-            _vm.SoundVolume = 40;
             _vm.CurrentTheme = "dark";
             _vm.IsSimpleMode = true;
             _vm.DontShowStartupWorkflowAgain = false;
@@ -331,9 +377,6 @@ namespace KCertManager.Wpf.Views
             _vm.ExpiryWarningDays = 30;
             _vm.KeepConflictBackupsOnEmptyTrash = true;
 
-            ChkSoundEnabled.IsChecked = true;
-            SliderSoundVolume.Value = 40;
-            TxtSoundVolume.Text = "40%";
             RbThemeDark.IsChecked = true;
             RbModeSimple.IsChecked = true;
             ChkDontShowStartupWorkflowAgain.IsChecked = false;

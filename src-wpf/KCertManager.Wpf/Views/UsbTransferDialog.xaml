@@ -10,10 +10,6 @@
         ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource BgDarkBrush}">
 
-    <Window.DataContext>
-        <vm:UsbTransferViewModel/>
-    </Window.DataContext>
-
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -82,8 +78,8 @@
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal" Margin="0,2">
-                                <Border Background="#2563EB" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="#FFFFFF" FontFamily="Consolas, Segoe UI, sans-serif"/>
+                                <Border Background="{Binding DriveBgColorHex}" BorderBrush="{Binding DriveBorderColorHex}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DriveLetterChar, StringFormat='[{0}:]'}" FontSize="11" FontWeight="ExtraBold" Foreground="{Binding DriveFgColorHex}" FontFamily="Consolas, Segoe UI, sans-serif"/>
                                 </Border>
                                 <TextBlock Text="{Binding FormattedTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBlock Text="{Binding CapacityText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>

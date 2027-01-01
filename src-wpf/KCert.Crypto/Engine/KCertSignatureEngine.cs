@@ -55,7 +55,7 @@ namespace KCert.Crypto.Engine
                 result.DataHashHex = BitConverter.ToString(sha.ComputeHash(dataToSign)).Replace("-", "").ToLowerInvariant();
 
                 // 2. 인증서의 공개키를 통한 서명 검증
-                var rsaPublic = publicCert.GetRSAPublicKey();
+                using var rsaPublic = publicCert.GetRSAPublicKey();
                 if (rsaPublic == null)
                 {
                     result.IsValid = false;

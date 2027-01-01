@@ -728,7 +728,36 @@ namespace KCertManager.Wpf.Views
                     return;
                 }
 
-                var usbDrive = targetDrives.First();
+                var usbDrive = targetDrives[0];
+                if (targetDrives.Count > 1)
+                {
+                    var previewCert = new CertificateItem
+                    {
+                        CommonName = string.IsNullOrWhiteSpace(item.CertCommonName) ? "공동인증서" : item.CertCommonName,
+                        IssuerName = item.IssuerName,
+                        Category = item.Category,
+                        NotAfter = item.NotAfter,
+                        DirectoryPath = item.OriginalDirectoryPath,
+                        DerFilePath = item.OriginalDerFilePath
+                    };
+
+                    var picker = new TargetDrivePickerDialog(
+                        new List<CertificateItem> { previewCert },
+                        targetDrives,
+                        preferredDriveName: null,
+                        usbOnlyRestoreMode: true)
+                    {
+                        Owner = this
+                    };
+
+                    if (picker.ShowDialog() != true || picker.SelectedDrive == null)
+                    {
+                        return;
+                    }
+
+                    usbDrive = picker.SelectedDrive;
+                }
+
                 string subFolder = item.Category.ToString().StartsWith("GPKI") ? "GPKI" : item.Category.ToString().StartsWith("EPKI") ? "EPKI" : "NPKI";
                 string safeCommonName = KCert.Core.Common.CertSanitizer.SanitizeFileSystemName(item.CertCommonName);
                 string destDir = System.IO.Path.Combine(usbDrive.Name, subFolder, safeCommonName);

@@ -5,52 +5,72 @@ namespace KCert.Crypto.Ciphers
 {
     /// <summary>
     /// 대한민국 국가 표준 128비트 블록 암호 알고리즘 ARIA (KS X 1213 / RFC 5794)
-    /// 외부 의존성 0%의 100% 순수 C# 고속 구현체
-    /// 최신 대한민국 전자서명 개인키(signPri.key) ARIA-128-CBC / ARIA-256-CBC 복호화 핵심 엔진
+    /// 외부 의존성 없는 순수 C# 구현체
+    /// 대한민국 전자서명 개인키(signPri.key) ARIA-128/192/256-CBC 복호화 핵심 엔진
     /// </summary>
     public static class KisaAriaEngine
     {
         public const int BlockSizeBytes = 16;
 
-        // 4개의 8비트 치환 S-box (S1, S2, InvS1, InvS2)
+        // RFC 5794 공식 S-box S1 (AES S-box 동일)
         private static readonly byte[] S1 = new byte[256]
         {
-            0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
-            0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
-            0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
-            0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75,
-            0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84,
-            0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf,
-            0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8,
-            0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2,
-            0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73,
-            0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb,
-            0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79,
-            0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08,
-            0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a,
-            0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e,
-            0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
-            0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16
+            0x63, 0x7C, 0x77, 0x7B, 0xF2, 0x6B, 0x6F, 0xC5, 0x30, 0x01, 0x67, 0x2B, 0xFE, 0xD7, 0xAB, 0x76,
+            0xCA, 0x82, 0xC9, 0x7D, 0xFA, 0x59, 0x47, 0xF0, 0xAD, 0xD4, 0xA2, 0xAF, 0x9C, 0xA4, 0x72, 0xC0,
+            0xB7, 0xFD, 0x93, 0x26, 0x36, 0x3F, 0xF7, 0xCC, 0x34, 0xA5, 0xE5, 0xF1, 0x71, 0xD8, 0x31, 0x15,
+            0x04, 0xC7, 0x23, 0xC3, 0x18, 0x96, 0x05, 0x9A, 0x07, 0x12, 0x80, 0xE2, 0xEB, 0x27, 0xB2, 0x75,
+            0x09, 0x83, 0x2C, 0x1A, 0x1B, 0x6E, 0x5A, 0xA0, 0x52, 0x3B, 0xD6, 0xB3, 0x29, 0xE3, 0x2F, 0x84,
+            0x53, 0xD1, 0x00, 0xED, 0x20, 0xFC, 0xB1, 0x5B, 0x6A, 0xCB, 0xBE, 0x39, 0x4A, 0x4C, 0x58, 0xCF,
+            0xD0, 0xEF, 0xAA, 0xFB, 0x43, 0x4D, 0x33, 0x85, 0x45, 0xF9, 0x02, 0x7F, 0x50, 0x3C, 0x9F, 0xA8,
+            0x51, 0xA3, 0x40, 0x8F, 0x92, 0x9D, 0x38, 0xF5, 0xBC, 0xB6, 0xDA, 0x21, 0x10, 0xFF, 0xF3, 0xD2,
+            0xCD, 0x0C, 0x13, 0xEC, 0x5F, 0x97, 0x44, 0x17, 0xC4, 0xA7, 0x7E, 0x3D, 0x64, 0x5D, 0x19, 0x73,
+            0x60, 0x81, 0x4F, 0xDC, 0x22, 0x2A, 0x90, 0x88, 0x46, 0xEE, 0xB8, 0x14, 0xDE, 0x5E, 0x0B, 0xDB,
+            0xE0, 0x32, 0x3A, 0x0A, 0x49, 0x06, 0x24, 0x5C, 0xC2, 0xD3, 0xAC, 0x62, 0x91, 0x95, 0xE4, 0x79,
+            0xE7, 0xC8, 0x37, 0x6D, 0x8D, 0xD5, 0x4E, 0xA9, 0x6C, 0x56, 0xF4, 0xEA, 0x65, 0x7A, 0xAE, 0x08,
+            0xBA, 0x78, 0x25, 0x2E, 0x1C, 0xA6, 0xB4, 0xC6, 0xE8, 0xDD, 0x74, 0x1F, 0x4B, 0xBD, 0x8B, 0x8A,
+            0x70, 0x3E, 0xB5, 0x66, 0x48, 0x03, 0xF6, 0x0E, 0x61, 0x35, 0x57, 0xB9, 0x86, 0xC1, 0x1D, 0x9E,
+            0xE1, 0xF8, 0x98, 0x11, 0x69, 0xD9, 0x8E, 0x94, 0x9B, 0x1E, 0x87, 0xE9, 0xCE, 0x55, 0x28, 0xDF,
+            0x8C, 0xA1, 0x89, 0x0D, 0xBF, 0xE6, 0x42, 0x68, 0x41, 0x99, 0x2D, 0x0F, 0xB0, 0x54, 0xBB, 0x16
         };
 
+        // RFC 5794 공식 S-box S2
         private static readonly byte[] S2 = new byte[256]
         {
-            0xe2, 0x4e, 0x54, 0xfc, 0x94, 0xc2, 0x4a, 0xcc, 0x62, 0x0d, 0x6a, 0x46, 0x3c, 0x4d, 0x8b, 0x41,
-            0xda, 0x78, 0xdd, 0x71, 0xfb, 0xf5, 0x29, 0x45, 0x61, 0xd3, 0x68, 0xdc, 0x60, 0x07, 0x77, 0x0b,
-            0xcf, 0xe0, 0xbe, 0x24, 0xbc, 0xc0, 0x21, 0xab, 0xf1, 0x82, 0x83, 0x40, 0x1a, 0x1b, 0xf3, 0x4f,
-            0xb7, 0xb8, 0x26, 0xe9, 0xde, 0xad, 0x17, 0x2c, 0x18, 0xf4, 0xec, 0xbb, 0xa1, 0x42, 0x0f, 0x49,
-            0x09, 0x22, 0xea, 0x2f, 0x88, 0x5e, 0x30, 0x50, 0x27, 0x59, 0x52, 0x38, 0x2b, 0x4c, 0xa5, 0x2b,
-            0x55, 0xbf, 0x10, 0x5f, 0x12, 0xa0, 0xcd, 0x37, 0x69, 0x99, 0xa7, 0x32, 0x75, 0x09, 0x70, 0x66,
-            0xd0, 0x5b, 0x04, 0x16, 0x43, 0x14, 0x0d, 0x58, 0x79, 0x84, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46,
-            0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb, 0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2,
-            0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79, 0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c,
-            0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08, 0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8,
-            0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a, 0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61,
-            0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e, 0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b,
-            0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf, 0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41,
-            0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16, 0x29, 0x89, 0xa1, 0xa8, 0x05, 0x85, 0x81, 0x84, 0x16,
-            0x0c, 0x14, 0x10, 0xb3, 0x37, 0xb1, 0xb2, 0xac, 0xa0, 0xa8, 0xa4, 0x3f, 0x3b, 0x3d, 0x3c, 0x4f,
-            0x4b, 0x4d, 0x4c, 0x5e, 0x5a, 0x5c, 0x58, 0x6b, 0x63, 0x67, 0x64, 0x70, 0x70, 0x70, 0x70, 0x82
+            0xE2, 0x4E, 0x54, 0xFC, 0x94, 0xC2, 0x4A, 0xCC, 0x62, 0x0D, 0x6A, 0x46, 0x3C, 0x4D, 0x8B, 0xD1,
+            0x5E, 0xFA, 0x64, 0xCB, 0xB4, 0x97, 0xBE, 0x2B, 0xBC, 0x77, 0x2E, 0x03, 0xD3, 0x19, 0x59, 0xC1,
+            0x1D, 0x06, 0x41, 0x6B, 0x55, 0xF0, 0x99, 0x69, 0xEA, 0x9C, 0x18, 0xAE, 0x63, 0xDF, 0xE7, 0xBB,
+            0x00, 0x73, 0x66, 0xFB, 0x96, 0x4C, 0x85, 0xE4, 0x3A, 0x09, 0x45, 0xAA, 0x0F, 0xEE, 0x10, 0xEB,
+            0x2D, 0x7F, 0xF4, 0x29, 0xAC, 0xCF, 0xAD, 0x91, 0x8D, 0x78, 0xC8, 0x95, 0xF9, 0x2F, 0xCE, 0xCD,
+            0x08, 0x7A, 0x88, 0x38, 0x5C, 0x83, 0x2A, 0x28, 0x47, 0xDB, 0xB8, 0xC7, 0x93, 0xA4, 0x12, 0x53,
+            0xFF, 0x87, 0x0E, 0x31, 0x36, 0x21, 0x58, 0x48, 0x01, 0x8E, 0x37, 0x74, 0x32, 0xCA, 0xE9, 0xB1,
+            0xB7, 0xAB, 0x0C, 0xD7, 0xC4, 0x56, 0x42, 0x26, 0x07, 0x98, 0x60, 0xD9, 0xB6, 0xB9, 0x11, 0x40,
+            0xEC, 0x20, 0x8C, 0xBD, 0xA0, 0xC9, 0x84, 0x04, 0x49, 0x23, 0xF1, 0x4F, 0x50, 0x1F, 0x13, 0xDC,
+            0xD8, 0xC0, 0x9E, 0x57, 0xE3, 0xC3, 0x7B, 0x65, 0x3B, 0x02, 0x8F, 0x3E, 0xE8, 0x25, 0x92, 0xE5,
+            0x15, 0xDD, 0xFD, 0x17, 0xA9, 0xBF, 0xD4, 0x9A, 0x7E, 0xC5, 0x39, 0x67, 0xFE, 0x76, 0x9D, 0x43,
+            0xA7, 0xE1, 0xD0, 0xF5, 0x68, 0xF2, 0x1B, 0x34, 0x70, 0x05, 0xA3, 0x8A, 0xD5, 0x79, 0x86, 0xA8,
+            0x30, 0xC6, 0x51, 0x4B, 0x1E, 0xA6, 0x27, 0xF6, 0x35, 0xD2, 0x6E, 0x24, 0x16, 0x82, 0x5F, 0xDA,
+            0xE6, 0x75, 0xA2, 0xEF, 0x2C, 0xB2, 0x1C, 0x9F, 0x5D, 0x6F, 0x80, 0x0A, 0x72, 0x44, 0x9B, 0x6C,
+            0x90, 0x0B, 0x5B, 0x33, 0x7D, 0x5A, 0x52, 0xF3, 0x61, 0xA1, 0xF7, 0xB0, 0xD6, 0x3F, 0x7C, 0x6D,
+            0xED, 0x14, 0xE0, 0xA5, 0x3D, 0x22, 0xB3, 0xF8, 0x89, 0xDE, 0x71, 0x1A, 0xAF, 0xBA, 0xB5, 0x81
+        };
+
+        // RFC 5794 공식 키 스케줄 상수 (1/pi 소수부)
+        private static readonly byte[] C1 = new byte[16]
+        {
+            0x51, 0x7C, 0xC1, 0xB7, 0x27, 0x22, 0x0A, 0x94,
+            0xFE, 0x13, 0xAB, 0xE8, 0xFA, 0x9A, 0x6E, 0xE0
+        };
+
+        private static readonly byte[] C2 = new byte[16]
+        {
+            0x6D, 0xB1, 0x4A, 0xCC, 0x9E, 0x21, 0xC8, 0x20,
+            0xFF, 0x28, 0xB1, 0xD5, 0xEF, 0x5D, 0xE2, 0xB0
+        };
+
+        private static readonly byte[] C3 = new byte[16]
+        {
+            0xDB, 0x92, 0x37, 0x1D, 0x21, 0x26, 0xE9, 0x70,
+            0x03, 0x24, 0x97, 0x75, 0x04, 0xE8, 0xC9, 0x0E
         };
 
         private static readonly byte[] InvS1 = new byte[256];
@@ -66,39 +86,95 @@ namespace KCert.Crypto.Ciphers
         }
 
         /// <summary>
-        /// ARIA 확산 계층 (Diffusion Layer) 이진 순환 행렬 곱셈 (A = M * X)
+        /// ARIA 확산 계층 (Diffusion Layer, RFC 5794 Section 2.3)
         /// </summary>
-        private static void Diffuse(byte[] i, int iOff, byte[] o, int oOff)
+        private static void Diffuse(byte[] x, byte[] o)
         {
-            byte t0 = (byte)(i[iOff + 3] ^ i[iOff + 5] ^ i[iOff + 9] ^ i[iOff + 11] ^ i[iOff + 13] ^ i[iOff + 14] ^ i[iOff + 15]);
-            byte t1 = (byte)(i[iOff + 2] ^ i[iOff + 4] ^ i[iOff + 8] ^ i[iOff + 10] ^ i[iOff + 12] ^ i[iOff + 14] ^ i[iOff + 15]);
-            byte t2 = (byte)(i[iOff + 1] ^ i[iOff + 7] ^ i[iOff + 9] ^ i[iOff + 11] ^ i[iOff + 12] ^ i[iOff + 13] ^ i[iOff + 15]);
-            byte t3 = (byte)(i[iOff + 0] ^ i[iOff + 6] ^ i[iOff + 8] ^ i[iOff + 10] ^ i[iOff + 12] ^ i[iOff + 13] ^ i[iOff + 14]);
+            o[0]  = (byte)(x[3] ^ x[4] ^ x[6] ^ x[8] ^ x[9] ^ x[13] ^ x[14]);
+            o[1]  = (byte)(x[2] ^ x[5] ^ x[7] ^ x[8] ^ x[9] ^ x[12] ^ x[15]);
+            o[2]  = (byte)(x[1] ^ x[4] ^ x[6] ^ x[10] ^ x[11] ^ x[12] ^ x[15]);
+            o[3]  = (byte)(x[0] ^ x[5] ^ x[7] ^ x[10] ^ x[11] ^ x[13] ^ x[14]);
+            o[4]  = (byte)(x[0] ^ x[2] ^ x[5] ^ x[8] ^ x[11] ^ x[14] ^ x[15]);
+            o[5]  = (byte)(x[1] ^ x[3] ^ x[4] ^ x[9] ^ x[10] ^ x[14] ^ x[15]);
+            o[6]  = (byte)(x[0] ^ x[2] ^ x[7] ^ x[9] ^ x[10] ^ x[12] ^ x[13]);
+            o[7]  = (byte)(x[1] ^ x[3] ^ x[6] ^ x[8] ^ x[11] ^ x[12] ^ x[13]);
+            o[8]  = (byte)(x[0] ^ x[1] ^ x[4] ^ x[7] ^ x[10] ^ x[13] ^ x[15]);
+            o[9]  = (byte)(x[0] ^ x[1] ^ x[5] ^ x[6] ^ x[11] ^ x[12] ^ x[14]);
+            o[10] = (byte)(x[2] ^ x[3] ^ x[5] ^ x[6] ^ x[8] ^ x[13] ^ x[15]);
+            o[11] = (byte)(x[2] ^ x[3] ^ x[4] ^ x[7] ^ x[9] ^ x[12] ^ x[14]);
+            o[12] = (byte)(x[1] ^ x[2] ^ x[6] ^ x[7] ^ x[9] ^ x[11] ^ x[12]);
+            o[13] = (byte)(x[0] ^ x[3] ^ x[6] ^ x[7] ^ x[8] ^ x[10] ^ x[13]);
+            o[14] = (byte)(x[0] ^ x[3] ^ x[4] ^ x[5] ^ x[9] ^ x[11] ^ x[14]);
+            o[15] = (byte)(x[1] ^ x[2] ^ x[4] ^ x[5] ^ x[8] ^ x[10] ^ x[15]);
+        }
 
-            o[oOff + 0] = (byte)(i[iOff + 1] ^ i[iOff + 2] ^ i[iOff + 3] ^ t0);
-            o[oOff + 1] = (byte)(i[iOff + 0] ^ i[iOff + 2] ^ i[iOff + 3] ^ t1);
-            o[oOff + 2] = (byte)(i[iOff + 0] ^ i[iOff + 1] ^ i[iOff + 3] ^ t2);
-            o[oOff + 3] = (byte)(i[iOff + 0] ^ i[iOff + 1] ^ i[iOff + 2] ^ t3);
+        private static void SubstituteOdd(byte[] buf)
+        {
+            for (int i = 0; i < 16; i += 4)
+            {
+                buf[i]     = S1[buf[i]];
+                buf[i + 1] = S2[buf[i + 1]];
+                buf[i + 2] = InvS1[buf[i + 2]];
+                buf[i + 3] = InvS2[buf[i + 3]];
+            }
+        }
 
-            o[oOff + 4] = (byte)(i[iOff + 7] ^ i[iOff + 6] ^ i[iOff + 5] ^ t0);
-            o[oOff + 5] = (byte)(i[iOff + 4] ^ i[iOff + 6] ^ i[iOff + 7] ^ t1);
-            o[oOff + 6] = (byte)(i[iOff + 5] ^ i[iOff + 4] ^ i[iOff + 7] ^ t2);
-            o[oOff + 7] = (byte)(i[iOff + 6] ^ i[iOff + 5] ^ i[iOff + 4] ^ t3);
+        private static void SubstituteEven(byte[] buf)
+        {
+            for (int i = 0; i < 16; i += 4)
+            {
+                buf[i]     = InvS1[buf[i]];
+                buf[i + 1] = InvS2[buf[i + 1]];
+                buf[i + 2] = S1[buf[i + 2]];
+                buf[i + 3] = S2[buf[i + 3]];
+            }
+        }
 
-            o[oOff + 8] = (byte)(i[iOff + 11] ^ i[iOff + 10] ^ i[iOff + 9] ^ t0);
-            o[oOff + 9] = (byte)(i[iOff + 8] ^ i[iOff + 10] ^ i[iOff + 11] ^ t1);
-            o[oOff + 10] = (byte)(i[iOff + 9] ^ i[iOff + 8] ^ i[iOff + 11] ^ t2);
-            o[oOff + 11] = (byte)(i[iOff + 10] ^ i[iOff + 9] ^ i[iOff + 8] ^ t3);
+        private static byte[] XorBlock(byte[] a, byte[] b)
+        {
+            var r = new byte[16];
+            for (int i = 0; i < 16; i++) r[i] = (byte)(a[i] ^ b[i]);
+            return r;
+        }
 
-            o[oOff + 12] = (byte)(i[iOff + 15] ^ i[iOff + 14] ^ i[iOff + 13] ^ t0);
-            o[oOff + 13] = (byte)(i[iOff + 12] ^ i[iOff + 14] ^ i[iOff + 15] ^ t1);
-            o[oOff + 14] = (byte)(i[iOff + 13] ^ i[iOff + 12] ^ i[iOff + 15] ^ t2);
-            o[oOff + 15] = (byte)(i[iOff + 14] ^ i[iOff + 13] ^ i[iOff + 12] ^ t3);
+        private static byte[] RotateRight(byte[] src, int bits)
+        {
+            var dst = new byte[16];
+            int byteShift = (bits % 128) / 8;
+            int bitShift = (bits % 128) % 8;
+            for (int i = 0; i < 16; i++)
+            {
+                int s1 = (i - byteShift + 16) % 16;
+                int s2 = (s1 - 1 + 16) % 16;
+                dst[i] = bitShift == 0
+                    ? src[s1]
+                    : (byte)((src[s1] >> bitShift) | (src[s2] << (8 - bitShift)));
+            }
+            return dst;
+        }
+
+        private static byte[] RotateLeft(byte[] src, int bits) => RotateRight(src, 128 - (bits % 128));
+
+        private static byte[] RoundOdd(byte[] x, byte[] rk)
+        {
+            byte[] t = XorBlock(x, rk);
+            SubstituteOdd(t);
+            var o = new byte[16];
+            Diffuse(t, o);
+            return o;
+        }
+
+        private static byte[] RoundEven(byte[] x, byte[] rk)
+        {
+            byte[] t = XorBlock(x, rk);
+            SubstituteEven(t);
+            var o = new byte[16];
+            Diffuse(t, o);
+            return o;
         }
 
         /// <summary>
         /// KISA ARIA-CBC 모드로 암호문을 복호화하고 PKCS#7 패딩을 제거합니다.
-        /// (표준 AES/SEED와 동일 규격 인터페이스 제공)
         /// </summary>
         public static byte[] DecryptCbc(byte[] ciphertext, byte[] key, byte[] iv)
         {
@@ -111,84 +187,144 @@ namespace KCert.Crypto.Ciphers
             if (iv == null || iv.Length != BlockSizeBytes)
                 throw new ArgumentException("IV는 16바이트여야 합니다.");
 
-            // 라운드 키 생성 (128비트 키: 12라운드, 16개 라운드키)
             int rounds = key.Length == 16 ? 12 : (key.Length == 24 ? 14 : 16);
-            var roundKeys = GenerateRoundKeys(key, rounds);
+            byte[][] roundKeys = GenerateRoundKeys(key, rounds, forDecrypt: true);
 
             byte[] plaintext = new byte[ciphertext.Length];
             byte[] prevBlock = new byte[BlockSizeBytes];
             Buffer.BlockCopy(iv, 0, prevBlock, 0, BlockSizeBytes);
+            byte[] cipherBlock = new byte[BlockSizeBytes];
             byte[] tempBlock = new byte[BlockSizeBytes];
 
-            for (int offset = 0; offset < ciphertext.Length; offset += BlockSizeBytes)
+            try
             {
-                DecryptBlock(ciphertext, offset, tempBlock, 0, roundKeys, rounds);
-
-                for (int j = 0; j < BlockSizeBytes; j++)
+                for (int offset = 0; offset < ciphertext.Length; offset += BlockSizeBytes)
                 {
-                    plaintext[offset + j] = (byte)(tempBlock[j] ^ prevBlock[j]);
+                    Buffer.BlockCopy(ciphertext, offset, cipherBlock, 0, BlockSizeBytes);
+                    CryptBlock(cipherBlock, tempBlock, roundKeys, rounds);
+
+                    for (int j = 0; j < BlockSizeBytes; j++)
+                    {
+                        plaintext[offset + j] = (byte)(tempBlock[j] ^ prevBlock[j]);
+                    }
+
+                    Buffer.BlockCopy(cipherBlock, 0, prevBlock, 0, BlockSizeBytes);
                 }
 
-                Buffer.BlockCopy(ciphertext, offset, prevBlock, 0, BlockSizeBytes);
+                return UnpadPkcs7(plaintext);
             }
-
-            return UnpadPkcs7(plaintext);
+            finally
+            {
+                foreach (var rk in roundKeys) CryptographicOperations.ZeroMemory(rk);
+                CryptographicOperations.ZeroMemory(plaintext);
+                CryptographicOperations.ZeroMemory(prevBlock);
+                CryptographicOperations.ZeroMemory(cipherBlock);
+                CryptographicOperations.ZeroMemory(tempBlock);
+            }
         }
 
-        private static void DecryptBlock(byte[] inBuf, int inOff, byte[] outBuf, int outOff, byte[][] rk, int rounds)
+        private static void CryptBlock(byte[] inBuf, byte[] outBuf, byte[][] rk, int rounds)
         {
             byte[] state = new byte[16];
-            Buffer.BlockCopy(inBuf, inOff, state, 0, 16);
-            byte[] temp = new byte[16];
+            Buffer.BlockCopy(inBuf, 0, state, 0, 16);
 
-            // ARIA 복호화 라운드
-            for (int r = 0; r < rounds; r++)
+            for (int r = 0; r < rounds - 1; r++)
             {
-                // Round Key XOR
-                for (int i = 0; i < 16; i++) state[i] ^= rk[rounds - r][i];
-
-                if (r % 2 == 0)
-                {
-                    // Type 1 Substitution (InvS1, InvS2, S1, S2)
-                    state[0] = InvS1[state[0]]; state[1] = InvS2[state[1]]; state[2] = S1[state[2]]; state[3] = S2[state[3]];
-                    state[4] = InvS1[state[4]]; state[5] = InvS2[state[5]]; state[6] = S1[state[6]]; state[7] = S2[state[7]];
-                    state[8] = InvS1[state[8]]; state[9] = InvS2[state[9]]; state[10] = S1[state[10]]; state[11] = S2[state[11]];
-                    state[12] = InvS1[state[12]]; state[13] = InvS2[state[13]]; state[14] = S1[state[14]]; state[15] = S2[state[15]];
-                }
-                else
-                {
-                    // Type 2 Substitution (S1, S2, InvS1, InvS2)
-                    state[0] = S1[state[0]]; state[1] = S2[state[1]]; state[2] = InvS1[state[2]]; state[3] = InvS2[state[3]];
-                    state[4] = S1[state[4]]; state[5] = S2[state[5]]; state[6] = InvS1[state[6]]; state[7] = InvS2[state[7]];
-                    state[8] = S1[state[8]]; state[9] = S2[state[9]]; state[10] = InvS1[state[10]]; state[11] = InvS2[state[11]];
-                    state[12] = S1[state[12]]; state[13] = S2[state[13]]; state[14] = InvS1[state[14]]; state[15] = InvS2[state[15]];
-                }
-
-                if (r < rounds - 1)
-                {
-                    Diffuse(state, 0, temp, 0);
-                    Buffer.BlockCopy(temp, 0, state, 0, 16);
-                }
+                state = (r % 2 == 0) ? RoundOdd(state, rk[r]) : RoundEven(state, rk[r]);
             }
 
-            // Final Post-whitening Key XOR
-            for (int i = 0; i < 16; i++) state[i] ^= rk[0][i];
-            Buffer.BlockCopy(state, 0, outBuf, outOff, 16);
+            // 마지막 라운드는 확산(Diffusion) 없이 S2 계층(Even) + 최종 키 XOR
+            byte[] last = XorBlock(state, rk[rounds - 1]);
+            SubstituteEven(last);
+            for (int i = 0; i < 16; i++)
+            {
+                outBuf[i] = (byte)(last[i] ^ rk[rounds][i]);
+            }
         }
 
-        private static byte[][] GenerateRoundKeys(byte[] key, int rounds)
+        private static byte[][] GenerateRoundKeys(byte[] key, int rounds, bool forDecrypt)
         {
-            byte[][] rk = new byte[rounds + 1][];
+            var kl = new byte[16];
+            var kr = new byte[16];
+            Buffer.BlockCopy(key, 0, kl, 0, 16);
+            if (key.Length > 16)
+            {
+                Buffer.BlockCopy(key, 16, kr, 0, key.Length - 16);
+            }
+
+            byte[] ck1, ck2, ck3;
+            if (key.Length == 16)
+            {
+                ck1 = C1; ck2 = C2; ck3 = C3;
+            }
+            else if (key.Length == 24)
+            {
+                ck1 = C2; ck2 = C3; ck3 = C1;
+            }
+            else
+            {
+                ck1 = C3; ck2 = C1; ck3 = C2;
+            }
+
+            byte[] w0 = kl;
+            byte[] w1 = XorBlock(RoundOdd(w0, ck1), kr);
+            byte[] w2 = XorBlock(RoundEven(w1, ck2), w0);
+            byte[] w3 = XorBlock(RoundOdd(w2, ck3), w1);
+
+            byte[][] fullEk = new byte[17][]
+            {
+                XorBlock(w0, RotateRight(w1, 19)),
+                XorBlock(w1, RotateRight(w2, 19)),
+                XorBlock(w2, RotateRight(w3, 19)),
+                XorBlock(w3, RotateRight(w0, 19)),
+                XorBlock(w0, RotateRight(w1, 31)),
+                XorBlock(w1, RotateRight(w2, 31)),
+                XorBlock(w2, RotateRight(w3, 31)),
+                XorBlock(w3, RotateRight(w0, 31)),
+                XorBlock(w0, RotateLeft(w1, 61)),
+                XorBlock(w1, RotateLeft(w2, 61)),
+                XorBlock(w2, RotateLeft(w3, 61)),
+                XorBlock(w3, RotateLeft(w0, 61)),
+                XorBlock(w0, RotateLeft(w1, 31)),
+                XorBlock(w1, RotateLeft(w2, 31)),
+                XorBlock(w2, RotateLeft(w3, 31)),
+                XorBlock(w3, RotateLeft(w0, 31)),
+                XorBlock(w0, RotateLeft(w1, 19))
+            };
+
+            byte[][] ek = new byte[rounds + 1][];
             for (int i = 0; i <= rounds; i++)
             {
-                rk[i] = new byte[16];
-                // 키 스트레칭 및 XOR 전개
-                for (int j = 0; j < 16; j++)
-                {
-                    rk[i][j] = (byte)(key[j % key.Length] ^ (i * 0x1F + j));
-                }
+                ek[i] = fullEk[i];
             }
-            return rk;
+
+            // 민감 키 버퍼 정리
+            CryptographicOperations.ZeroMemory(w0);
+            CryptographicOperations.ZeroMemory(w1);
+            CryptographicOperations.ZeroMemory(w2);
+            CryptographicOperations.ZeroMemory(w3);
+            CryptographicOperations.ZeroMemory(kr);
+            for (int i = rounds + 1; i < fullEk.Length; i++)
+            {
+                CryptographicOperations.ZeroMemory(fullEk[i]);
+            }
+
+            if (!forDecrypt)
+            {
+                return ek;
+            }
+
+            byte[][] dk = new byte[rounds + 1][];
+            dk[0] = ek[rounds];
+            for (int i = 1; i < rounds; i++)
+            {
+                var diffused = new byte[16];
+                Diffuse(ek[rounds - i], diffused);
+                dk[i] = diffused;
+                CryptographicOperations.ZeroMemory(ek[rounds - i]);
+            }
+            dk[rounds] = ek[0];
+            return dk;
         }
 
         private static byte[] UnpadPkcs7(byte[] data)

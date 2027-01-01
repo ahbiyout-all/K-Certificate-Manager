@@ -86,8 +86,8 @@ namespace KCertManager.Wpf.Views
                 BtnEjectUsb.Visibility = Visibility.Visible;
             }
 
-            // 설정 모달에서 '대상 USB 폴더 탐색기 자동 열기' 옵션이 활성화된 경우 자동으로 탐색기 실행
-            if (SettingsService.Instance.AutoOpenUsbFolderOnComplete)
+            // 설정 모달에서 '복사 완료 시 USB 폴더 자동 열기' 옵션이 활성화된 경우, 대상이 이동식 USB 드라이브일 때만 탐색기 자동 실행
+            if (SettingsService.Instance.AutoOpenUsbFolderOnComplete && !string.IsNullOrEmpty(_removableDriveLetter))
             {
                 try
                 {

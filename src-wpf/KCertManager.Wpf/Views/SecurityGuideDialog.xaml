@@ -1,7 +1,7 @@
 <Window x:Class="KCertManager.Wpf.Views.SecurityGuideDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="보안 가이드 · 2026 제도 동향 · KCert.Core 기술 규격"
+        Title="보안 가이드 · 2026 인증서 제도 동향"
         Width="880" Height="700"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgDarkBrush}"
@@ -56,8 +56,8 @@
 
                         <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="3. 백업 시 암호화 보호 (.kcertpack) 사용 권장" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" FontSize="13"/>
-                                <TextBlock Text="중요 백업은 암호화 금고(.kcertpack, AES-256)로 한번 더 잠궈 보관하세요." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="3. USB 잠금·암호화 보관 및 주기적 백업" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" FontSize="13"/>
+                                <TextBlock Text="분실에 대비해 보안 USB나 암호화된 저장매체에 별도로 백업해 두고, 휴지통 격리 항목은 자동 암호화되어 보관됩니다." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
@@ -84,42 +84,7 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 2: KCert.Core 4대 모듈 규격 -->
-            <TabItem Header="⚙️ 핵심 엔진 구조 (KCert.Core)">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="14">
-                    <StackPanel>
-                        <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="1. 인증서 읽기 엔진 (KCert.Core.Parser · X.509)" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13"/>
-                                <TextBlock Text="소유자, 발급기관, 용도, 만료일 정보를 외부 프로그램 없이 안전하게 읽어옵니다." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="2. 폴더 자동 탐색 엔진 (KCert.Core.Discovery)" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13"/>
-                                <TextBlock Text="PC와 USB의 NPKI · GPKI · EPKI 표준 폴더를 빠르게 찾습니다." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="3. 암호화 금고 및 휴지통 (KCert.Core.Vault · AES-256)" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13"/>
-                                <TextBlock Text="백업 파일 암호화(AES-256)와 실수 삭제 복원 휴지통을 제공합니다." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Background="{DynamicResource BgDarkBrush}" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="4. USB 실시간 감지 및 오프라인 보호 (HardwareGuard)" FontWeight="Bold" Foreground="{DynamicResource AccentGreenBrush}" FontSize="13"/>
-                                <TextBlock Text="USB 연결·해제를 바로 감지하며 외부 서버 전송 없이 내 PC에서만 동작합니다." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-
-            <!-- Tab 3: 2026 보안강도·법령 동향 -->
+            <!-- Tab 2: 2026 보안강도·법령 동향 -->
             <TabItem Header="📊 2026 보안강도·법령 동향">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="14">
                     <StackPanel>

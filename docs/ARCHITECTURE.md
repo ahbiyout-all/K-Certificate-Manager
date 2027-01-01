@@ -299,12 +299,24 @@
 
 ---
 
-## 22. 메타데이터 & 개발자
+## 22. 자아성찰 심층 감사 결함 수정 & 선택·미리보기 일관성 보강 (`v2.7.4`)
+
+1. **WPF 컨텍스트·사이드바 대상 해석 & 단건 삭제 격리 (`MainWindow.xaml.cs`)**:
+   - `ContextMenuRepairToStandard_Click`, `ContextMenuDeleteMisplaced_Click`, `ContextMenuCopyPath_Click`, `ContextMenuDetail_Click`, `ContextMenuDelete_Click`가 `CertDataGrid.SelectedItem`뿐 아니라 `ViewModel?.SelectedCertificate` 폴백을 사용하도록 통일하고, 우클릭 단건 삭제가 기존 체크박스 선택 항목을 함께 삭제하지 않도록 `ViewModel.DeleteCertificateWithConfirm(item)`으로 격리했습니다.
+2. **USB ➔ PC 실시간 계획 미리보기·복구 충돌 옵션 정합화 (`UsbTransferViewModel.cs`, `TargetDrivePickerDialog.xaml.cs`)**:
+   - `SelectedTargetDrive` 및 `TargetUsername` 변경 시 `UpdateSelectionStatus()`를 즉시 호출하고, `ScanDriveAsync` 종료 `finally` 블록에서 `IsBusy = false` 해제 직후 `UpdateSelectionStatus()`를 재실행하여 `IsBusy` 가드 경합을 제거했습니다.
+   - `TargetDrivePickerDialog.BtnConfirm_Click`도 미리보기와 동일한 `GetCurrentConflictOption()`을 사용하도록 통일했습니다.
+3. **웹 레이아웃 미리보기 필터·상세 패널 동기화 (`src/App.tsx`)**:
+   - `selectedCert`가 필터 조건으로 제외된 `INITIAL_CERTIFICATES` 항목으로 역폴백하지 않고 항상 현재 `filteredCerts` 기준 첫 항목 또는 빈 상태를 표시하도록 교정했습니다.
+
+---
+
+## 23. 메타데이터 & 개발자
 - **개발자**: AhBiYout
 - **GitHub 저장소**: [https://github.com/AhBiYout-all/K-Certificate-Manager](https://github.com/AhBiYout-all/K-Certificate-Manager)
 - **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 - **소속**: [https://www.cisnet.co.kr](https://www.cisnet.co.kr)
 - **소속회사**: (주)청운정보시스템 ( cisnet.co.kr )
-- **버전**: `v2.7.3` (SemVer 2.0.0)
+- **버전**: `v2.7.4` (SemVer 2.0.0)
 
 

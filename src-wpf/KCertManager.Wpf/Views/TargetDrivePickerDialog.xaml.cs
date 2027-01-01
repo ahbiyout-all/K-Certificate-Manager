@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using KCert.Core.Discovery;
 using KCert.Core.HardwareGuard;
 using KCertManager.Wpf.Models;
 using KCertManager.Wpf.Services;
@@ -16,17 +19,25 @@ namespace KCertManager.Wpf.Views
     {
         private readonly List<CertificateItem> _certsToCopy;
         private readonly string? _preferredDriveName;
+        private readonly bool _usbOnlyRestoreMode;
         private List<DriveItem> _drives = new();
+        private readonly Dictionary<string, (DriveItem Drive, TextBlock SpaceText, bool IsSelfCopy)> _driveSpaceTextBlocks = new(StringComparer.OrdinalIgnoreCase);
         private Border? _selectedCardBorder = null;
+        private bool _isRefreshingDrives;
 
         public DriveItem? SelectedDrive { get; private set; }
         public string ConflictOption { get; private set; } = "overwrite";
 
-        public TargetDrivePickerDialog(IList<CertificateItem> certs, IList<DriveItem>? initialDrives = null, string? preferredDriveName = null)
+        public TargetDrivePickerDialog(
+            IList<CertificateItem> certs,
+            IList<DriveItem>? initialDrives = null,
+            string? preferredDriveName = null,
+            bool usbOnlyRestoreMode = false)
         {
             InitializeComponent();
             _certsToCopy = certs != null ? certs.ToList() : new List<CertificateItem>();
             _preferredDriveName = preferredDriveName;
+            _usbOnlyRestoreMode = usbOnlyRestoreMode;
 
             if (Owner == null && Application.Current?.MainWindow != null && Application.Current.MainWindow != this)
             {
@@ -37,32 +48,54 @@ namespace KCertManager.Wpf.Views
                 WindowStartupLocation = WindowStartupLocation.CenterScreen;
             }
 
+            if (_usbOnlyRestoreMode)
+            {
+                Title = "💾 복구할 USB 드라이브 선택";
+                TxtDialogTitle.Text = "복구할 USB 드라이브 선택";
+                TxtDialogSubtitle.Text = "복원된 인증서를 저장할 USB 메모리를 선택하세요.";
+                TxtPreviewHint.Text = "아래 인증서를 선택한 USB 드라이브로 복구합니다.";
+                BorderConflictOptions.Visibility = Visibility.Collapsed;
+            }
+
             TxtSelectedCountBadge.Text = $"인증서 {_certsToCopy.Count}건 선택됨";
             RenderCertPreviewList();
 
             try
             {
-                if (initialDrives != null && initialDrives.Any())
-                {
-                    _drives = initialDrives.Where(d => !d.IsCdRom).ToList();
-                }
-                else
-                {
-                    _drives = UsbDriveWatcher.GetAvailableDrives().Where(d => !d.IsCdRom).ToList();
-                }
+                var sourceDrives = initialDrives != null && initialDrives.Any()
+                    ? initialDrives
+                    : UsbDriveWatcher.GetAvailableDrives();
+                _drives = FilterSupportedDrives(sourceDrives);
             }
             catch
             {
-                _drives = UsbDriveWatcher.GetAvailableDrives().Where(d => !d.IsCdRom).ToList();
+                _drives = FilterSupportedDrives(UsbDriveWatcher.GetAvailableDrives());
             }
 
             RenderDriveCards();
+
+            if (_usbOnlyRestoreMode || initialDrives == null || !initialDrives.Any())
+            {
+                Loaded += async (_, _) => await PopulateDriveCountsInPlaceAsync();
+            }
+        }
+
+        private List<DriveItem> FilterSupportedDrives(IEnumerable<DriveItem>? source)
+        {
+            var list = (source ?? Array.Empty<DriveItem>()).Where(d => d != null && !d.IsCdRom);
+            if (_usbOnlyRestoreMode)
+            {
+                list = list.Where(d => d.IsReady && (d.IsRemovable || string.Equals(d.BusType, "USB", StringComparison.OrdinalIgnoreCase)));
+            }
+            return list.ToList();
         }
 
         private void RenderCertPreviewList()
         {
             PanelCertPreviewList.Children.Clear();
-            TxtPreviewHeader.Text = $"📋 복사 대상 인증서 미리보기 (총 {_certsToCopy.Count}건)";
+            TxtPreviewHeader.Text = _usbOnlyRestoreMode
+                ? $"📋 USB 복구 대상 인증서 (총 {_certsToCopy.Count}건)"
+                : $"📋 복사 대상 인증서 미리보기 (총 {_certsToCopy.Count}건)";
 
             var rowBg = (Application.Current?.TryFindResource("BgDarkBrush") as Brush) ?? new SolidColorBrush(Color.FromRgb(15, 23, 42));
             var borderBr = (Application.Current?.TryFindResource("BorderBrush") as Brush) ?? new SolidColorBrush(Color.FromRgb(51, 65, 85));
@@ -164,25 +197,39 @@ namespace KCertManager.Wpf.Views
             }
         }
 
-        private void BtnRefreshDrives_Click(object sender, RoutedEventArgs e)
+        private async Task PopulateDriveCountsInPlaceAsync()
         {
+            var snapshot = _drives.ToList();
+            if (snapshot.Count == 0) return;
+
             try
             {
-                var prevCounts = _drives
-                    .Where(d => d != null && !string.IsNullOrWhiteSpace(d.Name))
-                    .GroupBy(d => d.Name.Trim().TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(g => g.Key, g => g.Max(x => x.CertificateCount), StringComparer.OrdinalIgnoreCase);
-
-                UsbStorageGuard.InvalidateUsbCache();
-                var refreshed = UsbDriveWatcher.GetAvailableDrives().Where(d => !d.IsCdRom).ToList();
-                foreach (var d in refreshed)
+                await Task.Run(() => PopulateDriveCertificateCounts(snapshot));
+                foreach (var entry in _driveSpaceTextBlocks.Values)
                 {
-                    var key = (d.Name ?? string.Empty).Trim().TrimEnd('\\', '/');
-                    if (d.CertificateCount == 0 && prevCounts.TryGetValue(key, out int prevCount))
-                    {
-                        d.CertificateCount = prevCount;
-                    }
+                    entry.SpaceText.Text = FormatDriveSpaceText(entry.Drive, entry.IsSelfCopy);
                 }
+            }
+            catch { }
+        }
+
+        private async void BtnRefreshDrives_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isRefreshingDrives) return;
+            _isRefreshingDrives = true;
+            if (BtnRefreshDrives != null) BtnRefreshDrives.IsEnabled = false;
+            if (TxtRefreshDrivesLabel != null) TxtRefreshDrivesLabel.Text = "확인 중...";
+
+            try
+            {
+                var refreshed = await Task.Run(() =>
+                {
+                    UsbStorageGuard.InvalidateUsbCache();
+                    CertLocationScanner.ClearRemovableDriveCache();
+                    var list = FilterSupportedDrives(UsbDriveWatcher.GetAvailableDrives());
+                    PopulateDriveCertificateCounts(list);
+                    return list;
+                });
 
                 _drives = refreshed;
                 RenderDriveCards();
@@ -191,16 +238,128 @@ namespace KCertManager.Wpf.Views
             {
                 MessageBox.Show(this, $"드라이브 새로고침 중 오류: {ex.Message}", "알림", MessageBoxButton.OK, MessageBoxImage.Information);
             }
+            finally
+            {
+                _isRefreshingDrives = false;
+                if (TxtRefreshDrivesLabel != null) TxtRefreshDrivesLabel.Text = "드라이브 새로고침";
+                if (BtnRefreshDrives != null) BtnRefreshDrives.IsEnabled = true;
+            }
+        }
+
+        private static void PopulateDriveCertificateCounts(List<DriveItem> drives)
+        {
+            if (drives == null || drives.Count == 0) return;
+
+            var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string sysDriveRoot = (Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\").TrimEnd('\\', '/');
+            string[] driveSubDirs = { "NPKI", "GPKI", "EPKI", "MPKI", "공인인증서", "인증서", "Cert", "Certificates", "Backup" };
+
+            foreach (var drive in drives)
+            {
+                if (drive == null || !drive.IsReady || string.IsNullOrWhiteSpace(drive.Name)) continue;
+
+                string root = drive.Name.EndsWith("\\", StringComparison.Ordinal) ? drive.Name : drive.Name + "\\";
+                string canonicalDrive = root.TrimEnd('\\', '/');
+
+                if (string.Equals(canonicalDrive, sysDriveRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var localRoot in CertLocationScanner.GetLocalProfileFastRoots())
+                    {
+                        if (!string.IsNullOrWhiteSpace(localRoot) && Directory.Exists(localRoot))
+                        {
+                            roots.Add(localRoot);
+                        }
+                    }
+                }
+
+                bool isUsb = drive.IsRemovable || string.Equals(drive.BusType, "USB", StringComparison.OrdinalIgnoreCase);
+                if (isUsb)
+                {
+                    if (Directory.Exists(root))
+                    {
+                        roots.Add(root);
+                    }
+                }
+                else
+                {
+                    foreach (var sub in driveSubDirs)
+                    {
+                        var candidate = Path.Combine(root, sub);
+                        try
+                        {
+                            if (Directory.Exists(candidate))
+                            {
+                                roots.Add(candidate);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            var countsByDrive = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (roots.Count > 0)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                try
+                {
+                    var scanner = new CertificateScannerService();
+                    var scanned = scanner.ScanCertificates(roots, cts.Token);
+                    foreach (var cert in scanned)
+                    {
+                        if (cert == null) continue;
+                        string key = string.Empty;
+                        try
+                        {
+                            var pathForRoot = !string.IsNullOrWhiteSpace(cert.DirectoryPath) ? cert.DirectoryPath : cert.DerFilePath;
+                            if (!string.IsNullOrWhiteSpace(pathForRoot))
+                            {
+                                key = (Path.GetPathRoot(pathForRoot) ?? string.Empty).TrimEnd('\\', '/').ToUpperInvariant();
+                            }
+                        }
+                        catch { }
+
+                        if (string.IsNullOrEmpty(key) && !string.IsNullOrWhiteSpace(cert.DriveLetter))
+                        {
+                            key = cert.DriveLetter.Trim().TrimEnd('\\', '/').ToUpperInvariant();
+                            if (key.Length == 1 && char.IsLetter(key[0])) key += ":";
+                        }
+
+                        if (!string.IsNullOrEmpty(key))
+                        {
+                            countsByDrive[key] = countsByDrive.TryGetValue(key, out int existing) ? existing + 1 : 1;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            foreach (var drive in drives)
+            {
+                if (drive == null) continue;
+                var key = (drive.Name ?? string.Empty).Trim().TrimEnd('\\', '/').ToUpperInvariant();
+                if (key.Length == 1 && char.IsLetter(key[0])) key += ":";
+                drive.CertificateCount = countsByDrive.TryGetValue(key, out int count) ? count : 0;
+            }
+        }
+
+        private static string FormatDriveSpaceText(DriveItem drive, bool isSelfCopy)
+        {
+            string certCountLabel = drive.CertificateCount > 0 ? $" · 보관 {drive.CertificateCount}건" : " · 빈 저장소";
+            return isSelfCopy
+                ? $"선택한 인증서가 이미 본 드라이브에 보관되어 있습니다. ({drive.FormattedFreeSpace}{certCountLabel})"
+                : $"사용 가능 공간: {drive.FormattedFreeSpace} · {drive.FileSystem} 포맷{certCountLabel}";
         }
 
         private void RenderDriveCards()
         {
             PanelDriveList.Children.Clear();
+            _driveSpaceTextBlocks.Clear();
             _selectedCardBorder = null;
             SelectedDrive = null;
             BtnConfirm.IsEnabled = false;
-            TxtConfirmBtnText.Text = "선택한 드라이브로 복사 시작";
-            TxtSelectionStatus.Text = "저장할 드라이브를 선택해 주세요.";
+            TxtConfirmBtnText.Text = _usbOnlyRestoreMode ? "복구할 USB를 선택해 주세요" : "선택한 드라이브로 복사 시작";
+            TxtSelectionStatus.Text = _usbOnlyRestoreMode ? "복구할 USB 메모리를 선택해 주세요." : "저장할 드라이브를 선택해 주세요.";
 
             bool hasRemovable = _drives.Any(d => d.IsRemovable && d.IsReady);
             BorderNoUsbWarning.Visibility = hasRemovable ? Visibility.Collapsed : Visibility.Visible;
@@ -359,15 +518,16 @@ namespace KCertManager.Wpf.Views
                 spInfo.Children.Add(spNameRow);
 
                 // Space Info & Stored Cert Count
-                string certCountLabel = drive.CertificateCount > 0 ? $" · 보관 {drive.CertificateCount}건" : " · 빈 저장소";
                 var txtSpace = new TextBlock
                 {
-                    Text = isSelfCopy
-                        ? $"선택한 인증서가 이미 본 드라이브에 보관되어 있습니다. ({drive.FormattedFreeSpace}{certCountLabel})"
-                        : $"사용 가능 공간: {drive.FormattedFreeSpace} · {drive.FileSystem} 포맷{certCountLabel}",
+                    Text = FormatDriveSpaceText(drive, isSelfCopy),
                     FontSize = 11,
                     Foreground = isSelfCopy ? accentRoseBr : textSecondary
                 };
+                if (!string.IsNullOrWhiteSpace(drive.Name))
+                {
+                    _driveSpaceTextBlocks[drive.Name.Trim().TrimEnd('\\', '/')] = (drive, txtSpace, isSelfCopy);
+                }
                 spInfo.Children.Add(txtSpace);
 
                 Grid.SetColumn(spInfo, 1);
@@ -463,13 +623,16 @@ namespace KCertManager.Wpf.Views
 
             if (SelectedDrive == null)
             {
-                TxtSelectionStatus.Text = "복사 가능한 다른 드라이브가 없습니다. USB 메모리를 연결해 주세요.";
+                TxtSelectionStatus.Text = _usbOnlyRestoreMode
+                    ? "연결된 USB 메모리가 없습니다. USB 메모리를 연결한 뒤 새로고침을 눌러 주세요."
+                    : "복사 가능한 다른 드라이브가 없습니다. USB 메모리를 연결해 주세요.";
                 TxtConfirmBtnText.Text = "USB 메모리를 연결해 주세요";
             }
         }
 
         private bool IsDriveAllSelfCopy(DriveItem drive)
         {
+            if (_usbOnlyRestoreMode) return false;
             if (_certsToCopy.Count == 0 || drive == null) return false;
             var backupSvc = new CertificateBackupService();
             var plan = backupSvc.BuildUnifiedTransferPlan(
@@ -482,6 +645,7 @@ namespace KCertManager.Wpf.Views
 
         private string GetCurrentConflictOption()
         {
+            if (_usbOnlyRestoreMode) return "overwrite";
             return RbOverwrite?.IsChecked == true
                 ? "overwrite"
                 : RbRename?.IsChecked == true
@@ -537,6 +701,17 @@ namespace KCertManager.Wpf.Views
         {
             if (SelectedDrive == null || TxtConfirmBtnText == null || TxtSelectionStatus == null) return;
 
+            if (_usbOnlyRestoreMode)
+            {
+                TxtConfirmBtnText.Text = $"[{SelectedDrive.Name.TrimEnd('\\')}]로 USB 복구 실행";
+                TxtSelectionStatus.Text = $"복구 대상 USB: {SelectedDrive.DisplayName}";
+                if (BtnConfirm != null)
+                {
+                    BtnConfirm.IsEnabled = true;
+                }
+                return;
+            }
+
             var backupSvc = new CertificateBackupService();
             var previewPlan = backupSvc.BuildUnifiedTransferPlan(
                 _certsToCopy,
@@ -566,11 +741,7 @@ namespace KCertManager.Wpf.Views
                 return;
             }
 
-            ConflictOption = RbOverwrite.IsChecked == true 
-                ? "overwrite" 
-                : RbRename.IsChecked == true 
-                    ? "rename" 
-                    : "skip";
+            ConflictOption = GetCurrentConflictOption();
 
             DialogResult = true;
             Close();

@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -22,6 +23,9 @@ namespace KCertManager.Wpf.ViewModels
         private PropertyChangedEventHandler? _certPropertyChangedHandler;
         private readonly CertificateScannerService _scannerService = new();
         private readonly CertificateBackupService _backupService = new();
+        private readonly Action<BackupHistoryItem>? _onHistoryRecorded;
+        private CancellationTokenSource? _countCts;
+        private int _countGeneration;
 
         private ObservableCollection<DriveItem> _availableDrives = new();
         private DriveItem? _selectedTargetDrive;
@@ -33,6 +37,9 @@ namespace KCertManager.Wpf.ViewModels
         private bool _isBusy;
         private bool _hasDrives = true;
         private bool _hasRemovableUsb;
+        private bool _disposed;
+        private bool _isBulkSelecting;
+        private int _previewGeneration;
         private string _statusMessage = "복사할 대상 드라이브를 선택하세요.";
         private string _confirmButtonText = "선택한 인증서 복사 시작";
 
@@ -50,13 +57,18 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
-        public PcToUsbTransferViewModel() : this(null, null, null)
+        public PcToUsbTransferViewModel() : this(null, null, null, null)
         {
         }
 
-        public PcToUsbTransferViewModel(IEnumerable<CertificateItem>? initialCertificates, IEnumerable<DriveItem>? initialDrives = null, string? initialDriveLetter = null)
+        public PcToUsbTransferViewModel(
+            IEnumerable<CertificateItem>? initialCertificates,
+            IEnumerable<DriveItem>? initialDrives = null,
+            string? initialDriveLetter = null,
+            Action<BackupHistoryItem>? onHistoryRecorded = null)
         {
-            RefreshDrivesCommand = new RelayCommand(() => RefreshDrives(null, initialDrives));
+            _onHistoryRecorded = onHistoryRecorded;
+            RefreshDrivesCommand = new RelayCommand(() => RefreshDrives(SelectedTargetDrive?.Name, null));
             TransferToUsbCommand = new RelayCommand(
                 async () => await TransferToUsbAsync(),
                 () => SelectedTargetDrive != null &&
@@ -64,13 +76,29 @@ namespace KCertManager.Wpf.ViewModels
                       FoundPcCertificates.Any(x => x.IsSelected));
             SelectAllCommand = new RelayCommand(() =>
             {
-                foreach (var c in FoundPcCertificates) c.IsSelected = true;
+                _isBulkSelecting = true;
+                try
+                {
+                    foreach (var c in FoundPcCertificates) c.IsSelected = true;
+                }
+                finally
+                {
+                    _isBulkSelecting = false;
+                }
                 UpdateStatusMessage();
                 (TransferToUsbCommand as RelayCommand)?.RaiseCanExecuteChanged();
             });
             ClearSelectionCommand = new RelayCommand(() =>
             {
-                foreach (var c in FoundPcCertificates) c.IsSelected = false;
+                _isBulkSelecting = true;
+                try
+                {
+                    foreach (var c in FoundPcCertificates) c.IsSelected = false;
+                }
+                finally
+                {
+                    _isBulkSelecting = false;
+                }
                 UpdateStatusMessage();
                 (TransferToUsbCommand as RelayCommand)?.RaiseCanExecuteChanged();
             });
@@ -140,7 +168,13 @@ namespace KCertManager.Wpf.ViewModels
         public string ConflictOption
         {
             get => _conflictOption;
-            set => SetProperty(ref _conflictOption, value);
+            set
+            {
+                if (SetProperty(ref _conflictOption, value))
+                {
+                    UpdateStatusMessage();
+                }
+            }
         }
 
         public bool IsBusy
@@ -195,9 +229,13 @@ namespace KCertManager.Wpf.ViewModels
         {
             string sysRoot = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\').ToUpperInvariant() + "\\";
             string sysLetter = sysRoot.TrimEnd('\\');
+            string? effectivePreferred = !string.IsNullOrWhiteSpace(preferredDriveLetter)
+                ? preferredDriveLetter
+                : SelectedTargetDrive?.Name;
             try
             {
                 UsbStorageGuard.InvalidateUsbCache();
+                CertLocationScanner.ClearRemovableDriveCache();
 
                 var drives = new List<DriveItem>();
 
@@ -238,21 +276,39 @@ namespace KCertManager.Wpf.ViewModels
                     drives.AddRange(fallbackDrives.Where(d => !d.IsCdRom));
                 }
 
-                // 2. 기본 시스템 드라이브가 누락된 경우 기본 시스템 드라이브 보장 추가
+                // 2. 기본 시스템 드라이브가 누락된 경우 실제 DriveInfo 조회로 보강 (허위 고정 용량 제거)
                 if (!drives.Any(d => d.Name.StartsWith(sysLetter, StringComparison.OrdinalIgnoreCase)))
                 {
+                    long realTotal = 0;
+                    long realFree = 0;
+                    bool realReady = true;
+                    string realLabel = "로컬 디스크";
+                    try
+                    {
+                        var di = new DriveInfo(sysRoot);
+                        realReady = di.IsReady;
+                        if (realReady)
+                        {
+                            realTotal = di.TotalSize;
+                            realFree = di.AvailableFreeSpace;
+                            if (!string.IsNullOrWhiteSpace(di.VolumeLabel)) realLabel = di.VolumeLabel;
+                        }
+                    }
+                    catch { }
+
                     drives.Insert(0, new DriveItem
                     {
                         Name = sysRoot,
-                        VolumeLabel = "로컬 디스크",
-                        TotalSize = 256L * 1024 * 1024 * 1024,
-                        FreeSpace = 120L * 1024 * 1024 * 1024,
+                        VolumeLabel = realLabel,
+                        TotalSize = realTotal,
+                        FreeSpace = realFree,
                         IsRemovable = false,
-                        IsReady = true,
+                        IsReady = realReady,
                         DeviceKind = "internal_fixed",
                         DeviceKindName = "내장 디스크",
-                        BusType = "NVMe",
-                        DiskMediaType = "SSD"
+                        BusType = "내장",
+                        DiskMediaType = "Unknown",
+                        PhysicalPortDetail = "시스템 드라이브"
                     });
                 }
 
@@ -267,12 +323,14 @@ namespace KCertManager.Wpf.ViewModels
                 HasDrives = AvailableDrives.Count > 0;
                 HasRemovableUsb = AvailableDrives.Any(d => d.IsRemovable && d.IsReady);
 
+                StartPopulateDriveCountsAsync(sortedDrives);
+
                 // 4. 우선 드라이브 지정 또는 USB 우선 선택, 없으면 시스템 드라이브 기본 선택
-                if (!string.IsNullOrEmpty(preferredDriveLetter))
+                if (!string.IsNullOrEmpty(effectivePreferred))
                 {
                     var match = AvailableDrives.FirstOrDefault(d =>
-                        d.Name.StartsWith(preferredDriveLetter, StringComparison.OrdinalIgnoreCase) ||
-                        preferredDriveLetter.StartsWith(d.Name, StringComparison.OrdinalIgnoreCase));
+                        d.Name.StartsWith(effectivePreferred, StringComparison.OrdinalIgnoreCase) ||
+                        effectivePreferred.StartsWith(d.Name, StringComparison.OrdinalIgnoreCase));
                     if (match != null)
                     {
                         SelectedTargetDrive = match;
@@ -319,6 +377,66 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
+        private void CancelPendingDriveCount()
+        {
+            Interlocked.Increment(ref _countGeneration);
+            var prev = Interlocked.Exchange(ref _countCts, null);
+            try
+            {
+                prev?.Cancel();
+                prev?.Dispose();
+            }
+            catch { }
+        }
+
+        private void StartPopulateDriveCountsAsync(List<DriveItem> drivesSnapshot)
+        {
+            if (drivesSnapshot == null || drivesSnapshot.Count == 0 || _disposed) return;
+
+            int gen = Interlocked.Increment(ref _countGeneration);
+            var cts = new CancellationTokenSource();
+            var prev = Interlocked.Exchange(ref _countCts, cts);
+            try
+            {
+                prev?.Cancel();
+                prev?.Dispose();
+            }
+            catch { }
+
+            var ct = cts.Token;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var countsByDrive = CertificateScannerService.CountCertificatesByDrive(drivesSnapshot, ct);
+                    if (_disposed || ct.IsCancellationRequested || gen != _countGeneration) return;
+
+                    void ApplyCounts()
+                    {
+                        if (_disposed || ct.IsCancellationRequested || gen != _countGeneration) return;
+                        foreach (var drive in drivesSnapshot)
+                        {
+                            if (drive == null) continue;
+                            var key = (drive.Name ?? string.Empty).Trim().TrimEnd('\\', '/').ToUpperInvariant();
+                            if (key.Length == 1 && char.IsLetter(key[0])) key += ":";
+                            drive.CertificateCount = countsByDrive.TryGetValue(key, out int count) ? count : 0;
+                        }
+                    }
+
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                    {
+                        await dispatcher.InvokeAsync(ApplyCounts);
+                    }
+                    else
+                    {
+                        ApplyCounts();
+                    }
+                }
+                catch { }
+            }, ct);
+        }
+
         private void LoadCertificates(IEnumerable<CertificateItem>? initialCertificates)
         {
             var list = new List<CertificateItem>();
@@ -340,12 +458,15 @@ namespace KCertManager.Wpf.ViewModels
                     var pcPaths = new List<string>
                     {
                         Path.Combine(userProfile, "AppData", "LocalLow", "NPKI"),
-                        Path.Combine(userProfile, "AppData", "LocalLow", "GPKI"),
                         Path.Combine(userProfile, "AppData", "LocalLow", "EPKI"),
                         $@"{sysRoot}\NPKI",
                         $@"{sysRoot}\GPKI",
                         $@"{sysRoot}\EPKI"
                     };
+                    if (!CertLocationScanner.ExcludeLocalLowGpkiScan)
+                    {
+                        pcPaths.Add(Path.Combine(userProfile, "AppData", "LocalLow", "GPKI"));
+                    }
                     if (!string.IsNullOrWhiteSpace(progFiles))
                     {
                         pcPaths.Add(Path.Combine(progFiles, "NPKI"));
@@ -363,12 +484,18 @@ namespace KCertManager.Wpf.ViewModels
             DetachCertificateHandlers();
             _certPropertyChangedHandler = (s, e) =>
             {
+                if (_disposed || _isBulkSelecting) return;
                 if (e.PropertyName == nameof(CertificateItem.IsSelected))
                 {
-                    Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                    dispatcher.BeginInvoke(new Action(() =>
                     {
-                        UpdateStatusMessage();
-                        (TransferToUsbCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                        if (!_disposed && !_isBulkSelecting)
+                        {
+                            UpdateStatusMessage();
+                            (TransferToUsbCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                        }
                     }));
                 }
             };
@@ -393,6 +520,10 @@ namespace KCertManager.Wpf.ViewModels
 
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
+            System.Threading.Interlocked.Increment(ref _previewGeneration);
+            CancelPendingDriveCount();
             DetachCertificateHandlers();
             _certPropertyChangedHandler = null;
         }
@@ -512,27 +643,52 @@ namespace KCertManager.Wpf.ViewModels
                     : $"선택한 인증서 디스크({targetDriveShort})로 복사 시작";
             }
 
+            int previewGen = System.Threading.Interlocked.Increment(ref _previewGeneration);
             if (selectedCount == 0)
             {
                 StatusMessage = "복사할 인증서를 체크하거나 목록 행을 클릭해 선택하세요.";
             }
             else
             {
-                var previewPlan = _backupService.BuildUnifiedTransferPlan(
-                    selected,
-                    SelectedTargetDrive,
-                    ConflictOption,
-                    checkPhysicalDiskForDuplicates: true);
-                string targetType = SelectedTargetDrive.IsRemovable ? "USB 메모리" : "로컬 디스크";
-                if (selectedCount == 1)
+                var targetDriveSnapshot = SelectedTargetDrive;
+                string conflictOptionSnapshot = ConflictOption;
+                string targetType = targetDriveSnapshot.IsRemovable ? "USB 메모리" : "로컬 디스크";
+                string singleName = selectedCount == 1 ? selected[0].CommonName : string.Empty;
+
+                StatusMessage = selectedCount == 1
+                    ? $"1건 선택됨 ({singleName}) · {targetType}({targetDriveSnapshot.Name}) · 복사 계획 계산 중..."
+                    : $"{selectedCount}건 선택됨 · {targetType}({targetDriveSnapshot.Name}) · 복사 계획 계산 중...";
+
+                _ = Task.Run(() =>
                 {
-                    var single = selected[0];
-                    StatusMessage = $"1건 선택됨 ({single.CommonName}) · {targetType}({SelectedTargetDrive.Name}) · 계획: {previewPlan.Summary.PreviewSummaryText}";
-                }
-                else
-                {
-                    StatusMessage = $"{selectedCount}건 선택됨 · {targetType}({SelectedTargetDrive.Name}) · 계획: {previewPlan.Summary.PreviewSummaryText}";
-                }
+                    try
+                    {
+                        var previewPlan = _backupService.BuildUnifiedTransferPlan(
+                            selected,
+                            targetDriveSnapshot,
+                            conflictOptionSnapshot,
+                            checkPhysicalDiskForDuplicates: true);
+
+                        if (_disposed || previewGen != _previewGeneration) return;
+
+                        string summaryMsg = selectedCount == 1
+                            ? $"1건 선택됨 ({singleName}) · {targetType}({targetDriveSnapshot.Name}) · 계획: {previewPlan.Summary.PreviewSummaryText}"
+                            : $"{selectedCount}건 선택됨 · {targetType}({targetDriveSnapshot.Name}) · 계획: {previewPlan.Summary.PreviewSummaryText}";
+
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                        {
+                            dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (!_disposed && previewGen == _previewGeneration && !IsBusy)
+                                {
+                                    StatusMessage = summaryMsg;
+                                }
+                            }));
+                        }
+                    }
+                    catch { }
+                });
             }
         }
 
@@ -554,7 +710,6 @@ namespace KCertManager.Wpf.ViewModels
             // 0. 자가 복사(동일 위치 복사) 사전 전체 검증
             if (plan.Summary.IsAllSelfCopy)
             {
-                SoundService.PlayErrorSound();
                 UserFriendlyMessageHelper.ShowWarning(
                     $"선택한 인증서가 이미 {targetDriveName}에 있습니다.\n\n다른 드라이브(USB 메모리 등)를 선택해 주세요.",
                     "같은 위치 복사 불가");
@@ -589,23 +744,106 @@ namespace KCertManager.Wpf.ViewModels
                         .GroupBy(c => GetCertLookupKey(c), StringComparer.OrdinalIgnoreCase)
                         .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-                    foreach (var itemRes in batchResult.ItemResults.Where(r => r.IsSuccess && !r.WasSkipped))
+                    foreach (var itemRes in batchResult.ItemResults)
                     {
-                        selectedByKey.TryGetValue(itemRes.PlanItem.Source.Id, out var cert);
-                        if (cert == null && !string.IsNullOrWhiteSpace(itemRes.PlanItem.Source.DerFilePath))
+                        var planItem = itemRes.PlanItem;
+                        selectedByKey.TryGetValue(planItem.Source.Id, out var cert);
+                        if (cert == null && !string.IsNullOrWhiteSpace(planItem.Source.DerFilePath))
                         {
-                            selectedByKey.TryGetValue(itemRes.PlanItem.Source.DerFilePath, out cert);
+                            selectedByKey.TryGetValue(planItem.Source.DerFilePath, out cert);
                         }
-                        if (cert == null && !string.IsNullOrWhiteSpace(itemRes.PlanItem.Source.DirectoryPath))
+                        if (cert == null && !string.IsNullOrWhiteSpace(planItem.Source.DirectoryPath))
                         {
                             cert = selected.FirstOrDefault(c =>
-                                string.Equals(c.DirectoryPath, itemRes.PlanItem.Source.DirectoryPath, StringComparison.OrdinalIgnoreCase) &&
-                                string.Equals(c.CommonName, itemRes.PlanItem.Source.CommonName, StringComparison.OrdinalIgnoreCase));
+                                string.Equals(c.DirectoryPath, planItem.Source.DirectoryPath, StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(c.CommonName, planItem.Source.CommonName, StringComparison.OrdinalIgnoreCase));
                         }
-                        if (cert != null)
+
+                        string opName = (planItem.Source.IsRemovableSource, isTargetUsb) switch
                         {
-                            cert.IsRecentlyCopied = true;
-                            copiedTargets.Add(cert);
+                            (false, true) => "디스크 ➔ USB 백업",
+                            (true, false) => "USB ➔ 디스크 복원",
+                            (true, true) => "USB ➔ USB 복사",
+                            (false, false) => "디스크 ➔ 디스크 복사"
+                        };
+
+                        if (itemRes.WasSkipped)
+                        {
+                            RecordHistory(new BackupHistoryItem
+                            {
+                                CertCommonName = planItem.Source.CommonName,
+                                SourcePath = planItem.Source.DirectoryPath,
+                                TargetDrive = targetDriveName,
+                                DestinationPath = itemRes.DestinationDirectory,
+                                IsSuccess = true,
+                                Message = itemRes.Message
+                            });
+
+                            if (planItem.Action == TransferPlanAction.SkipDuplicateConflict)
+                            {
+                                ActivityLogService.Instance.Log(
+                                    LogCategory.BACKUP,
+                                    LogLevel.INFO,
+                                    "인증서 복사 건너뜀 (중복 보존)",
+                                    $"소유자: {planItem.Source.CommonName}, 대상: {itemRes.DestinationDirectory}",
+                                    planItem.Source.DirectoryPath,
+                                    itemRes.DestinationDirectory);
+                            }
+                            continue;
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(itemRes.BackupArchiveDirectory))
+                        {
+                            ActivityLogService.Instance.Log(
+                                LogCategory.BACKUP,
+                                LogLevel.INFO,
+                                "기존 인증서 백업 폴더 보존",
+                                $"기존 폴더를 안전하게 '{Path.GetFileName(itemRes.BackupArchiveDirectory)}'로 보존 후 최신 인증서를 복사합니다.",
+                                itemRes.DestinationDirectory,
+                                itemRes.BackupArchiveDirectory);
+                        }
+
+                        RecordHistory(new BackupHistoryItem
+                        {
+                            CertCommonName = planItem.Source.CommonName,
+                            SourcePath = planItem.Source.DirectoryPath,
+                            TargetDrive = targetDriveName,
+                            DestinationPath = itemRes.DestinationDirectory,
+                            IsSuccess = itemRes.IsSuccess,
+                            Sha256Hash = itemRes.DerSha256,
+                            Message = itemRes.Message,
+                            TotalBytesCopied = itemRes.TotalBytesCopied,
+                            FileSizeDetails = itemRes.FileSizeDetails
+                        });
+
+                        if (itemRes.IsSuccess)
+                        {
+                            if (cert != null)
+                            {
+                                cert.IsRecentlyCopied = true;
+                                copiedTargets.Add(cert);
+                            }
+
+                            string detailNote = planItem.Action == TransferPlanAction.Overwrite
+                                ? " (기존 동일 인증서 덮어쓰기 갱신 완료)"
+                                : string.Empty;
+                            ActivityLogService.Instance.Log(
+                                LogCategory.BACKUP,
+                                LogLevel.SUCCESS,
+                                $"인증서 {opName} 완료{detailNote}",
+                                $"소유자: {planItem.Source.CommonName}, SHA-256: {itemRes.DerSha256}",
+                                planItem.Source.DirectoryPath,
+                                itemRes.DestinationDirectory);
+                        }
+                        else
+                        {
+                            ActivityLogService.Instance.Log(
+                                LogCategory.BACKUP,
+                                LogLevel.ERROR,
+                                $"인증서 {opName} 실패",
+                                itemRes.Message,
+                                planItem.Source.DirectoryPath,
+                                targetDriveName);
                         }
                     }
                 }
@@ -617,7 +855,6 @@ namespace KCertManager.Wpf.ViewModels
 
                 if (failed == 0 && success > 0)
                 {
-                    SoundService.PlayCompletionSound();
                     string targetDesc = isTargetUsb ? "USB 메모리" : "로컬 디스크";
                     var completeItems = copiedTargets.Select(c => new OperationCompleteItem
                     {
@@ -664,7 +901,6 @@ namespace KCertManager.Wpf.ViewModels
                 }
                 else
                 {
-                    SoundService.PlayErrorSound();
                     string detailText = errorList.Any() ? string.Join("\n", errorList) : "알 수 없는 쓰기 또는 경로 오류가 발생했습니다.";
                     string errMsg = $"{targetDriveName}: {selected.Count}개 중 {success}개 성공, {failed}개 실패" +
                                     (skipped > 0 ? $", {skipped}건 건너뜀" : string.Empty) +
@@ -679,13 +915,31 @@ namespace KCertManager.Wpf.ViewModels
             }
             catch (Exception ex)
             {
-                SoundService.PlayErrorSound();
                 StatusMessage = $"인증서 복사 중 오류: {ex.Message}";
                 UserFriendlyMessageHelper.ShowError(ex, "인증서 복사 처리");
             }
             finally
             {
                 IsBusy = false;
+            }
+        }
+
+        private void RecordHistory(BackupHistoryItem item)
+        {
+            if (item == null) return;
+            if (_onHistoryRecorded != null)
+            {
+                _onHistoryRecorded(item);
+                return;
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(new Action(() =>
+                {
+                    (Application.Current?.MainWindow?.DataContext as MainViewModel)?.RecordBackupHistoryItem(item);
+                }));
             }
         }
     }

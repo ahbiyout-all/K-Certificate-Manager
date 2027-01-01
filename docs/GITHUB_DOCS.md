@@ -1,4 +1,4 @@
-# 🐙 GitHub Documentation: K-Certificate Manager (K-인증서 매니저) v2.7.3
+# 🐙 GitHub Documentation: K-Certificate Manager (K-인증서 매니저) v2.7.4
 
 ---
 
@@ -6,10 +6,11 @@
 
 **K-Certificate Manager (K-인증서 매니저)**는 대한민국 공무원 행정전자서명(GPKI/EPKI/MPKI) 및 금융 공동인증서(NPKI)를 자동 탐색하고, PC와 이동식 USB 메모리 간에 양방향으로 안전하게 복사·백업·복원하는 오픈소스 Windows 데스크톱(C# WPF) 보안 관리 도구입니다. (`src/` 웹 앱은 WPF 레이아웃 미리보기용으로 제공됩니다.)
 
-### 🌟 Key Features in v2.7.3
-0. **Self-Reflection Deep Audit Fixes & WPF-First Layout Preview Alignment (`v2.7.3`)**:
-   - **WPF 스레드·종료·사운드 설정 수정**: `MainViewModel.CheckForAppUpdatesAsync` 백그라운드 속성 갱신을 `DispatchSafe`로 안전 마샬링(및 잔여 `start` 분기 제거), `ActivityLogService` 종료 중 `Dispatcher` 교착/예외 방어(`!HasShutdownStarted && !HasShutdownFinished`), `PcToUsbTransferViewModel`/`UsbTransferViewModel` 자가 복사 경고 사운드의 `SoundService.PlayErrorSound()` 통합을 반영했습니다.
-   - **WPF 중심·웹 레이아웃 미리보기 정렬 & 46종 단위 테스트 (`npm test`)**: 웹 앱(`src/`)을 WPF 레이아웃 미리보기 역할로 명확히 정비하고, `tests/coreScenariosPhase1.test.ts`(10종) · `tests/expandedScenariosPhase2.test.ts`(10종) 등 총 46개 단위 테스트와 `scripts/check_wpf_theme_safety.py` 테마 안전 게이트를 유지합니다.
+### 🌟 Key Features in v2.7.4
+0. **Self-Reflection Deep Audit Fixes (`v2.7.4`)**:
+   - **WPF 컨텍스트·USB➔PC 미리보기·복구 충돌 옵션 정합화**: `MainWindow.xaml.cs` 컨텍스트 메뉴 및 사이드바 상세 팝업 대상 해석에 `ViewModel.SelectedCertificate` 폴백을 통일하고 단건 삭제를 `DeleteCertificateWithConfirm(item)`으로 격리했으며, `UsbTransferViewModel` 대상 드라이브·계정명 변경 및 `ScanDriveAsync` 종료 후 미리보기 갱신과 `TargetDrivePickerDialog.BtnConfirm_Click`의 `GetCurrentConflictOption()` 통합을 적용했습니다.
+   - **웹 미리보기 필터·상세 패널 동기화**: `src/App.tsx`의 `selectedCert`가 필터 밖의 이전 인증서로 폴백하지 않고 현재 `filteredCerts`와 항상 일치하도록 수정했습니다.
+   - *(v2.7.3 반영)*: `MainViewModel.CheckForAppUpdatesAsync` `DispatchSafe` 마샬링, `ActivityLogService` 종료 중 `Dispatcher` 교착 방어, `SoundService.PlayErrorSound()` 통합, `src/` WPF 레이아웃 미리보기 정비 및 46종 단위 테스트(`npm test`) 유지.
    - *(v2.7.2 이전 반영)*: `EditInstitutionModal`/`UsbDiagnosticModal` 수정, WPF `MainViewModel` `_didShowUpdateDialogLastCheck` 보정, `SafetyTrashManager`/`TrashDialog` `.zip.dat` 실재 확인(`ArchiveFileExists`) 및 임시 폴더 정리.
 1. **WPF Theme & Readability Audit + Automated Contrast Gate (`App.xaml`, `MainViewModel.cs`, `scripts/check_wpf_theme_safety.py`, `v2.7.1`)**:
    - `점검·정리` 컨텍스트 메뉴 가독성 결함 및 `Header StringFormat` 바인딩 오류 3건 수정, 시맨틱 토큰 18종·전역 컨트롤 스타일 21종 도입(`DatePicker`/`Calendar`, `TextBox`/`TabControl`, `ProgressBar`/`CheckBox`/`Slider`), 점검 배지·만료 경고 배너·휴지통 달력 및 16+ 다이얼로그 모던화, 4개 테마 WCAG AA(`>= 4.5:1`) 자동 검증 스크립트 추가.
@@ -32,7 +33,7 @@
 8. **2026 Korea Cert Trends Guide & RSA 3072-bit Security Posture (`certParser.ts`, `KoreanCertPolicyOids.cs`, `SecurityGuideModal.tsx`, `SecurityGuideDialog.xaml`, `DiagnosticsRepairModal.tsx`, `DiagnosticsRepairDialog.xaml`)**:
    - 오프라인 X.509 ASN.1 파서로 공개키 비트 길이(1024/2048/3072/4096-bit, ECDSA)와 서명 알고리즘을 분석해 `3072-bit 권장` / `2048-bit 전환 대상` / `1024-bit·SHA-1 취약` 3단계 진단 및 `보안강도 점검 (3072-bit)` 탭, 2026 국내 인증 동향·모바일 신분증 8종 안내, 위치 불일치 경고·권고 제공.
 9. **Class1 Institutional Certificate Pairing, Low-Glare Themes & Pure C# Core DLL (`installer.iss`)**:
-   - `C:\GPKI\Certificate\class1` 기관/특수목적 인증서 개인키 페어링·배지·`'CLASS1'` 필터, 저눈부심 회색·베이지 포함 4대 테마, 외부 의존성 0% `KCert.Core.dll`/`KCert.Crypto.dll`, DPAPI/AES-256 보호 보관함, Unpacked Multi-File 설치, 방화벽 자동 등록, `/VERYSILENT /NORESTART` 무인 설치 및 `/dist/v2.7.3/` 분리 출력 지원.
+   - `C:\GPKI\Certificate\class1` 기관/특수목적 인증서 개인키 페어링·배지·`'CLASS1'` 필터, 저눈부심 회색·베이지 포함 4대 테마, 외부 의존성 0% `KCert.Core.dll`/`KCert.Crypto.dll`, DPAPI/AES-256 보호 보관함, Unpacked Multi-File 설치, 방화벽 자동 등록, `/VERYSILENT /NORESTART` 무인 설치 및 `/dist/v2.7.4/` 분리 출력 지원.
 
 ---
 
@@ -57,12 +58,12 @@ npm run build
 # 통합 자동 빌드 스크립트 실행
 .\build.ps1
 
-# 빌드 결과물 (dist/v2.7.3/ 폴더 생성)
+# 빌드 결과물 (dist/v2.7.4/ 폴더 생성)
 # ├── web/           (Vite 프로덕션 번들)
 # ├── win-x64/       (C# WPF 데스크톱 실행 바이너리 KCertManager.exe & Lite)
 # ├── core-dll/      (순수 독립 C# DLL KCert.Core.dll / KCert.Crypto.dll)
 # ├── unpacked/      (클린 무설치 폴더 풀림 구조)
-# └── installer/     (Inno Setup kcert-manager-v2.7.3-setup.exe & .sha256)
+# └── installer/     (Inno Setup kcert-manager-v2.7.4-setup.exe & .sha256)
 ```
 
 ---
@@ -71,12 +72,12 @@ npm run build
 
 - **AppID**: `{{8F5B123A-4C2E-497B-902B-6277D8C7B8E1}}`
 - **Installation Directory**: `{autopf}\K-Certificate Manager` (Unpacked Multi-File)
-- **Silent Install Support**: `kcert-manager-v2.7.3-setup.exe /VERYSILENT /NORESTART`
+- **Silent Install Support**: `kcert-manager-v2.7.4-setup.exe /VERYSILENT /NORESTART`
 - **Firewall Registration (netsh.exe)**:
   - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager"`
-  - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager v2.7.3"`
+  - `netsh.exe advfirewall firewall add rule name="K-Certificate Manager v2.7.4"`
   - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저"`
-  - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저 v2.7.3"`
+  - `netsh.exe advfirewall firewall add rule name="K-인증서 매니저 v2.7.4"`
 
 ---
 

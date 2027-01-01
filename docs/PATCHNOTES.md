@@ -16,6 +16,26 @@
 
 ## 🚀 최신 변경 내역 (Latest Release Notes)
 
+### 🚀 [v2.7.4] - 2026-12-31
+**변경 구분**: `PATCH` (자아성찰 심층 감사 결함 4건 수정 — WPF 컨텍스트·사이드바/USB→PC 미리보기/복구 충돌옵션 및 웹 필터 선택 동기화, `docs/` 문서 현행화 및 `v2.7.4` 전역 시맨틱 버전 동기화)
+
+#### 🔍 자아성찰 심층 감사 결함 4건 수정 (WPF & Web Preview)
+- **메인 컨텍스트 메뉴·사이드바 상세 팝업 대상 해석 및 단건 삭제 격리 (`src-wpf/KCertManager.Wpf/Views/MainWindow.xaml.cs`)**:
+  - `ContextMenuRepairToStandard_Click`, `ContextMenuDeleteMisplaced_Click`, `ContextMenuCopyPath_Click`, `ContextMenuDetail_Click`, `ContextMenuDelete_Click`가 `CertDataGrid.SelectedItem`만 검사하던 부분을 `ViewModel?.SelectedCertificate` 폴백까지 일관 지원하도록 통일해 사이드바 `[전문 규격 팝업]` 버튼이나 포커스 이탈 시에도 선택한 인증서가 정상 인식되도록 수정했습니다.
+  - 우클릭 `[휴지통으로 안전 삭제]`(`ContextMenuDelete_Click`)가 `item.IsSelected = true` 후 일괄 삭제 커맨드를 호출해 기존에 체크해 둔 다른 인증서까지 함께 삭제하던 잠재 위험을 제거하고 `ViewModel.DeleteCertificateWithConfirm(item)` 단건 안전 삭제로 격리했습니다.
+- **USB ➔ PC 가져오기 실시간 계획 미리보기 및 스캔 종료 상태 갱신 보완 (`src-wpf/KCertManager.Wpf/ViewModels/UsbTransferViewModel.cs`)**:
+  - `SelectedTargetDrive` 또는 `TargetUsername` 변경 시 `UpdateSelectionStatus()`가 호출되지 않아 대상 드라이브(`C:`/`D:`)나 계정명을 바꿔도 하단 복사 계획 미리보기가 갱신되지 않던 누락을 수정했습니다.
+  - `ScanDriveAsync` 종료 `finally` 블록에서 `IsBusy = false` 해제 직후 `UpdateSelectionStatus()`를 재호출하여 `IsBusy` 가드로 인해 상태 요약·버튼 문구 갱신이 조기 반환되던 경합을 제거했습니다.
+- **USB 전용 복구 모드 충돌 정책 일관화 (`src-wpf/KCertManager.Wpf/Views/TargetDrivePickerDialog.xaml.cs`)**:
+  - `BtnConfirm_Click`이 라디오 버튼을 직접 판별하던 부분을 미리보기와 동일한 `GetCurrentConflictOption()` 호출로 통일해 `_usbOnlyRestoreMode`에서도 충돌 옵션 판정 일관성을 확보했습니다.
+- **웹 레이아웃 미리보기 필터 변경 시 상세 패널 선택 동기화 (`src/App.tsx`)**:
+  - `selectedCert` 메모에서 필터 밖의 숨겨진 기존 인증서(`INITIAL_CERTIFICATES.find`)로 폴백하던 경로를 제거해, 카테고리·드라이브·검색 필터 변경 시 우측 상세 패널이 항상 현재 표시 중인 `filteredCerts` 기준 첫 항목 또는 빈 상태와 동기화되도록 교정했습니다.
+
+#### 📚 문서 일괄 현행화 & 전역 시맨틱 버전 `v2.7.4` 동기화
+- `README.md`, `docs/*` 전 문서를 최신 `v2.7.4` (`2026-12-31`) 감사·수정 내역 기준으로 업데이트하고, 8대 필수 영역(코드·`.csproj`·`UpdateCheckerService.cs`·XAML·`installer.iss`·`build.*`·CI·문서)을 `2.7.4`로 일괄 동기화했습니다.
+
+---
+
 ### 🚀 [v2.7.3] - 2026-12-29
 **변경 구분**: `PATCH` (자아성찰 심층 감사 결함 4건 수정, 불필요 기능·중복 제거 및 WPF 중심·웹 레이아웃 미리보기 역할 정비, `docs/` 문서 현행화 및 `v2.7.3` 전역 시맨틱 버전 동기화)
 

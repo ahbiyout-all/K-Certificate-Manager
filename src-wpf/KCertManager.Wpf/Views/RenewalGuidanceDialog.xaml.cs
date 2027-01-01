@@ -192,7 +192,7 @@ namespace KCertManager.Wpf.Views
                     if (isMatch)
                     {
                         if (cert.Status == ExpiryStatus.Expired || cert.RemainingDays <= 0) expired++;
-                        else if (cert.Status == ExpiryStatus.ExpiringSoon || cert.RemainingDays <= 30) expiring++;
+                        else if (cert.Status == ExpiryStatus.ExpiringSoon) expiring++;
                         else active++;
                     }
                 }

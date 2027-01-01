@@ -1817,6 +1817,9 @@ namespace KCert.Core.Vault
             {
                 List<RestoredQuarantineItem>? rawList = null;
 
+                bool needSave = false;
+                string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
+
                 if (File.Exists(_restoredIndexFile))
                 {
                     byte[] rawBytes = File.ReadAllBytes(_restoredIndexFile);
@@ -1826,6 +1829,7 @@ namespace KCert.Core.Vault
                         {
                             string unencryptedJson = Encoding.UTF8.GetString(rawBytes);
                             rawList = JsonSerializer.Deserialize<List<RestoredQuarantineItem>>(unencryptedJson);
+                            if (rawList != null) needSave = true;
                         }
                         else
                         {
@@ -1841,7 +1845,6 @@ namespace KCert.Core.Vault
 
                 if (rawList == null || rawList.Count == 0)
                 {
-                    string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
                     if (File.Exists(vaultJson))
                     {
                         try
@@ -1850,6 +1853,7 @@ namespace KCert.Core.Vault
                             if (!string.IsNullOrWhiteSpace(json))
                             {
                                 rawList = JsonSerializer.Deserialize<List<RestoredQuarantineItem>>(json);
+                                if (rawList != null) needSave = true;
                             }
                         }
                         catch { }
@@ -1862,10 +1866,16 @@ namespace KCert.Core.Vault
                             if (!string.IsNullOrWhiteSpace(json))
                             {
                                 rawList = JsonSerializer.Deserialize<List<RestoredQuarantineItem>>(json);
+                                if (rawList != null) needSave = true;
                             }
                         }
                         catch { }
                     }
+                }
+
+                if (File.Exists(vaultJson) || (!string.IsNullOrEmpty(_legacyRestoredIndexFile) && File.Exists(_legacyRestoredIndexFile)))
+                {
+                    needSave = true;
                 }
 
                 if (rawList == null) return new List<RestoredQuarantineItem>();
@@ -1888,7 +1898,6 @@ namespace KCert.Core.Vault
                     validList.Add(item);
                 }
 
-                bool needSave = false;
                 string archivesDir = Path.Combine(_restoredVaultRoot, "Archives");
                 if (!Directory.Exists(archivesDir))
                 {
@@ -1983,13 +1992,22 @@ namespace KCert.Core.Vault
                 if (encryptedBytes != null && encryptedBytes.Length > 0)
                 {
                     WriteBytesAtomic(_restoredIndexFile, encryptedBytes);
-                }
 
-                string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
-                WriteTextAtomic(vaultJson, json);
-                if (!string.IsNullOrEmpty(_legacyRestoredIndexFile))
-                {
-                    WriteTextAtomic(_legacyRestoredIndexFile, json);
+                    string vaultJson = Path.Combine(_restoredVaultRoot, "restored_manifest.json");
+                    try
+                    {
+                        if (File.Exists(vaultJson)) File.Delete(vaultJson);
+                    }
+                    catch { }
+
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(_legacyRestoredIndexFile) && File.Exists(_legacyRestoredIndexFile))
+                        {
+                            File.Delete(_legacyRestoredIndexFile);
+                        }
+                    }
+                    catch { }
                 }
             }
             catch { }

@@ -13,19 +13,27 @@ namespace KCertManager.Wpf.Views
     public partial class UsbTransferDialog : Window
     {
         private readonly UsbTransferViewModel _viewModel;
+        private bool _hasTransferred;
 
-        public UsbTransferDialog(string? targetDriveLetter = null)
+        public UsbTransferDialog(string? targetDriveLetter = null, Action<BackupHistoryItem>? onHistoryRecorded = null)
         {
             InitializeComponent();
-            _viewModel = new UsbTransferViewModel(targetDriveLetter);
+            _viewModel = new UsbTransferViewModel(targetDriveLetter, onHistoryRecorded);
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            _viewModel.TransferCompleted += ViewModel_TransferCompleted;
             DataContext = _viewModel;
             Loaded += (s, e) => UpdateDriveCardBorder();
             Closed += (s, e) =>
             {
                 _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+                _viewModel.TransferCompleted -= ViewModel_TransferCompleted;
                 _viewModel.Dispose();
             };
+        }
+
+        private void ViewModel_TransferCompleted()
+        {
+            _hasTransferred = true;
         }
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -57,7 +65,7 @@ namespace KCertManager.Wpf.Views
 
         private void Close_Click(object sender, RoutedEventArgs e)
         {
-            DialogResult = true;
+            DialogResult = _hasTransferred;
             Close();
         }
 

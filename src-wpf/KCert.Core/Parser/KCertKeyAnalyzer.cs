@@ -34,15 +34,20 @@ namespace KCert.Core.Parser
         // KISA SEED-CBC
         public const string OidSeedCbc = "1.2.410.200004.1.4";
         public const string OidSeedCbcAlt = "1.2.410.200004.1.7";
+        public const string OidPbeWithSha1AndSeedCbc = "1.2.410.200004.1.15";
 
-        // KISA ARIA
+        // KISA ARIA (RFC 5794 공식 OID 및 레거시 보조 OID)
+        public const string OidAria128CbcOfficial = "1.2.410.200046.1.1.2";
+        public const string OidAria192CbcOfficial = "1.2.410.200046.1.1.7";
+        public const string OidAria256CbcOfficial = "1.2.410.200046.1.1.12";
         public const string OidAria128Cbc = "1.2.410.200004.1.11";
         public const string OidAria192Cbc = "1.2.410.200004.1.12";
         public const string OidAria256Cbc = "1.2.410.200004.1.13";
 
-        // PKCS#5 PBES2 & PBKDF2
+        // PKCS#5 PBES2 & PBKDF2 / scrypt
         public const string OidPbes2 = "1.2.840.113549.1.5.13";
         public const string OidPbkdf2 = "1.2.840.113549.1.5.12";
+        public const string OidScrypt = "1.3.6.1.4.1.11591.4.11";
         public const string OidHmacSha1 = "1.2.840.113549.2.7";
         public const string OidHmacSha256 = "1.2.840.113549.2.9";
 
@@ -122,29 +127,39 @@ namespace KCert.Core.Parser
             bool isPbes2 = allOids.Contains(OidPbes2);
             if (isPbes2)
             {
-                result.KdfName = "PBKDF2";
+                result.KdfName = allOids.Contains(OidScrypt) ? "scrypt" : "PBKDF2";
                 result.IsEncrypted = true;
 
                 // 세부 대칭키 암호화 알고리즘 식별
                 if (allOids.Contains(OidSeedCbc) || allOids.Contains(OidSeedCbcAlt))
                 {
                     result.AlgorithmName = "KISA SEED-CBC (128-bit)";
-                    result.AlgorithmOid = OidSeedCbc;
+                    result.AlgorithmOid = allOids.Contains(OidSeedCbc) ? OidSeedCbc : OidSeedCbcAlt;
                 }
-                else if (allOids.Contains(OidAria128Cbc))
+                else if (allOids.Contains(OidAria128CbcOfficial) || allOids.Contains(OidAria128Cbc))
                 {
                     result.AlgorithmName = "KISA ARIA-128-CBC";
-                    result.AlgorithmOid = OidAria128Cbc;
+                    result.AlgorithmOid = allOids.Contains(OidAria128CbcOfficial) ? OidAria128CbcOfficial : OidAria128Cbc;
                 }
-                else if (allOids.Contains(OidAria256Cbc))
+                else if (allOids.Contains(OidAria192CbcOfficial) || allOids.Contains(OidAria192Cbc))
+                {
+                    result.AlgorithmName = "KISA ARIA-192-CBC";
+                    result.AlgorithmOid = allOids.Contains(OidAria192CbcOfficial) ? OidAria192CbcOfficial : OidAria192Cbc;
+                }
+                else if (allOids.Contains(OidAria256CbcOfficial) || allOids.Contains(OidAria256Cbc))
                 {
                     result.AlgorithmName = "KISA ARIA-256-CBC";
-                    result.AlgorithmOid = OidAria256Cbc;
+                    result.AlgorithmOid = allOids.Contains(OidAria256CbcOfficial) ? OidAria256CbcOfficial : OidAria256Cbc;
                 }
                 else if (allOids.Contains(OidAes256Cbc))
                 {
                     result.AlgorithmName = "AES-256-CBC";
                     result.AlgorithmOid = OidAes256Cbc;
+                }
+                else if (allOids.Contains(OidAes192Cbc))
+                {
+                    result.AlgorithmName = "AES-192-CBC";
+                    result.AlgorithmOid = OidAes192Cbc;
                 }
                 else if (allOids.Contains(OidAes128Cbc))
                 {
@@ -161,16 +176,35 @@ namespace KCert.Core.Parser
                     result.AlgorithmName = "PBES2 표준 암호화";
                 }
             }
+            else if (allOids.Contains(OidPbeWithSha1AndSeedCbc))
+            {
+                result.AlgorithmName = "KISA SEED-CBC (PBES1 / pbeWithSHA1AndSEED-CBC)";
+                result.AlgorithmOid = OidPbeWithSha1AndSeedCbc;
+                result.KdfName = "PBKDF1 (SHA-1)";
+                result.IsEncrypted = true;
+            }
             else if (allOids.Contains(OidSeedCbc) || allOids.Contains(OidSeedCbcAlt))
             {
                 result.AlgorithmName = "KISA SEED-CBC";
-                result.AlgorithmOid = OidSeedCbc;
+                result.AlgorithmOid = allOids.Contains(OidSeedCbc) ? OidSeedCbc : OidSeedCbcAlt;
                 result.IsEncrypted = true;
             }
-            else if (allOids.Contains(OidAria128Cbc) || allOids.Contains(OidAria256Cbc))
+            else if (allOids.Contains(OidAria128CbcOfficial) || allOids.Contains(OidAria128Cbc))
             {
-                result.AlgorithmName = "KISA ARIA-CBC";
-                result.AlgorithmOid = OidAria128Cbc;
+                result.AlgorithmName = "KISA ARIA-128-CBC";
+                result.AlgorithmOid = allOids.Contains(OidAria128CbcOfficial) ? OidAria128CbcOfficial : OidAria128Cbc;
+                result.IsEncrypted = true;
+            }
+            else if (allOids.Contains(OidAria192CbcOfficial) || allOids.Contains(OidAria192Cbc))
+            {
+                result.AlgorithmName = "KISA ARIA-192-CBC";
+                result.AlgorithmOid = allOids.Contains(OidAria192CbcOfficial) ? OidAria192CbcOfficial : OidAria192Cbc;
+                result.IsEncrypted = true;
+            }
+            else if (allOids.Contains(OidAria256CbcOfficial) || allOids.Contains(OidAria256Cbc))
+            {
+                result.AlgorithmName = "KISA ARIA-256-CBC";
+                result.AlgorithmOid = allOids.Contains(OidAria256CbcOfficial) ? OidAria256CbcOfficial : OidAria256Cbc;
                 result.IsEncrypted = true;
             }
             else if (allOids.Contains(OidRsaEncryption))
@@ -185,10 +219,10 @@ namespace KCert.Core.Parser
                 result.IsEncrypted = true;
             }
 
-            // PBKDF2 Iteration 및 Salt 추출 시도
+            // PBES2 / PBES1 Salt, Iteration, IV 구조적 추출 시도
             try
             {
-                ExtractPbkdf2Parameters(root, result);
+                ExtractEncryptionParameters(root, result);
             }
             catch { }
 
@@ -196,36 +230,74 @@ namespace KCert.Core.Parser
             return result;
         }
 
-        private static void ExtractPbkdf2Parameters(Asn1Node node, KeyAnalysisResult result)
+        private static void ExtractEncryptionParameters(Asn1Node root, KeyAnalysisResult result)
         {
-            if (node == null) return;
+            if (root == null || root.Children.Count < 1) return;
 
-            // 재귀적으로 INTEGER 노드(Iteration Count) 및 OCTET STRING(Salt) 탐색
-            foreach (var child in node.Children)
+            var encAlgSeq = root.Children[0];
+            if (encAlgSeq.Tag != Asn1Tags.Sequence || encAlgSeq.Children.Count < 2) return;
+
+            var outerParams = encAlgSeq.Children[1];
+            if (outerParams.Tag != Asn1Tags.Sequence) return;
+
+            // PBES2: SEQUENCE { kdf AlgorithmIdentifier, scheme AlgorithmIdentifier }
+            if (outerParams.Children.Count >= 2 &&
+                outerParams.Children[0].Tag == Asn1Tags.Sequence &&
+                outerParams.Children[1].Tag == Asn1Tags.Sequence)
             {
-                if (child.Tag == Asn1Tags.Integer && child.ContentBytes.Length > 0 && child.ContentBytes.Length <= 4)
+                var kdfSeq = outerParams.Children[0];
+                if (kdfSeq.Children.Count >= 2 && kdfSeq.Children[1].Tag == Asn1Tags.Sequence)
                 {
-                    int val = 0;
-                    foreach (var b in child.ContentBytes)
+                    var kdfParams = kdfSeq.Children[1];
+                    if (kdfParams.Children.Count >= 1 && kdfParams.Children[0].Tag == Asn1Tags.OctetString)
                     {
-                        val = (val << 8) | b;
+                        result.SaltHex = ToLowerHex(kdfParams.Children[0].ContentBytes);
                     }
-
-                    if (val >= 1000 && val <= 1000000 && result.IterationCount == 0)
+                    if (kdfParams.Children.Count >= 2 && kdfParams.Children[1].Tag == Asn1Tags.Integer &&
+                        TryReadPositiveInt32(kdfParams.Children[1].ContentBytes, out int iter) && iter >= 1 && iter <= 10_000_000)
                     {
-                        result.IterationCount = val;
-                    }
-                }
-                else if (child.Tag == Asn1Tags.OctetString && child.ContentBytes.Length >= 8 && child.ContentBytes.Length <= 32)
-                {
-                    if (string.IsNullOrEmpty(result.SaltHex))
-                    {
-                        result.SaltHex = BitConverter.ToString(child.ContentBytes).Replace("-", "").ToLowerInvariant();
+                        result.IterationCount = iter;
                     }
                 }
 
-                ExtractPbkdf2Parameters(child, result);
+                var schemeSeq = outerParams.Children[1];
+                if (schemeSeq.Children.Count >= 2 && schemeSeq.Children[1].Tag == Asn1Tags.OctetString)
+                {
+                    result.IvHex = ToLowerHex(schemeSeq.Children[1].ContentBytes);
+                }
+                return;
+            }
+
+            // PBES1: PBEParameter ::= SEQUENCE { salt OCTET STRING, iterationCount INTEGER }
+            if (outerParams.Children.Count >= 1 && outerParams.Children[0].Tag == Asn1Tags.OctetString)
+            {
+                result.SaltHex = ToLowerHex(outerParams.Children[0].ContentBytes);
+            }
+            if (outerParams.Children.Count >= 2 && outerParams.Children[1].Tag == Asn1Tags.Integer &&
+                TryReadPositiveInt32(outerParams.Children[1].ContentBytes, out int pbeIter) && pbeIter >= 1 && pbeIter <= 10_000_000)
+            {
+                result.IterationCount = pbeIter;
             }
         }
+
+        private static bool TryReadPositiveInt32(byte[] content, out int value)
+        {
+            value = 0;
+            if (content == null || content.Length == 0 || (content[0] & 0x80) != 0) return false;
+            int start = 0;
+            while (start < content.Length - 1 && content[start] == 0x00) start++;
+            if (content.Length - start > 4) return false;
+            long acc = 0;
+            for (int i = start; i < content.Length; i++)
+            {
+                acc = (acc << 8) | content[i];
+            }
+            if (acc > int.MaxValue) return false;
+            value = (int)acc;
+            return true;
+        }
+
+        private static string ToLowerHex(byte[] bytes) =>
+            bytes == null || bytes.Length == 0 ? string.Empty : BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
     }
 }

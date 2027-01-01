@@ -32,7 +32,7 @@ namespace KCertManager.Wpf.ViewModels
         private ObservableCollection<DriveItem> _allDrives = new();
         private ObservableCollection<BackupHistoryItem> _backupHistory = new();
         private ObservableCollection<TrashItem> _trashItems = new();
-        private List<string> _customSearchPaths = new();
+        private List<CustomSearchPathEntry> _customSearchPathEntries = new();
 
         private CertificateItem? _selectedCertificate;
         private DriveItem? _selectedTargetDrive;
@@ -43,6 +43,7 @@ namespace KCertManager.Wpf.ViewModels
         private List<TrashItem> _lastDeletedBatch = new();
         private bool _canUndo;
         private int _scanGeneration;
+        private int _updateCheckInFlight;
 
         private bool _isSimpleMode = true;
         private bool _isDriveAdvancedMode;
@@ -52,7 +53,6 @@ namespace KCertManager.Wpf.ViewModels
         private bool _isSortAscending = true;
         private bool _isExpiryBannerDismissed;
 
-        private bool _isSoundEnabled = true;
         private bool _isToastVisible;
         private string _toastMessage = string.Empty;
         private bool _toastHasIntegrityBadge;
@@ -70,11 +70,9 @@ namespace KCertManager.Wpf.ViewModels
 
         public MainViewModel()
         {
-            // SettingsService로부터 저장된 사용자 환경설정(테마, 사운드, 시작가이드, 모드) 복원
+            // SettingsService로부터 저장된 사용자 환경설정(테마, 시작가이드, 모드) 복원
             var settings = SettingsService.Instance.Settings;
             _currentTheme = settings.Theme ?? "dark";
-            _isSoundEnabled = settings.IsSoundEnabled;
-            _soundVolume = settings.SoundVolume;
             _isSimpleMode = settings.IsSimpleMode;
             _dontShowStartupWorkflowAgain = settings.DontShowStartupWorkflowAgain;
             _excludeLocalLowGpkiScan = settings.ExcludeLocalLowGpkiScan;
@@ -85,6 +83,7 @@ namespace KCertManager.Wpf.ViewModels
             _expiryWarningDays = Math.Clamp(settings.ExpiryWarningDays, 1, 365);
             _keepConflictBackupsOnEmptyTrash = settings.KeepConflictBackupsOnEmptyTrash;
             CertificateItem.ExpiryWarningDays = _expiryWarningDays;
+            _customSearchPathEntries = NormalizeCustomSearchPathEntries(SettingsService.Instance.CustomSearchPaths);
 
             // 앱 시작 시 초기 테마 리소스 완전 강제 적용 (시작 시 브러시 누락 방지)
             ApplyTheme(_currentTheme);
@@ -97,7 +96,6 @@ namespace KCertManager.Wpf.ViewModels
                 _ = RefreshDrivesAsync();
                 await RefreshCertificatesAsync();
             });
-            BackupSelectedCommand = new RelayCommand(async () => await BackupSelectedAsync(), () => SelectedCertificatesCount > 0);
             BackupAllCommand = new RelayCommand(async () => await BackupAllAsync(), () => FilteredCertificates.Any());
             DeleteSelectedCommand = new RelayCommand(DeleteSelected, () => SelectedCertificatesCount > 0 || SelectedCertificate != null);
             CleanExpiredCommand = new RelayCommand(CleanExpired, () => ExpiredCount > 0);
@@ -119,10 +117,7 @@ namespace KCertManager.Wpf.ViewModels
             });
             ShowStartupWorkflowCommand = new RelayCommand(ShowStartupWorkflowDialog);
             CloseToastCommand = new RelayCommand(() => IsToastVisible = false);
-            ToggleSoundCommand = new RelayCommand(() => ToggleSound());
-            TestSoundCommand = new RelayCommand(() => PlayTestSound());
 
-            StartGuidedWorkflowCommand = new RelayCommand<string>(async t => await StartGuidedWorkflowAsync(t));
             NextGuidedStepCommand = new RelayCommand(NextGuidedStep);
             PrevGuidedStepCommand = new RelayCommand(PrevGuidedStep);
             EndGuidedWorkflowCommand = new RelayCommand(EndGuidedWorkflow);
@@ -355,44 +350,6 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
-        private int _soundVolume = 40;
-        public int SoundVolume
-        {
-            get => _soundVolume;
-            set
-            {
-                if (SetProperty(ref _soundVolume, value))
-                {
-                    SettingsService.Instance.SoundVolume = value;
-                    if (value > 0 && !_isSoundEnabled)
-                    {
-                        _isSoundEnabled = true;
-                        SettingsService.Instance.IsSoundEnabled = true;
-                        OnPropertyChanged(nameof(IsSoundEnabled));
-                    }
-                    OnPropertyChanged(nameof(SoundVolumeText));
-                    OnPropertyChanged(nameof(SoundIcon));
-                }
-            }
-        }
-
-        public string SoundVolumeText => IsSoundEnabled && SoundVolume > 0 ? $"{SoundVolume}%" : "OFF";
-        public string SoundIcon => IsSoundEnabled && SoundVolume > 0 ? (SoundVolume > 50 ? "🔊" : "🔉") : "🔇";
-
-        public bool IsSoundEnabled
-        {
-            get => _isSoundEnabled;
-            set
-            {
-                if (SetProperty(ref _isSoundEnabled, value))
-                {
-                    SettingsService.Instance.IsSoundEnabled = value;
-                    OnPropertyChanged(nameof(SoundVolumeText));
-                    OnPropertyChanged(nameof(SoundIcon));
-                }
-            }
-        }
-
         private bool _dontShowStartupWorkflowAgain = false;
         public bool DontShowStartupWorkflowAgain
         {
@@ -605,9 +562,6 @@ namespace KCertManager.Wpf.ViewModels
 
         public ICommand ShowStartupWorkflowCommand { get; }
         public ICommand CloseToastCommand { get; }
-        public ICommand ToggleSoundCommand { get; }
-        public ICommand TestSoundCommand { get; }
-        public ICommand StartGuidedWorkflowCommand { get; }
         public ICommand NextGuidedStepCommand { get; }
         public ICommand PrevGuidedStepCommand { get; }
         public ICommand EndGuidedWorkflowCommand { get; }
@@ -751,11 +705,6 @@ namespace KCertManager.Wpf.ViewModels
             });
         }
 
-        public void StartGuidedWorkflow(string? type)
-        {
-            _ = StartGuidedWorkflowAsync(type);
-        }
-
         public async Task StartGuidedWorkflowAsync(string? type)
         {
             try
@@ -832,7 +781,6 @@ namespace KCertManager.Wpf.ViewModels
                         }
                         RestoreFilteredIndices();
                         OnPropertyChanged(nameof(SelectedCertificatesCount));
-                        (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                         (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
 
                         _ = RefreshDrivesAsync();
@@ -848,7 +796,7 @@ namespace KCertManager.Wpf.ViewModels
 
                     await DispatchSafeAsync(() =>
                     {
-                        var dlg = new Views.UsbTransferDialog
+                        var dlg = new Views.UsbTransferDialog(null, RecordBackupHistoryItem)
                         {
                             Owner = Application.Current?.MainWindow
                         };
@@ -913,52 +861,6 @@ namespace KCertManager.Wpf.ViewModels
             }
 
             RequestOpenTargetDrivePicker?.Invoke(selected);
-        }
-
-        public void ToggleSound()
-        {
-            IsSoundEnabled = !IsSoundEnabled;
-            if (IsSoundEnabled && SoundVolume == 0)
-            {
-                SoundVolume = 40;
-            }
-            if (IsSoundEnabled)
-            {
-                PlayTestSound();
-            }
-        }
-
-        public void PlayTestSound()
-        {
-            PlayTestSound("complete");
-        }
-
-        public void PlayTestSound(string phase)
-        {
-            try
-            {
-                switch (phase?.ToLowerInvariant())
-                {
-                    case "error":
-                        SoundService.PlayErrorSound();
-                        break;
-                    case "complete":
-                    default:
-                        SoundService.PlayCompletionSound();
-                        break;
-                }
-            }
-            catch { }
-        }
-
-        public void PlayCompletionSound()
-        {
-            SoundService.PlayCompletionSound();
-        }
-
-        public void PlayErrorSound()
-        {
-            SoundService.PlayErrorSound();
         }
 
         public void CopySelectedCertDetails()
@@ -1572,8 +1474,99 @@ namespace KCertManager.Wpf.ViewModels
 
         public List<string> CustomSearchPaths
         {
-            get => _customSearchPaths;
-            set => _customSearchPaths = value;
+            get => _customSearchPathEntries
+                .Where(x => x.IsEnabled && !string.IsNullOrWhiteSpace(x.Path))
+                .Select(x => x.Path)
+                .ToList();
+            set => ApplyEnabledCustomSearchPaths(value);
+        }
+
+        public List<CustomSearchPathEntry> CustomSearchPathEntries => _customSearchPathEntries
+            .Select(x => new CustomSearchPathEntry
+            {
+                Path = x.Path,
+                IsEnabled = x.IsEnabled
+            })
+            .ToList();
+
+        public void UpdateCustomSearchPathEntries(IEnumerable<CustomSearchPathEntry>? entries)
+        {
+            _customSearchPathEntries = NormalizeCustomSearchPathEntries(entries);
+            SettingsService.Instance.CustomSearchPaths = _customSearchPathEntries;
+        }
+
+        private void ApplyEnabledCustomSearchPaths(IEnumerable<string>? enabledPaths)
+        {
+            var enabledSet = new HashSet<string>(
+                (enabledPaths ?? Array.Empty<string>())
+                    .Where(p => !string.IsNullOrWhiteSpace(p))
+                    .Select(NormalizeSearchPath),
+                StringComparer.OrdinalIgnoreCase);
+
+            var merged = new List<CustomSearchPathEntry>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var existing in _customSearchPathEntries)
+            {
+                var norm = NormalizeSearchPath(existing.Path);
+                if (string.IsNullOrWhiteSpace(norm) || !seen.Add(norm)) continue;
+                merged.Add(new CustomSearchPathEntry
+                {
+                    Path = norm,
+                    IsEnabled = enabledSet.Contains(norm)
+                });
+            }
+
+            foreach (var path in enabledSet)
+            {
+                if (seen.Add(path))
+                {
+                    merged.Add(new CustomSearchPathEntry
+                    {
+                        Path = path,
+                        IsEnabled = true
+                    });
+                }
+            }
+
+            UpdateCustomSearchPathEntries(merged);
+        }
+
+        private static string NormalizeSearchPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            var trimmed = path.Trim();
+            return (SafeGetFullPath(trimmed) ?? trimmed).TrimEnd('\\', '/');
+        }
+
+        private static List<CustomSearchPathEntry> NormalizeCustomSearchPathEntries(IEnumerable<CustomSearchPathEntry>? entries)
+        {
+            if (entries == null) return new List<CustomSearchPathEntry>();
+
+            var normalizedDefaults = CertLocationScanner.GetStandardRoots()
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(NormalizeSearchPath)
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var result = new List<CustomSearchPathEntry>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                if (entry == null) continue;
+                var normalizedPath = NormalizeSearchPath(entry.Path);
+                if (string.IsNullOrWhiteSpace(normalizedPath)) continue;
+                if (normalizedDefaults.Contains(normalizedPath)) continue;
+                if (!seen.Add(normalizedPath)) continue;
+
+                result.Add(new CustomSearchPathEntry
+                {
+                    Path = normalizedPath,
+                    IsEnabled = entry.IsEnabled
+                });
+            }
+
+            return result;
         }
 
         public CertificateItem? SelectedCertificate
@@ -1583,7 +1576,6 @@ namespace KCertManager.Wpf.ViewModels
             {
                 if (SetProperty(ref _selectedCertificate, value))
                 {
-                    (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (MoveSelectedCertToStandardCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (DeleteSingleCertificateCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -1598,7 +1590,6 @@ namespace KCertManager.Wpf.ViewModels
             {
                 if (SetProperty(ref _selectedTargetDrive, value))
                 {
-                    (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (BackupAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 }
             }
@@ -1717,7 +1708,6 @@ namespace KCertManager.Wpf.ViewModels
         #region Commands
 
         public ICommand RefreshCommand { get; }
-        public ICommand BackupSelectedCommand { get; }
         public ICommand BackupAllCommand { get; }
         public ICommand DeleteSelectedCommand { get; }
         public ICommand CleanExpiredCommand { get; }
@@ -1767,17 +1757,7 @@ namespace KCertManager.Wpf.ViewModels
 
                 if (customPaths != null)
                 {
-                    var normalizedDefaults = CertLocationScanner.GetStandardRoots()
-                        .Where(p => !string.IsNullOrWhiteSpace(p))
-                        .Select(p => SafeGetFullPath(p)?.TrimEnd('\\', '/') ?? p.Trim())
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-                    _customSearchPaths = customPaths
-                        .Where(p => !string.IsNullOrWhiteSpace(p))
-                        .Select(p => SafeGetFullPath(p)?.TrimEnd('\\', '/') ?? p.Trim())
-                        .Where(p => !string.IsNullOrWhiteSpace(p) && !normalizedDefaults.Contains(p))
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToList();
+                    ApplyEnabledCustomSearchPaths(customPaths);
                 }
 
                 // =========================================================================
@@ -1804,7 +1784,10 @@ namespace KCertManager.Wpf.ViewModels
                 var fastDriveList = await _scannerService.ScanFastPassAsync(ct);
                 if (scanGen != _scanGeneration || ct.IsCancellationRequested) return;
 
-                var customSnapshot = _customSearchPaths.ToList();
+                var customSnapshot = _customSearchPathEntries
+                    .Where(x => x.IsEnabled && !string.IsNullOrWhiteSpace(x.Path))
+                    .Select(x => x.Path)
+                    .ToList();
                 var customScanList = customSnapshot.Count > 0
                     ? await Task.Run(() => _scannerService.ScanCertificates(customSnapshot, ct), ct)
                     : new List<CertificateItem>();
@@ -1989,7 +1972,6 @@ namespace KCertManager.Wpf.ViewModels
                 {
                     OnPropertyChanged(nameof(SelectedCertificatesCount));
                     OnPropertyChanged(nameof(HasCheckedCertificates));
-                    (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                 });
             }
@@ -2074,7 +2056,6 @@ namespace KCertManager.Wpf.ViewModels
                     }
                     finally
                     {
-                        (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
                         (BackupAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
                     }
                 });
@@ -2278,7 +2259,6 @@ namespace KCertManager.Wpf.ViewModels
                 FilteredCertificates[i].IndexNumber = i + 1;
             }
             UpdateCounts();
-            (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (BackupAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
@@ -2405,40 +2385,6 @@ namespace KCertManager.Wpf.ViewModels
             }
         }
 
-        private async Task BackupSelectedAsync()
-        {
-            var selected = FilteredCertificates.Where(x => x != null && x.IsSelected).ToList();
-
-            if (!selected.Any())
-            {
-                ShowOwnedMessageBox(
-                    "복사 또는 백업할 인증서 행을 클릭하거나 체크박스를 1개 이상 선택해 주세요.",
-                    "선택된 인증서 없음",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                return;
-            }
-
-            await RefreshDrivesAsync();
-
-            Views.TargetDrivePickerDialog? dialog = null;
-            bool? res = null;
-            await DispatchSafeAsync(() =>
-            {
-                dialog = new Views.TargetDrivePickerDialog(selected, AvailableTargetDrives)
-                {
-                    Owner = Application.Current?.MainWindow
-                };
-                res = dialog.ShowDialog();
-            });
-
-            if (dialog != null && res == true && dialog.SelectedDrive != null)
-            {
-                SelectedTargetDrive = dialog.SelectedDrive;
-                await ExecuteBackupWithConflictOptionAsync(selected, dialog.SelectedDrive, dialog.ConflictOption);
-            }
-        }
-
         public async Task ExecuteBackupWithConflictOptionAsync(List<CertificateItem> selected, DriveItem targetDrive, string conflictOption)
         {
             if (targetDrive == null || selected == null || !selected.Any()) return;
@@ -2458,7 +2404,6 @@ namespace KCertManager.Wpf.ViewModels
 
                 if (initialPlan.Summary.IsAllSelfCopy)
                 {
-                    PlayErrorSound();
                     if (IsGuidedWorkflowActive)
                     {
                         GuidedWorkflowStepTitle = "⚠️ 같은 위치 복사 불가";
@@ -2596,7 +2541,6 @@ namespace KCertManager.Wpf.ViewModels
                             {
                                 GuidedWorkflowStepTitle = "⚠️ 같은 위치 복사 불가";
                                 GuidedWorkflowStepDescription = $"'{cert.CommonName}'은(는) 이미 {targetDriveName}에 있어 건너뛰었습니다. 다른 드라이브를 선택하세요.";
-                                PlayErrorSound();
                             }
 
                             var skipHist = new BackupHistoryItem
@@ -2718,8 +2662,6 @@ namespace KCertManager.Wpf.ViewModels
             string targetTypeName = isTargetUsb ? "이동식 USB" : "로컬 디스크";
             if (success > 0)
             {
-                PlayCompletionSound();
-
                 // 새로고침된 라이브 목록(_allCertificates)에서 복사된 원본/사본 행 찾아 1.8초간 강조 효과 적용
                 var liveHighlighted = _allCertificates
                     .Where(c =>
@@ -2793,10 +2735,6 @@ namespace KCertManager.Wpf.ViewModels
             }
             else
             {
-                if (success == 0)
-                {
-                    PlayErrorSound();
-                }
                 var failedItems = _backupHistory.Take(selected.Count).Where(h => !h.IsSuccess).ToList();
                 var firstFailMsg = failedItems.FirstOrDefault()?.Message ?? string.Empty;
 
@@ -2845,7 +2783,6 @@ namespace KCertManager.Wpf.ViewModels
             }
             catch (Exception ex)
             {
-                PlayErrorSound();
                 StatusMessage = $"인증서 복사 중 오류: {ex.Message}";
                 UserFriendlyMessageHelper.ShowError(ex, "인증서 복사 처리");
             }
@@ -3509,7 +3446,6 @@ namespace KCertManager.Wpf.ViewModels
             }
             OnPropertyChanged(nameof(SelectedCertificatesCount));
             OnPropertyChanged(nameof(HasCheckedCertificates));
-            (BackupSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (DeleteSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
 
@@ -3573,7 +3509,7 @@ namespace KCertManager.Wpf.ViewModels
 
         public async Task<bool> CheckForAppUpdatesAsync(bool isSilentWhenUpToDate = false, bool allowSilentBackgroundDownload = false)
         {
-            if (IsUpdateCheckRunning) return false;
+            if (System.Threading.Interlocked.CompareExchange(ref _updateCheckInFlight, 1, 0) != 0) return false;
             DispatchSafe(() => IsUpdateCheckRunning = true);
             _didShowUpdateDialogLastCheck = false;
 
@@ -3641,6 +3577,12 @@ namespace KCertManager.Wpf.ViewModels
                             "SelfUpdate",
                             "BackgroundDownloadFailed",
                             1);
+                        DispatchSafe(() =>
+                        {
+                            StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨 (수동 확인 가능)";
+                            ShowToast($"새 버전 v{info.LatestVersion}이 있습니다. 백그라운드 다운로드에 실패해 [업데이트 확인]에서 다시 시도할 수 있습니다.");
+                        });
+                        return true;
                     }
 
                     DispatchSafe(() => StatusMessage = $"새 버전(v{info.LatestVersion}) 감지됨");
@@ -3721,6 +3663,7 @@ namespace KCertManager.Wpf.ViewModels
             }
             finally
             {
+                System.Threading.Interlocked.Exchange(ref _updateCheckInFlight, 0);
                 DispatchSafe(() => IsUpdateCheckRunning = false);
             }
         }
@@ -3738,6 +3681,16 @@ namespace KCertManager.Wpf.ViewModels
                 _driveWatcher.Dispose();
             }
             catch { }
+        }
+
+        public void RecordBackupHistoryItem(BackupHistoryItem? item)
+        {
+            if (item == null) return;
+            DispatchSafe(() =>
+            {
+                _backupHistory.Insert(0, item);
+                UpdateBackupHistoryIndices();
+            });
         }
 
         private void UpdateBackupHistoryIndices()

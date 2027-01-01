@@ -17,14 +17,23 @@ namespace KCertManager.Wpf.Views
         private ObservableCollection<SearchPathItem> _paths = new();
         public List<string> ActivePaths => _paths.Where(p => p.IsEnabled).Select(p => p.Path).ToList();
         public List<string> CustomPaths => _paths.Where(p => p.IsCustom && p.IsEnabled).Select(p => p.Path).ToList();
+        public List<CustomSearchPathEntry> CustomPathEntries => _paths
+            .Where(p => p.IsCustom && !string.IsNullOrWhiteSpace(p.Path))
+            .Select(p => new CustomSearchPathEntry { Path = p.Path, IsEnabled = p.IsEnabled })
+            .ToList();
 
         public SearchLocationsDialog(IEnumerable<string>? currentCustomPaths = null)
+            : this(currentCustomPaths?.Select(p => new CustomSearchPathEntry { Path = p, IsEnabled = true }))
         {
-            InitializeComponent();
-            LoadDefaultPaths(currentCustomPaths);
         }
 
-        private void LoadDefaultPaths(IEnumerable<string>? customPaths)
+        public SearchLocationsDialog(IEnumerable<CustomSearchPathEntry>? currentCustomEntries)
+        {
+            InitializeComponent();
+            LoadDefaultPaths(currentCustomEntries);
+        }
+
+        private void LoadDefaultPaths(IEnumerable<CustomSearchPathEntry>? customEntries)
         {
             _paths.Clear();
             var standard = CertLocationScanner.GetStandardRoots();
@@ -46,17 +55,19 @@ namespace KCertManager.Wpf.Views
                 });
             }
 
-            if (customPaths != null)
+            if (customEntries != null)
             {
-                foreach (var cp in customPaths)
+                foreach (var entry in customEntries)
                 {
-                    if (!_paths.Any(x => x.Path.Equals(cp, StringComparison.OrdinalIgnoreCase)))
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.Path)) continue;
+                    string trimmedPath = entry.Path.Trim();
+                    if (!_paths.Any(x => x.Path.Equals(trimmedPath, StringComparison.OrdinalIgnoreCase)))
                     {
                         _paths.Add(new SearchPathItem
                         {
-                            IsEnabled = true,
+                            IsEnabled = entry.IsEnabled,
                             Name = "사용자 지정",
-                            Path = cp,
+                            Path = trimmedPath,
                             Description = "사용자 직접 추가 디렉터리",
                             IsCustom = true
                         });

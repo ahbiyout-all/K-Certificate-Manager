@@ -305,7 +305,7 @@ namespace KCert.Core.HardwareGuard
                 if (modelUpper.Contains("SSD") || modelUpper.Contains("T7") || modelUpper.Contains("T5") || modelUpper.Contains("EXTREME"))
                 {
                     diskMediaType = "SSD";
-                    portDetail = "외장 USB 초고속 SSD";
+                    portDetail = "외장 USB SSD";
                 }
                 else
                 {
@@ -316,22 +316,14 @@ namespace KCert.Core.HardwareGuard
             else if (busType == StorageBusType.BusTypeNvme)
             {
                 diskMediaType = "SSD";
-                portDetail = "내장 NVMe M.2 SSD";
+                portDetail = "내장 NVMe SSD";
             }
             else if (busType == StorageBusType.BusTypeSata)
             {
-                bool isHdd = modelUpper.Contains("HDD") || modelUpper.Contains("HARDDISK") || modelUpper.Contains("WD") ||
-                             modelUpper.Contains("BARRACUDA") || modelUpper.Contains("TOSHIBA");
-                if (isHdd)
-                {
-                    diskMediaType = "HDD";
-                    portDetail = "내장 SATA 포트 HDD";
-                }
-                else
-                {
-                    diskMediaType = "SSD";
-                    portDetail = "내장 SATA3 SSD";
-                }
+                bool isHdd = modelUpper.Contains("HDD") || modelUpper.Contains("HARDDISK");
+                bool isSsd = modelUpper.Contains("SSD");
+                diskMediaType = isHdd ? "HDD" : (isSsd ? "SSD" : "Unknown");
+                portDetail = isHdd ? "내장 SATA HDD" : (isSsd ? "내장 SATA SSD" : "내장 SATA 디스크");
             }
             else if (busType == StorageBusType.BusTypeSd || busType == StorageBusType.BusTypeMmc)
             {

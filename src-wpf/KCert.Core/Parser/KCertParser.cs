@@ -391,8 +391,9 @@ namespace KCert.Core.Parser
                 }
                 else if (cleanIssuer.StartsWith("CA134", StringComparison.OrdinalIgnoreCase))
                 {
-                    cleanIssuer = $"행정전자서명인증센터 ({cleanIssuer})";
-                    caSignatureName = $"행정전자서명인증센터 ({cleanIssuer})";
+                    string rawCaCn = cleanIssuer;
+                    cleanIssuer = $"행정전자서명인증센터 ({rawCaCn})";
+                    caSignatureName = $"행정전자서명인증센터 ({rawCaCn})";
                 }
                 else if (cleanIssuer.StartsWith("GPKIRoot", StringComparison.OrdinalIgnoreCase))
                 {
@@ -409,13 +410,15 @@ namespace KCert.Core.Parser
             {
                 if (cleanIssuer.StartsWith("CA974", StringComparison.OrdinalIgnoreCase))
                 {
-                    cleanIssuer = $"교육부전자서명인증센터 ({cleanIssuer})";
-                    caSignatureName = $"교육부전자서명인증센터 ({cleanIssuer})";
+                    string rawCaCn = cleanIssuer;
+                    cleanIssuer = $"교육부전자서명인증센터 ({rawCaCn})";
+                    caSignatureName = $"교육부전자서명인증센터 ({rawCaCn})";
                 }
                 else if (cleanIssuer.StartsWith("CA973", StringComparison.OrdinalIgnoreCase))
                 {
-                    cleanIssuer = $"교육부전자서명인증센터 ({cleanIssuer})";
-                    caSignatureName = $"한국교육학술정보원 전자서명인증센터 ({cleanIssuer})";
+                    string rawCaCn = cleanIssuer;
+                    cleanIssuer = $"교육부전자서명인증센터 ({rawCaCn})";
+                    caSignatureName = $"한국교육학술정보원 전자서명인증센터 ({rawCaCn})";
                 }
                 else if (cleanIssuer.StartsWith("EPKIRoot", StringComparison.OrdinalIgnoreCase))
                 {

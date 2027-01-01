@@ -183,9 +183,17 @@ namespace KCert.Core.Vault
                 byte[] ciphertext = new byte[unencryptedBundleBytes.Length];
                 byte[] tag = new byte[TagSizeBytes];
 
-                using (var aesGcm = new AesGcm(key, TagSizeBytes))
+                try
                 {
-                    aesGcm.Encrypt(nonce, unencryptedBundleBytes, ciphertext, tag);
+                    using (var aesGcm = new AesGcm(key, TagSizeBytes))
+                    {
+                        aesGcm.Encrypt(nonce, unencryptedBundleBytes, ciphertext, tag);
+                    }
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                    CryptographicOperations.ZeroMemory(unencryptedBundleBytes);
                 }
 
                 // 6. 단일 암호화 금고 파일 바이너리 스트림 작성
@@ -193,8 +201,7 @@ namespace KCert.Core.Vault
                 var outDir = Path.GetDirectoryName(Path.GetFullPath(outputVaultPath));
                 if (!string.IsNullOrEmpty(outDir) && !Directory.Exists(outDir))
                 {
-                    var dirInfo = Directory.CreateDirectory(outDir);
-                    try { dirInfo.Attributes |= FileAttributes.Hidden; } catch { }
+                    Directory.CreateDirectory(outDir);
                 }
 
                 using (var fs = new FileStream(outputVaultPath, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -288,77 +295,85 @@ namespace KCert.Core.Vault
                 byte[] key = DeriveKey(password, salt);
                 byte[] decryptedBytes = new byte[ciphertext.Length];
 
-                // 3. 복호화 및 무결성 검증 (비밀번호 불일치 시 AuthenticationException 발생)
                 try
                 {
-                    using (var aesGcm = new AesGcm(key, TagSizeBytes))
+                    // 3. 복호화 및 무결성 검증 (비밀번호 불일치 시 AuthenticationException 발생)
+                    try
                     {
-                        aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
-                    }
-                }
-                catch (CryptographicException)
-                {
-                    return new VaultUnpackResult { IsSuccess = false, Message = "비밀번호가 일치하지 않거나 파일이 변조되었습니다." };
-                }
-
-                // 4. 번들 압축 해제 및 파일 복원
-                var restoredFiles = new List<string>();
-                VaultMetadata? metadata = null;
-
-                if (!Directory.Exists(targetDir))
-                {
-                    Directory.CreateDirectory(targetDir);
-                }
-
-                using (var memoryStream = new MemoryStream(decryptedBytes))
-                using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read))
-                {
-                    foreach (var entry in archive.Entries)
-                    {
-                        if (entry.Name == "__metadata.json")
+                        using (var aesGcm = new AesGcm(key, TagSizeBytes))
                         {
-                            try
+                            aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
+                        }
+                    }
+                    catch (CryptographicException)
+                    {
+                        return new VaultUnpackResult { IsSuccess = false, Message = "비밀번호가 일치하지 않거나 파일이 변조되었습니다." };
+                    }
+
+                    // 4. 번들 압축 해제 및 파일 복원
+                    var restoredFiles = new List<string>();
+                    VaultMetadata? metadata = null;
+
+                    if (!Directory.Exists(targetDir))
+                    {
+                        Directory.CreateDirectory(targetDir);
+                    }
+
+                    using (var memoryStream = new MemoryStream(decryptedBytes))
+                    using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read))
+                    {
+                        foreach (var entry in archive.Entries)
+                        {
+                            if (entry.Name == "__metadata.json")
                             {
-                                using var s = entry.Open();
-                                metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                                try
+                                {
+                                    using var s = entry.Open();
+                                    metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                                }
+                                catch { }
+                                continue;
                             }
-                            catch { }
-                            continue;
+
+                            // 안전한 파일명 및 상대 경로 보존 (Zip Slip 디렉터리 순회 공격 방어)
+                            string entryFullName = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                            if (string.IsNullOrWhiteSpace(entryFullName) || entryFullName.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                                continue;
+
+                            string destinationPath = Path.GetFullPath(Path.Combine(targetDir, entryFullName));
+                            string fullTargetDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                            if (!destinationPath.StartsWith(fullTargetDir, StringComparison.OrdinalIgnoreCase))
+                            {
+                                // 경로 조작(Zip Slip) 위험 엔트리 건너뜀
+                                continue;
+                            }
+
+                            string? parentDir = Path.GetDirectoryName(destinationPath);
+                            if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
+                            {
+                                Directory.CreateDirectory(parentDir);
+                            }
+
+                            entry.ExtractToFile(destinationPath, true);
+                            restoredFiles.Add(destinationPath);
                         }
-
-                        // 안전한 파일명 및 상대 경로 보존 (Zip Slip 디렉터리 순회 공격 방어)
-                        string entryFullName = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
-                        if (string.IsNullOrWhiteSpace(entryFullName) || entryFullName.EndsWith(Path.DirectorySeparatorChar.ToString()))
-                            continue;
-
-                        string destinationPath = Path.GetFullPath(Path.Combine(targetDir, entryFullName));
-                        string fullTargetDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                        if (!destinationPath.StartsWith(fullTargetDir, StringComparison.OrdinalIgnoreCase))
-                        {
-                            // 경로 조작(Zip Slip) 위험 엔트리 건너뜀
-                            continue;
-                        }
-
-                        string? parentDir = Path.GetDirectoryName(destinationPath);
-                        if (!string.IsNullOrEmpty(parentDir) && !Directory.Exists(parentDir))
-                        {
-                            Directory.CreateDirectory(parentDir);
-                        }
-
-                        entry.ExtractToFile(destinationPath, true);
-                        restoredFiles.Add(destinationPath);
                     }
-                }
 
-                return new VaultUnpackResult
+                    return new VaultUnpackResult
+                    {
+                        IsSuccess = true,
+                        TargetDirectory = targetDir,
+                        RestoredFileCount = restoredFiles.Count,
+                        RestoredFiles = restoredFiles,
+                        Metadata = metadata,
+                        Message = $"인증서 파일 {restoredFiles.Count}개 복원 완료 ({metadata?.CommonName ?? "인증서"})"
+                    };
+                }
+                finally
                 {
-                    IsSuccess = true,
-                    TargetDirectory = targetDir,
-                    RestoredFileCount = restoredFiles.Count,
-                    RestoredFiles = restoredFiles,
-                    Metadata = metadata,
-                    Message = $"인증서 파일 {restoredFiles.Count}개 복원 완료 ({metadata?.CommonName ?? "인증서"})"
-                };
+                    CryptographicOperations.ZeroMemory(key);
+                    CryptographicOperations.ZeroMemory(decryptedBytes);
+                }
             }
             catch (Exception ex)
             {
@@ -380,10 +395,13 @@ namespace KCert.Core.Vault
                 return (false, "암호화 금고 파일이 존재하지 않습니다.", null, 0, string.Empty);
             }
 
+            long fileSize = 0;
+            string sha256 = string.Empty;
+
             try
             {
                 var fi = new FileInfo(vaultPath);
-                string sha256 = string.Empty;
+                fileSize = fi.Length;
                 using (var sha = SHA256.Create())
                 using (var fs = File.OpenRead(vaultPath))
                 {
@@ -396,7 +414,7 @@ namespace KCert.Core.Vault
                 byte[] header = reader.ReadBytes(MagicHeader.Length);
                 if (!StructuralEquals(header, MagicHeader))
                 {
-                    return (false, "금고 파일 매직 헤더(KCVAULT1)가 일치하지 않습니다.", null, fi.Length, sha256);
+                    return (false, "금고 파일 매직 헤더(KCVAULT1)가 일치하지 않습니다.", null, fileSize, sha256);
                 }
 
                 byte[] salt = reader.ReadBytes(SaltSizeBytes);
@@ -404,61 +422,69 @@ namespace KCert.Core.Vault
                 byte[] tag = reader.ReadBytes(TagSizeBytes);
                 if (salt.Length != SaltSizeBytes || nonce.Length != NonceSizeBytes || tag.Length != TagSizeBytes || fsVault.Length - fsVault.Position < sizeof(int))
                 {
-                    return (false, "금고 파일 헤더가 손상되었거나 불완전하게 잘렸습니다.", null, fi.Length, sha256);
+                    return (false, "금고 파일 헤더가 손상되었거나 불완전하게 잘렸습니다.", null, fileSize, sha256);
                 }
 
                 int ciphertextLen = reader.ReadInt32();
 
                 if (ciphertextLen <= 0 || ciphertextLen > 50 * 1024 * 1024)
                 {
-                    return (false, "비정상적인 금고 페이로드 크기입니다.", null, fi.Length, sha256);
+                    return (false, "비정상적인 금고 페이로드 크기입니다.", null, fileSize, sha256);
                 }
 
                 byte[] ciphertext = reader.ReadBytes(ciphertextLen);
                 if (ciphertext.Length != ciphertextLen)
                 {
-                    return (false, "금고 파일 페이로드가 불완전하게 잘려 있습니다(Truncated Vault).", null, fi.Length, sha256);
+                    return (false, "금고 파일 페이로드가 불완전하게 잘려 있습니다(Truncated Vault).", null, fileSize, sha256);
                 }
                 byte[] key = DeriveKey(password, salt);
                 byte[] decryptedBytes = new byte[ciphertext.Length];
 
-                using (var aesGcm = new AesGcm(key, TagSizeBytes))
+                try
                 {
-                    aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
-                }
-
-                VaultMetadata? metadata = null;
-                int fileCount = 0;
-                using (var ms = new MemoryStream(decryptedBytes))
-                using (var archive = new ZipArchive(ms, ZipArchiveMode.Read))
-                {
-                    foreach (var entry in archive.Entries)
+                    using (var aesGcm = new AesGcm(key, TagSizeBytes))
                     {
-                        if (entry.Name == "__metadata.json")
+                        aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
+                    }
+
+                    VaultMetadata? metadata = null;
+                    int fileCount = 0;
+                    using (var ms = new MemoryStream(decryptedBytes))
+                    using (var archive = new ZipArchive(ms, ZipArchiveMode.Read))
+                    {
+                        foreach (var entry in archive.Entries)
                         {
-                            try
+                            if (entry.Name == "__metadata.json")
                             {
-                                using var s = entry.Open();
-                                metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                                try
+                                {
+                                    using var s = entry.Open();
+                                    metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                                }
+                                catch { }
                             }
-                            catch { }
-                        }
-                        else
-                        {
-                            fileCount++;
+                            else
+                            {
+                                fileCount++;
+                            }
                         }
                     }
-                }
 
-                return (true, $"AES-256-GCM 암호화 무결성 및 ZIP 압축 정상 검증 통과 (인증서 파일 {fileCount}개 보관 중)", metadata, fi.Length, sha256);
+                    return (true, $"AES-256-GCM 암호화 무결성 및 ZIP 압축 정상 검증 통과 (인증서 파일 {fileCount}개 보관 중)", metadata, fileSize, sha256);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                    CryptographicOperations.ZeroMemory(decryptedBytes);
+                }
             }
             catch (CryptographicException)
             {
-                return (false, "비밀번호가 불일치하거나 AES-GCM 무결성 검증 태그가 훼손되었습니다.", null, 0, string.Empty);
+                return (false, "비밀번호가 불일치하거나 AES-GCM 무결성 검증 태그가 훼손되었습니다.", null, fileSize, sha256);
             }
             catch (Exception ex)
             {
-                return (false, $"금고 검증 실패: {ex.Message}", null, 0, string.Empty);
+                return (false, $"금고 검증 실패: {ex.Message}", null, fileSize, sha256);
             }
         }
 
@@ -508,27 +534,35 @@ namespace KCert.Core.Vault
 
                 try
                 {
-                    using var aesGcm = new AesGcm(key, TagSizeBytes);
-                    aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
-                }
-                catch (CryptographicException)
-                {
-                    return (false, null, "비밀번호가 일치하지 않거나 파일이 변조되었습니다.");
-                }
-
-                VaultMetadata? metadata = null;
-                using (var memoryStream = new MemoryStream(decryptedBytes))
-                using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read))
-                {
-                    var metaEntry = archive.Entries.FirstOrDefault(e => e.Name == "__metadata.json");
-                    if (metaEntry != null)
+                    try
                     {
-                        using var s = metaEntry.Open();
-                        metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                        using var aesGcm = new AesGcm(key, TagSizeBytes);
+                        aesGcm.Decrypt(nonce, ciphertext, tag, decryptedBytes);
                     }
-                }
+                    catch (CryptographicException)
+                    {
+                        return (false, null, "비밀번호가 일치하지 않거나 파일이 변조되었습니다.");
+                    }
 
-                return (true, metadata, "메타데이터 확인 성공");
+                    VaultMetadata? metadata = null;
+                    using (var memoryStream = new MemoryStream(decryptedBytes))
+                    using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Read))
+                    {
+                        var metaEntry = archive.Entries.FirstOrDefault(e => e.Name == "__metadata.json");
+                        if (metaEntry != null)
+                        {
+                            using var s = metaEntry.Open();
+                            metadata = JsonSerializer.Deserialize<VaultMetadata>(s);
+                        }
+                    }
+
+                    return (true, metadata, "메타데이터 확인 성공");
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                    CryptographicOperations.ZeroMemory(decryptedBytes);
+                }
             }
             catch (Exception ex)
             {

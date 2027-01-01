@@ -17,8 +17,8 @@ namespace KCertManager.Wpf.Services
     public class AppUpdateInfo
     {
         public bool HasUpdate { get; set; }
-        public string CurrentVersion { get; set; } = "2.7.3";
-        public string LatestVersion { get; set; } = "2.7.3";
+        public string CurrentVersion { get; set; } = "2.7.4";
+        public string LatestVersion { get; set; } = "2.7.4";
         public string ReleaseName { get; set; } = string.Empty;
         public string ReleaseNotes { get; set; } = string.Empty;
         public string ReleaseUrl { get; set; } = "https://github.com/AhBiYout-all/K-Certificate-Manager/releases";
@@ -58,7 +58,7 @@ namespace KCertManager.Wpf.Services
     {
         private const string GITHUB_REPO = "AhBiYout-all/K-Certificate-Manager";
         private const string INNO_APP_ID_REG_KEY = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F5B123A-4C2E-497B-902B-6277D8C7B8E1}_is1";
-        public const string CURRENT_VERSION = "2.7.3";
+        public const string CURRENT_VERSION = "2.7.4";
         public static string LastUpdateLogPath { get; private set; } = Path.Combine(
             Path.GetTempPath(), "KCertManager_AutoUpdate", "update.log");
 
@@ -506,24 +506,46 @@ namespace KCertManager.Wpf.Services
                 string? preExpectedSha = SelfUpdateValidator.ParseSha256Value(info.ExpectedSha256);
                 if (File.Exists(targetFilePath) && HasValidMagicHeader(targetFilePath, isZip))
                 {
-                    bool reuseOk = string.IsNullOrEmpty(preExpectedSha) ||
-                                   SelfUpdateValidator.VerifyFileSha256(targetFilePath, preExpectedSha, out _);
+                    string? reuseExpectedSha = preExpectedSha;
+                    if (string.IsNullOrEmpty(reuseExpectedSha) &&
+                        !string.IsNullOrWhiteSpace(info.Sha256Url) &&
+                        SelfUpdateValidator.IsTrustedUpdateUrl(info.Sha256Url))
+                    {
+                        try
+                        {
+                            using var shaClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                            shaClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("KCertManager-SelfUpdater", GetCurrentVersion()));
+                            using var shaResp = await shaClient.GetAsync(info.Sha256Url, cancellationToken);
+                            if (shaResp.IsSuccessStatusCode)
+                            {
+                                var shaText = await shaResp.Content.ReadAsStringAsync(cancellationToken);
+                                reuseExpectedSha = SelfUpdateValidator.ParseSha256Value(shaText);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    bool reuseOk = string.IsNullOrEmpty(reuseExpectedSha) ||
+                                   SelfUpdateValidator.VerifyFileSha256(targetFilePath, reuseExpectedSha, out _);
                     if (reuseOk)
                     {
                         var len = new FileInfo(targetFilePath).Length;
+                        bool shaVerifiedReuse = !string.IsNullOrEmpty(reuseExpectedSha);
                         progress?.Report(new UpdateInstallProgress
                         {
                             Percentage = 92,
                             DownloadedBytes = len,
                             TotalBytes = len,
                             Stage = "verifying",
-                            Message = $"이미 다운로드된 패키지({fileName}) 검증 완료"
+                            Message = shaVerifiedReuse
+                                ? $"이미 다운로드된 패키지({fileName}) SHA-256 검증 완료"
+                                : $"이미 다운로드된 패키지({fileName}) 형식 검증 완료"
                         });
                         return new SelfUpdateResult
                         {
                             Success = true,
                             ShouldShutdownForInstall = false,
-                            Sha256Verified = !string.IsNullOrEmpty(preExpectedSha),
+                            Sha256Verified = shaVerifiedReuse,
                             DownloadedFilePath = targetFilePath,
                             UpdateLogPath = logPath,
                             Message = $"v{cleanLatest} 업데이트 패키지 준비 완료"

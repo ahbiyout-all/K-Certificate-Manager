@@ -59,7 +59,7 @@ namespace KCert.Core.Diagnostics
         /// <summary>
         /// 인증서 메타데이터로부터 만료 위험 등급과 권장 갱신 사이트를 계산합니다.
         /// </summary>
-        public static ExpirationAlarmInfo EvaluateAlarm(KCertMetadata meta)
+        public static ExpirationAlarmInfo EvaluateAlarm(KCertMetadata meta, int warningDays = 30)
         {
             if (meta == null)
             {
@@ -72,6 +72,7 @@ namespace KCert.Core.Diagnostics
                 };
             }
 
+            int clampedWarningDays = Math.Clamp(warningDays, 1, 365);
             int days = meta.DaysRemaining;
             ExpirationUrgencyLevel urgency;
             string title;
@@ -83,23 +84,23 @@ namespace KCert.Core.Diagnostics
                 title = "🚨 인증서 유효기간 만료됨";
                 msg = $"인증서가 {Math.Abs(days)}일 전에 만료되었습니다. 즉시 재발급을 신청해야 전자서명이 가능합니다.";
             }
-            else if (days <= 7)
+            else if (days <= 7 && clampedWarningDays >= 7)
             {
                 urgency = ExpirationUrgencyLevel.Critical;
                 title = $"⚡ 만료 임박! D-{days}";
                 msg = $"만료일까지 {days}일 남았습니다. 전자서명 중단 방지를 위해 지금 갱신하세요.";
             }
-            else if (days <= 14)
+            else if (days <= 14 && clampedWarningDays >= 14)
             {
                 urgency = ExpirationUrgencyLevel.Warning;
                 title = $"⚠️ 만료 2주 이내 (D-{days})";
                 msg = $"만료일까지 {days}일 남았습니다. 여유 있을 때 갱신을 권장합니다.";
             }
-            else if (days <= 30)
+            else if (days <= clampedWarningDays)
             {
                 urgency = ExpirationUrgencyLevel.Notice;
-                title = $"📅 만료 1개월 이내 (D-{days})";
-                msg = $"만료 30일 이내로 갱신 가능 기간에 진입했습니다.";
+                title = $"📅 만료 {clampedWarningDays}일 이내 (D-{days})";
+                msg = $"만료 {clampedWarningDays}일 이내로 갱신 가능 기간에 진입했습니다.";
             }
             else
             {

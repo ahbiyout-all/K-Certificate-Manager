@@ -1,7 +1,9 @@
 using System;
 using System.IO;
+using System.Security.Cryptography.X509Certificates;
 using System.Windows;
 using System.Windows.Threading;
+using KCert.Core.Discovery;
 using KCertManager.Wpf.Services;
 
 namespace KCertManager.Wpf
@@ -9,6 +11,7 @@ namespace KCertManager.Wpf
     public partial class App : Application
     {
         private static System.Threading.Mutex? _appMutex;
+        private static bool _ownsMutex;
         private const string AppMutexName = "KCertManager_Singleton_Mutex_8F5B123A";
 
         public App()
@@ -26,12 +29,36 @@ namespace KCertManager.Wpf
 
             try
             {
-                _appMutex = new System.Threading.Mutex(true, AppMutexName, out _);
+                _appMutex = new System.Threading.Mutex(true, AppMutexName, out bool createdNew);
+                _ownsMutex = createdNew;
             }
-            catch { }
+            catch
+            {
+                _ownsMutex = false;
+            }
 
             try
             {
+                bool isExpiryCheckOnly = Array.Exists(
+                    e.Args,
+                    arg => string.Equals(arg, "--check-expiry", StringComparison.OrdinalIgnoreCase));
+
+                if (isExpiryCheckOnly)
+                {
+                    if (!_ownsMutex)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+
+                    bool shouldOpenApp = RunHeadlessExpiryCheck();
+                    if (!shouldOpenApp)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                }
+
                 LogStartup("Application starting up...");
                 ViewModels.MainViewModel.ApplyTheme(SettingsService.Instance.Settings.Theme ?? "dark");
                 var mainWindow = new Views.MainWindow();
@@ -61,12 +88,80 @@ namespace KCertManager.Wpf
         {
             try
             {
-                _appMutex?.ReleaseMutex();
+                if (_ownsMutex)
+                {
+                    _appMutex?.ReleaseMutex();
+                }
                 _appMutex?.Dispose();
                 _appMutex = null;
+                _ownsMutex = false;
             }
             catch { }
             base.OnExit(e);
+        }
+
+        private static bool RunHeadlessExpiryCheck()
+        {
+            try
+            {
+                int warnDays = Math.Clamp(SettingsService.Instance.Settings.ExpiryWarningDays, 1, 365);
+                var scanner = new CertLocationScanner();
+                var locations = System.Threading.Tasks.Task.Run(() => scanner.DiscoverAllAsync())
+                    .GetAwaiter()
+                    .GetResult();
+
+                int expiredCount = 0;
+                int expiringCount = 0;
+                DateTime now = DateTime.Now;
+                DateTime warnUntil = now.AddDays(warnDays);
+
+                foreach (var loc in locations)
+                {
+                    if (string.IsNullOrWhiteSpace(loc.DerFilePath) || !File.Exists(loc.DerFilePath))
+                        continue;
+
+                    try
+                    {
+                        using var cert = new X509Certificate2(File.ReadAllBytes(loc.DerFilePath));
+                        if (cert.NotAfter < now)
+                        {
+                            expiredCount++;
+                        }
+                        else if (cert.NotAfter <= warnUntil)
+                        {
+                            expiringCount++;
+                        }
+                    }
+                    catch
+                    {
+                        // 개별 손상 파일은 알림 스캔을 중단시키지 않고 건너뜀
+                    }
+                }
+
+                if (expiredCount == 0 && expiringCount == 0)
+                {
+                    return false;
+                }
+
+                var msg =
+                    $"인증서 만료 점검 결과:\n" +
+                    $"• 만료됨: {expiredCount}건\n" +
+                    $"• {warnDays}일 이내 만료 임박: {expiringCount}건\n\n" +
+                    "지금 K-인증서 매니저를 열어 확인하시겠습니까?";
+
+                var choice = MessageBox.Show(
+                    msg,
+                    "K-인증서 매니저 만료 알림",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                return choice == MessageBoxResult.Yes;
+            }
+            catch (Exception ex)
+            {
+                LogExceptionToFile("HeadlessExpiryCheck", ex);
+                return false;
+            }
         }
 
         private static void LogStartup(string msg)

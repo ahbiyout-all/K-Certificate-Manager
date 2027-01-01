@@ -291,7 +291,7 @@ namespace KCertManager.Wpf.Services
                     catch { }
                 })).ToArray();
 
-                Task.WaitAll(metaTasks, 1600);
+                Task.WaitAll(metaTasks, 2700);
             }
             catch { }
 
@@ -348,9 +348,9 @@ namespace KCertManager.Wpf.Services
                         isCdRom = true;
                     }
 
-                    string busType = "SATA";
-                    string diskMediaType = "SSD";
-                    string portDetail = "내장 SATA3 SSD";
+                    string busType = "확인 불가";
+                    string diskMediaType = "Unknown";
+                    string portDetail = "로컬 저장장치";
                     string physicalModel = "";
 
                     if (physicalMap.TryGetValue(cleanLetter, out var phys))
@@ -370,36 +370,31 @@ namespace KCertManager.Wpf.Services
                         {
                             busType = "CD-ROM";
                             diskMediaType = "Optical";
-                            portDetail = "가상/물리 CD/DVD-ROM";
-                            physicalModel = "Virtual/Physical CD-ROM Drive";
+                            portDetail = "광학 드라이브 (CD/DVD)";
                         }
                         else if (isSystem)
                         {
-                            busType = "NVMe";
-                            diskMediaType = "SSD";
-                            portDetail = "내장 NVMe M.2 SSD";
-                            physicalModel = "System NVMe SSD";
+                            busType = "내장";
+                            diskMediaType = "Unknown";
+                            portDetail = "시스템 드라이브";
                         }
                         else if (isNonSystemFixed)
                         {
-                            busType = "SATA";
-                            diskMediaType = totalSize > 400L * 1024 * 1024 * 1024 ? "HDD" : "SSD";
-                            portDetail = diskMediaType == "HDD" ? "내장 SATA 포트 HDD" : "내장 SATA3 SSD";
-                            physicalModel = diskMediaType == "HDD" ? "Internal SATA Harddisk" : "Internal SATA SSD";
+                            busType = "내장";
+                            diskMediaType = "Unknown";
+                            portDetail = "로컬 드라이브";
                         }
                         else if (isRemovable)
                         {
                             busType = "USB";
                             diskMediaType = "Flash";
-                            portDetail = "이동식 USB 메모리";
-                            physicalModel = "USB Storage Device";
+                            portDetail = "이동식 저장장치";
                         }
                         else
                         {
-                            busType = "SATA";
-                            diskMediaType = "HDD";
-                            portDetail = "보조 로컬 디스크";
-                            physicalModel = "Local Storage Device";
+                            busType = "기타";
+                            diskMediaType = "Unknown";
+                            portDetail = "보조 드라이브";
                         }
                     }
 
@@ -462,7 +457,7 @@ namespace KCertManager.Wpf.Services
                     }
                     else if (busType == "USB")
                     {
-                        if (diskMediaType == "SSD" || totalSize > 200L * 1024 * 1024 * 1024)
+                        if (diskMediaType == "SSD")
                         {
                             kind = "external_ssd";
                             kindName = "외장 SSD";
@@ -476,7 +471,7 @@ namespace KCertManager.Wpf.Services
                     else
                     {
                         kind = "internal_fixed";
-                        kindName = "보조 로컬 디스크";
+                        kindName = isSystem ? "시스템 드라이브" : "로컬 디스크";
                     }
 
                     list.Add(new DriveItem

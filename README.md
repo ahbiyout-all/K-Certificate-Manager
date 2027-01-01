@@ -1,9 +1,9 @@
-# K-Certificate Manager (K-인증서 매니저) v2.7.3
+# K-Certificate Manager (K-인증서 매니저) v2.7.4
 
 <div align="center">
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-v2.7.3-green.svg)
+![Version](https://img.shields.io/badge/Version-v2.7.4-green.svg)
 ![React](https://img.shields.io/badge/React-19.0-61dafb.svg)
 ![Vite](https://img.shields.io/badge/Vite-6.2-646cff.svg)
 ![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512bd4.svg)
@@ -17,19 +17,23 @@
 
 ---
 
-## 🚀 최신 릴리스 정보 (Latest Release: v2.7.3)
+## 🚀 최신 릴리스 정보 (Latest Release: v2.7.4)
 
-> **버전**: `v2.7.3` (Semantic Versioning 2.0.0 PATCH Release)  
-> **출시일**: 2026-12-29  
+> **버전**: `v2.7.4` (Semantic Versioning 2.0.0 PATCH Release)  
+> **출시일**: 2026-12-31  
 > **상세 변경 내역**: [docs/PATCHNOTES.md](./docs/PATCHNOTES.md) • [GitHub 문서](./docs/GITHUB_DOCS.md) • [GitHub 배포 가이드](./docs/GITHUB_GUIDE.md) • [버전 관리 정책](./docs/VERSIONING_POLICY.md)
 
-### 🌟 v2.7.3 핵심 업데이트 (자아성찰 심층 감사 결함 수정 · WPF 중심 정리 & 문서·버전 동기화)
-- **WPF 스레드 안전성·종료 안정성·사운드 설정 준수 결함 수정 (`MainViewModel.cs`, `ActivityLogService.cs`, `PcToUsbTransferViewModel.cs`, `UsbTransferViewModel.cs`)**:
-  - `MainViewModel.CheckForAppUpdatesAsync`에서 백그라운드 스레드로 호출되던 `IsUpdateCheckRunning`, `StatusMessage`, `HasStagedUpdate` 갱신을 `DispatchSafe`로 UI 스레드에 안전 마샬링하고 `PlayTestSound`의 잔여 `start` 분기를 제거했습니다.
-  - `ActivityLogService`의 `Log()`, `Clear()`, `ExportLogsToText()`가 WPF 앱 종료 중(`HasShutdownStarted`/`HasShutdownFinished`) `Dispatcher`를 호출해 예외·교착이 발생하지 않도록 가드를 추가했습니다.
-  - `PcToUsbTransferViewModel` 및 `UsbTransferViewModel`의 동일 위치(자가 복사) 차단 경고가 Windows 기본 `SystemSounds.Hand`를 직접 호출해 음소거·볼륨 설정을 무시하던 문제를 `SoundService.PlayErrorSound()` 통합으로 수정했습니다.
-- **WPF 중심 아키텍처 & 웹 레이아웃 미리보기 역할 정비 (`src/components/Header.tsx`, `src/App.tsx`, `index.html`)**:
-  - 실사용 기능 개발·관리는 Windows 네이티브 C# WPF(`src-wpf/`)에 집중하고, 웹 앱(`src/`)은 WPF 화면 구조·테마·모달 배치를 시각적으로 확인하는 **WPF 레이아웃 미리보기** 역할로 명확히 정리했습니다.
+### 🌟 v2.7.4 핵심 업데이트 (자아성찰 심층 감사 결함 4건 수정 & 문서·버전 동기화)
+- **WPF 컨텍스트·사이드바 선택 안정화 & 단건 삭제 격리 (`MainWindow.xaml.cs`)**:
+  - 목록 컨텍스트 메뉴와 사이드바 `[전문 규격 팝업]` 등에서 `CertDataGrid.SelectedItem`뿐 아니라 `ViewModel.SelectedCertificate` 폴백을 일관 적용하고, 우클릭 단건 삭제가 unrelated 체크 선택 항목을 함께 삭제하지 않도록 `DeleteCertificateWithConfirm(item)`으로 격리했습니다.
+- **USB ➔ PC 실시간 계획 미리보기 & 스캔 종료 상태 갱신 (`UsbTransferViewModel.cs`, `TargetDrivePickerDialog.xaml.cs`)**:
+  - 대상 드라이브(`C:`/`D:`) 또는 대상 사용자명 변경 시 하단 복사 계획 미리보기가 즉시 재계산되며, 스캔 `finally` 해제 직후 상태·버튼 문구를 정확히 갱신합니다. `TargetDrivePickerDialog` 확인 핸들러도 `GetCurrentConflictOption()`으로 통일했습니다.
+- **웹 레이아웃 미리보기 필터·상세 패널 동기화 (`src/App.tsx`)**:
+  - 카테고리·드라이브·검색 필터 적용 시 우측 상세 패널이 숨겨진 이전 항목 대신 현재 필터 결과(`filteredCerts`)와 항상 일치하도록 수정했습니다.
+
+### ✨ 직전 주요 업데이트 (v2.7.3: 스레드/종료/사운드 정합화 & WPF 중심·웹 미리보기 역할 정비)
+- **WPF 스레드 안전성·종료 안정성·사운드 설정 준수 결함 수정**: `MainViewModel.CheckForAppUpdatesAsync` `DispatchSafe` 마샬링, `ActivityLogService` 종료 중 `Dispatcher` 교착 방어, 자가 복사 경고음 `SoundService.PlayErrorSound()` 통합.
+- **WPF 중심 아키텍처 & 웹 레이아웃 미리보기**: 실사용 기능은 Windows C# WPF(`src-wpf/`)에 집중하고, 웹 앱(`src/`)은 WPF 레이아웃 미리보기로 정비.
 
 ### ✨ 직전 주요 업데이트 (v2.7.2: 기능 무결성 결함 4건 교정 & 2단계 단위 테스트 확장)
 - **Web 모달 안정성 및 드라이브 하이라이트 결함 수정**: `EditInstitutionModal.tsx` 훅 순서 위반 수정, `UsbDiagnosticModal.tsx` 선택 드라이브 하이라이트 정규화.
@@ -137,7 +141,7 @@ npm run dev
 build.bat
 ```
 
-빌드가 완료되면 `dist/v2.7.3/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.3-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
+빌드가 완료되면 `dist/v2.7.4/` 폴더에 버전별 하위 디렉터리(`web`, `win-x64`, `core-dll`, `unpacked`, `installer`)로 배포용 포터블 실행 파일 및 Inno Setup 설치 프로그램(`kcert-manager-v2.7.4-setup.exe`, `.sha256` 체크섬 포함)이 체계적으로 분리 생성됩니다.
 
 ---
 

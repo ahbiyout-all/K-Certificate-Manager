@@ -48,11 +48,12 @@ namespace KCertManager.Wpf.Models
         public string DeviceKind { get; set; } = "usb_flash"; // "external_ssd", "fast_usb", "usb_flash", "internal_fixed"
         public string DeviceKindName { get; set; } = "이동식 USB 메모리"; // "외장 SSD", "고속 USB 메모리", "이동식 USB 메모리", "내장 디스크"
 
-        // Hardware details (NVMe / SATA / USB, SSD vs HDD)
-        public string BusType { get; set; } = "USB"; // "NVMe", "SATA", "USB", "SCSI", "IDE"
-        public string DiskMediaType { get; set; } = "Flash"; // "SSD", "HDD", "Flash"
-        public string PhysicalModel { get; set; } = string.Empty; // e.g., "Samsung SSD 980 PRO 1TB", "WDC WD10EZEX"
-        public string PhysicalPortDetail { get; set; } = "이동식 USB 메모리"; // "내장 NVMe M.2 SSD", "내장 SATA3 SSD", "내장 SATA HDD", "외장 USB SSD", "이동식 USB 메모리"
+        // Hardware details (only populated when reported by OS/WMI)
+        public string BusType { get; set; } = "확인 불가";
+        public string DiskMediaType { get; set; } = "Unknown";
+        public string PhysicalModel { get; set; } = string.Empty;
+        public bool HasPhysicalModel => !string.IsNullOrWhiteSpace(PhysicalModel);
+        public string PhysicalPortDetail { get; set; } = "이동식 저장장치";
         public string FileSystem { get; set; } = "NTFS";
         public string VolumeSerialNumber { get; set; } = string.Empty;
 
